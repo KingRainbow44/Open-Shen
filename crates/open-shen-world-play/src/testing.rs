@@ -110,6 +110,8 @@ pub(crate) const BOUNCE_CONJURING: GalleryId = GalleryId(7006);
 pub(crate) const BOUNCE_MATCH: u32 = 1002;
 /// Irodori master level 1's `GALLERY_TYPE_SWORD_WAY` row, 420 s.
 pub(crate) const MASTER: GalleryId = GalleryId(17001);
+/// The first shooting gallery of the musket, whose script ends it.
+pub(crate) const MUSKET: GalleryId = GalleryId(88501);
 /// A `DUNGEON_CHAR_AMUSEMENT` row on scene 3.
 /// `GALLERY_TYPE_VINTAGE_HUNTING` rows the hunting stages 1 to 3 name, and one none names.
 pub(crate) const HUNT_FIRST: GalleryId = GalleryId(27001);
@@ -518,6 +520,7 @@ fn galleries() -> Vec<GalleryRow> {
             BIG_WORLD,
         ),
         timed(MASTER, "GALLERY_TYPE_SWORD_WAY", 420, ["", "", "", ""]),
+        row(MUSKET, "GALLERY_TYPE_MUSKET_CHALLENGE", BIG_WORLD),
         timed(HUNT_FIRST, HUNTING, 300, ["", "", "", ""]),
         timed(HUNT_SECOND, HUNTING, 300, ["", "", "", ""]),
         timed(HUNT_THIRD, HUNTING, 300, ["", "", "", ""]),

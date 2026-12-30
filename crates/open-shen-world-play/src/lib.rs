@@ -106,6 +106,7 @@ fn init(world: &mut World, _: &WorldInit) {
     register_gallery_kind(world, gallery::kinds::hide_and_seek::DEF);
     register_gallery_kind(world, gallery::kinds::irodori_master::DEF);
     register_gallery_kind(world, gallery::kinds::luminance::DEF);
+    register_gallery_kind(world, gallery::kinds::musket::DEF);
     register_gallery_kind(world, gallery::kinds::vintage_hunting::DEF);
 
     let mut hooks = world.resource_mut::<InfoHooks>();

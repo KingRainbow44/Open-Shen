@@ -23,15 +23,15 @@ use open_shen_player_quest::intent::{
 use open_shen_player_quest::state::QuestState;
 use open_shen_player_quest::{Gate, QuestTrigger, force_accept, state, trigger};
 use open_shen_proto::game::{
-    ActionReasonType, CreateEntityInfo, CreateGadgetInfo, EnterSceneDoneReq, EnterSceneDoneRsp,
-    EnterSceneReadyReq, EnterSceneReadyRsp, GadgetBornType, GadgetInteractReq, GadgetInteractRsp,
-    MonsterBornType, PlayerEnterDungeonReq, PlayerEnterDungeonRsp, PostEnterSceneReq,
-    PostEnterSceneRsp, QuestCreateEntityReq, QuestCreateEntityRsp, QuestDestroyEntityReq,
-    QuestDestroyEntityRsp, QuestDestroyNpcReq, QuestDestroyNpcRsp, QuestTransmitReq,
-    QuestTransmitRsp, Retcode, SceneEntityDrownReq, SceneEntityDrownRsp, SceneInitFinishReq,
-    SceneInitFinishRsp, SceneTeamUpdateNotify, SceneWeaponInfo, UnlockTpsWeaponAccessoryReq,
-    UnlockTpsWeaponAccessoryRsp, Vector, VisionType, WearTpsWeaponReq, WearTpsWeaponRsp,
-    create_entity_info, create_gadget_info, scene_entity_info,
+    AbilityTpsAmmunitionChange, ActionReasonType, CreateEntityInfo, CreateGadgetInfo,
+    EnterSceneDoneReq, EnterSceneDoneRsp, EnterSceneReadyReq, EnterSceneReadyRsp, GadgetBornType,
+    GadgetInteractReq, GadgetInteractRsp, MonsterBornType, PlayerEnterDungeonReq,
+    PlayerEnterDungeonRsp, PostEnterSceneReq, PostEnterSceneRsp, QuestCreateEntityReq,
+    QuestCreateEntityRsp, QuestDestroyEntityReq, QuestDestroyEntityRsp, QuestDestroyNpcReq,
+    QuestDestroyNpcRsp, QuestTransmitReq, QuestTransmitRsp, Retcode, SceneEntityDrownReq,
+    SceneEntityDrownRsp, SceneInitFinishReq, SceneInitFinishRsp, SceneTeamUpdateNotify,
+    SceneWeaponInfo, UnlockTpsWeaponAccessoryReq, UnlockTpsWeaponAccessoryRsp, Vector, VisionType,
+    WearTpsWeaponReq, WearTpsWeaponRsp, create_entity_info, create_gadget_info, scene_entity_info,
 };
 use open_shen_proto::{Command, Packet};
 use open_shen_resources::{Area, PackDir, ResourcePack, ResourcesConfig};
@@ -39,7 +39,7 @@ use open_shen_types::{
     AbilityHash, AvatarId, ClientSeq, ConfigId, EntityCategory, EntityId, FightProp, GroupId, Guid,
     ItemCount, ItemId, LifeState, MonsterId, QuestId, SceneId, Uid, UnixMillis, Vec2, Vec3,
 };
-use open_shen_world_ability::Abilities;
+use open_shen_world_ability::{Abilities, AmmunitionChanged};
 use open_shen_world_combat::{DieInfo, FightProps, Life, set_life_state};
 use open_shen_world_gadget::monster::{MonsterSpawn, spawn_monster};
 use open_shen_world_group::consts::EventType;
@@ -1426,6 +1426,7 @@ fn the_shooter_takes_the_field_gun_in_hand_and_leaves_it_to_the_usual_team() {
 
     let id = gun.entity_id;
     change_the_guns(&mut prologue, guid, id);
+    fill_up_the_rounds(&mut prologue);
 
     // One that died before the player left the dungeon stands up as the next lend asks for it.
     let shooter = on_field(&prologue.world, player)[0];
@@ -1492,6 +1493,37 @@ fn change_the_guns(prologue: &mut Prologue, shooter: Guid, ice_gun: u32) {
     assert_eq!(unlocked.avatar_guid, shooter.0);
     let affixes = [(224_003, 0), (224_032, 0)].into();
     assert_eq!(told_guns(&mut prologue.world)[0].affix_map, affixes);
+}
+
+/// The shooter on the field fires its bullets and takes an ammunition box.
+fn fill_up_the_rounds(prologue: &mut Prologue) {
+    const BULLETS: u32 = 1001;
+
+    let player = prologue.player();
+    let uid = prologue.world.get::<PlayerUid>(player).unwrap().0;
+    let avatar = on_field(&prologue.world, player)[0];
+    shooter::send_ammunition(&mut prologue.world, player);
+    for (delta, is_supply) in [(-45, false), (75, true)] {
+        let changes = vec![AbilityTpsAmmunitionChange {
+            ammunition_id: BULLETS,
+            delta,
+            ..AbilityTpsAmmunitionChange::default()
+        }];
+        let changed = AmmunitionChanged { uid, avatar, changes, is_supply };
+        emit(&mut prologue.world, changed);
+    }
+    prologue.settle();
+
+    let sent = prologue.world.resource_mut::<Outbox>().take();
+    let mut told = sent
+        .into_iter()
+        .filter_map(|outbound| match outbound.packet {
+            Packet::TpsAmmunitionChangeNotify(notify) => Some(notify.change_list),
+            _ => None,
+        });
+    let given = told.next().expect("the box's rounds");
+    assert_eq!((given[0].ammunition_id, given[0].delta), (BULLETS, 45));
+    assert!(told.next().is_none());
 }
 
 /// Its row fields the shooter within 170 m of the spot.

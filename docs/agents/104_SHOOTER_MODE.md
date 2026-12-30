@@ -81,9 +81,14 @@ the player left has nobody beside it to go on with.
 | `WearTpsWeaponRsp` (6793), `UnlockTpsWeaponAccessoryRsp` (8405) | the retcode, the second an event for its page | yes |
 
 7.2 has the same fields under its own keys. The client owns every count: it takes each shot off the
-stock itself and tells the server so in an ability invoke, which this slice ignores. The ammunition
-boxes add to the client's stock the same way. The server only fills it up, with each lend (so at each
-step and each entry into the dungeon) and on each scene entry of the shooter.
+stock itself and tells the server so in an ability invoke (`AbilityMetaUpdateTpsWeaponAmmunition`, a
+negative delta per kind). An ammunition box or a dropped pack (`TPSSupplyAmmo`) sends the same invoke
+with a positive delta and `is_stock_change`, and there the client leaves its own stock alone: it grows
+only with `TpsAmmunitionChangeNotify` (7080, 23833 in 7.2), whose deltas it adds with 0 as the floor
+and no ceiling. A supply into the magazine, which no ability of 7.3 asks for, the client adds by itself
+(a positive delta without `is_stock_change`). So `AmmunitionStock` on the player follows both, and a
+supply is answered with what fits below the table's most. The stock isn't saved: the server fills it up
+with each lend (so at each step and each entry into the dungeon) and on each scene entry of the shooter.
 
 ## A gun after a death
 
@@ -159,3 +164,5 @@ shooter mode of the quest area.
   ACC-409 hold the checks. Left: the guns a step puts in hand itself, places outside a quest, counting rounds.
 - [12-29-2026] (22:10:00) After the reviews: transfers within a place, co-op, who leads after a place, another quest's
   team, the next scene's team. The checks of QST-336 behind the changed code are open again.
+- [12-30-2026] (07:00:00) Ammunition boxes and the achievements for accessories built and unit-tested, the checks are
+  in QST-336 and ACC-409. The first note on boxes above was wrong: the client waits for the server's answer.

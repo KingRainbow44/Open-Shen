@@ -3510,3 +3510,13 @@ None.
   so the event found no gallery and a prepare gallery's groups stayed on until a logout. Players
   already in another scene keep theirs. The other holders of groups either keep them on the player
   or have a leave hook of their own.
+- [12-30-2026] (07:00:00) Musket galleries (WLD-474). From the 7.3 client: `GalleryPreStartNotify` opens the page
+  `InLevelMusketChallengePage`, and `GalleryStopNotify` closes one page of that kind with the page's own `ClosePage`.
+  Each start opens a page while the one before still loads, so a script that starts, stops and starts the gallery in one
+  tick can leave pages behind. That is the likely cause of the pages that stayed open, not proven on a client: the
+  script has to start the gallery once. The client event 2891, which the running gallery raises for a
+  `GalleryContextNotify` (28645, 4748 in 7.2) titled `ClosePage`, ends in the same close, and `kinds/musket.rs` sends it
+  before every stop as a second try. A context without an entry is dropped. Other titles it reads, unsent:
+  `SniperInitPlay` (`groupID`, `configID`), `SniperChangeStage` (`stage`), `SniperUpdateScore` (`playerScore`,
+  `npcScore`), `TargetInfo` (`HitNumber`, `MaxNumber`), `StartCountdown` (`StartTimeStamp`, `Duration`). In-game checks
+  under WLD-474, not run.

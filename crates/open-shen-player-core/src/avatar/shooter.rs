@@ -1,9 +1,12 @@
 //! The shooter: the Traveler with a gun, an avatar beside the roster that only a quest fields.
 
+use std::collections::BTreeMap;
+
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
-    AbilitySyncStateInfo, AvatarTpsWeapon, EntityRendererChangedInfo, Retcode, SceneWeaponInfo,
-    TpsAmmunition, TpsAmmunitionDataNotify,
+    AbilitySyncStateInfo, AbilityTpsAmmunitionChange, AvatarTpsWeapon, EntityRendererChangedInfo,
+    Retcode, SceneWeaponInfo, TpsAmmunition, TpsAmmunitionChange, TpsAmmunitionChangeNotify,
+    TpsAmmunitionDataNotify,
 };
 use open_shen_resources::ResourcePack;
 use open_shen_types::{AvatarId, Guid, ItemId};
@@ -30,6 +33,25 @@ const CLIENTS_WITHOUT: [&str; 3] = ["v65", "v66", "v70"];
 /// Never in `Roster`, so no team, count or expedition can take it.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ShooterAvatar(pub(crate) Entity);
+
+/// The rounds the player's client holds by kind, the loaded ones too. Not saved.
+#[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
+struct AmmunitionStock(BTreeMap<u32, u32>);
+
+impl AmmunitionStock {
+    /// Adds rounds up to `most` or takes them down to 0, and answers how many it gained.
+    fn change(&mut self, ammunition_id: u32, delta: i32, most: u32) -> u32 {
+        let Some(held) = self.0.get_mut(&ammunition_id) else {
+            return 0;
+        };
+
+        let before = *held;
+        // What the client loads by itself can lift it past the most.
+        *held = before.saturating_add_signed(delta).min(most.max(before));
+
+        held.saturating_sub(before)
+    }
+}
 
 /// The pack's constants, `None` on a pack before the shooter.
 struct Rules {
@@ -263,15 +285,69 @@ pub fn send_ammunition(world: &mut World, player: Entity) {
 
     let data = world.resource::<GameData>().0.clone();
     let rows = data.weapon().tps_ammunition.iter();
-    let ammunition_list = rows
-        .map(|row| TpsAmmunition {
-            ammunition_id: row.id,
-            count: row.max_count,
+    let stock: BTreeMap<u32, u32> = rows.map(|row| (row.id, row.max_count)).collect();
+    let ammunition_list = stock
+        .iter()
+        .map(|(id, count)| TpsAmmunition {
+            ammunition_id: *id,
+            count: *count,
             ..Default::default()
         })
         .collect();
+
+    world.entity_mut(player).insert(AmmunitionStock(stock));
     let notify = TpsAmmunitionDataNotify { ammunition_list, ..Default::default() };
     send(world, Recipient::Player(uid), notify);
+}
+
+/// Follows what the shooter `avatar` shot, and answers a supply with the rounds it gave.
+///
+/// The client takes its own shots off, but adds a box's rounds only once this says so.
+pub fn change_ammunition(
+    world: &mut World,
+    player: Entity,
+    avatar: Entity,
+    changes: &[AbilityTpsAmmunitionChange],
+    is_supply: bool,
+) {
+    let is_own = world.get::<ShooterAvatar>(player) == Some(&ShooterAvatar(avatar));
+    let uid = world.get::<PlayerUid>(player).map(|uid| uid.0);
+    let (true, Some(uid)) = (is_own, uid) else {
+        return;
+    };
+
+    let data = world.resource::<GameData>().0.clone();
+    let rows = &data.weapon().tps_ammunition;
+    let Some(mut stock) = world.get_mut::<AmmunitionStock>(player) else {
+        return;
+    };
+
+    let mut given = Vec::new();
+    for change in changes {
+        let Some(row) = rows.get(change.ammunition_id) else {
+            continue;
+        };
+        // The client already counted a shot, or rounds put straight into the magazine.
+        if !is_supply {
+            stock.change(row.id, change.delta, u32::MAX);
+            continue;
+        }
+
+        // A box that takes rounds is made up.
+        let gained = stock.change(row.id, change.delta.max(0), row.max_count);
+        if gained > 0 {
+            given.push(TpsAmmunitionChange {
+                ammunition_id: row.id,
+                delta: gained.cast_signed(),
+                ..Default::default()
+            });
+        }
+    }
+
+    if !given.is_empty() {
+        let notify = TpsAmmunitionChangeNotify { change_list: given, ..Default::default() };
+        send(world, Recipient::Player(uid), notify);
+    }
 }
 
 /// `send_ammunition` for a shooter in the team, so none stays without a round after a fight.
@@ -770,6 +846,87 @@ mod tests {
         assert_eq!(refills(&mut harness), 0);
         lock::lock_guids(&mut harness.world, harness.player, &[guid]).unwrap();
         assert_eq!(refills(&mut harness), 1);
+    }
+
+    fn rounds(ammunition_id: u32, delta: i32) -> AbilityTpsAmmunitionChange {
+        AbilityTpsAmmunitionChange { ammunition_id, delta, ..Default::default() }
+    }
+
+    /// The rounds the client is told it got for `delta` rounds of a kind.
+    fn supplied(harness: &mut Harness, ammunition_id: u32, delta: i32) -> Vec<(u32, i32)> {
+        let shooter = shooter(harness);
+        let (world, player) = (&mut harness.world, harness.player);
+        change_ammunition(
+            world,
+            player,
+            shooter,
+            &[rounds(ammunition_id, delta)],
+            true,
+        );
+
+        let sent = harness.sent();
+        let notifies = sent.iter().filter_map(|packet| match packet {
+            Packet::TpsAmmunitionChangeNotify(notify) => Some(&notify.change_list),
+            _ => None,
+        });
+
+        notifies
+            .flatten()
+            .map(|change| (change.ammunition_id, change.delta))
+            .collect()
+    }
+
+    #[test]
+    fn a_box_gives_the_rounds_that_were_shot_and_never_more() {
+        const BULLETS: u32 = 1001;
+        const LASER: u32 = 1002;
+
+        let mut harness = born_as(AETHER);
+        given(&mut harness);
+        send_ammunition(&mut harness.world, harness.player);
+        harness.sent();
+        assert_eq!(supplied(&mut harness, BULLETS, 75), []);
+
+        let shooter = shooter(&harness);
+        let (world, player) = (&mut harness.world, harness.player);
+        let shots = [rounds(BULLETS, -60), rounds(BULLETS, -40), rounds(LASER, 5)];
+        change_ammunition(world, player, shooter, &shots, false);
+
+        assert_eq!(supplied(&mut harness, BULLETS, 75), [(BULLETS, 75)]);
+        assert_eq!(supplied(&mut harness, BULLETS, 75), [(BULLETS, 25)]);
+        assert_eq!(supplied(&mut harness, LASER, 5), []);
+        assert_eq!(supplied(&mut harness, 9999, 5), []);
+    }
+
+    #[test]
+    fn rounds_the_client_loads_itself_count_as_held_without_an_answer() {
+        const BULLETS: u32 = 1001;
+
+        let mut harness = born_as(AETHER);
+        given(&mut harness);
+        send_ammunition(&mut harness.world, harness.player);
+        harness.sent();
+
+        let shooter = shooter(&harness);
+        let (world, player) = (&mut harness.world, harness.player);
+        let own = [rounds(BULLETS, -60), rounds(BULLETS, 10)];
+        change_ammunition(world, player, shooter, &own, false);
+
+        assert_eq!(harness.sent(), []);
+        assert_eq!(supplied(&mut harness, BULLETS, 75), [(BULLETS, 50)]);
+    }
+
+    #[test]
+    fn only_the_player_s_own_shooter_is_supplied() {
+        let mut harness = born_as(AETHER);
+        given(&mut harness);
+        send_ammunition(&mut harness.world, harness.player);
+        harness.sent();
+        let (world, player) = (&mut harness.world, harness.player);
+
+        change_ammunition(world, player, player, &[rounds(1001, -60)], false);
+
+        assert_eq!(supplied(&mut harness, 1001, 75), []);
     }
 
     #[test]

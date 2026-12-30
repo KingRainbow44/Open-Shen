@@ -36,7 +36,8 @@ and info hooks, and the moderation callout.
   from player-core's `fight_prop_map`.
 - `avatar/guns.rs`: The `WearTpsWeaponReq` and `UnlockTpsWeaponAccessoryReq` handlers over player-core's
   `wear_guns` and `unlock_gun_accessory`, and the `AvatarTpsWeaponChangeNotify` after each
-  `ShooterGunsChanged`, with the new guns' entity ids (`renew_gun_ids`).
+  `ShooterGunsChanged`, with the new guns' entity ids (`renew_gun_ids`); world-ability's
+  `AmmunitionChanged` into player-core's `change_ammunition`.
 - `avatar/item.rs`: The `WeaponUpgradeReq`, `CalcWeaponUpgradeReturnItemsReq`, `WeaponPromoteReq`,
   `WeaponAwakenReq`, `ReliquaryUpgradeReq`, `SetEquipLockStateReq` and `UseItemReq` handlers:
   official `isCurAvatarOnScene` (`AVATAR_NOT_ON_SCENE`), then player-core's handler, `set_lock`, or

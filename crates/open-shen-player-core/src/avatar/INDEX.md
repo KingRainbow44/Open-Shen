@@ -158,8 +158,8 @@ the avatar save part and the avatar login notifies.
 - `shooter.rs`: The shooter (7.0's 10000134 or 10000135): `ShooterAvatar` on the player, never in
   `Roster`; `give` (it and its first gun, once, by the pack's `CONST_VALUE_TPS_*` rows),
   `client_knows` (not 6.5, 6.6 and 7.0, whose login lists leave both out), the guns of
-  `AvatarInfo` and the scene info, `send_ammunition` (the whole stock, the client counts
-  its shots), `refill_fielded`, `keep_own` (of two in a save the one the player was born as),
+  `AvatarInfo` and the scene info, `send_ammunition` (the whole stock), `change_ammunition`
+  (follows the client's shots, answers a box's rounds up to the stock's most), `refill_fielded`, `keep_own` (of two in a save the one the player was born as),
   `wear_guns`, `unlock_gun_accessory` and `guns_changed` (`ShooterGunsChanged`).
 - `skill/depot.rs`: `check_change_element` (official `avatarChangeElementType`: the world scene the
   player is in, an area the world owner unlocked, its level 1 row's element, the traveler only),

@@ -47,6 +47,7 @@ use crate::exec::{ExecCtx, ExecError, Executors, MixinHooks};
 use crate::grant::SAURIAN_MOVE;
 use crate::instance::ids::{InstancedAbilityId, InstancedModifierId};
 use crate::instance::{Abilities, DEFAULT_OVERRIDE};
+use crate::invoke::meta::AmmunitionChanged;
 use crate::modifier::state::AbilityStateChanged;
 use crate::modifier::{AppliedModifier, ModifierScope};
 use crate::{
@@ -822,6 +823,7 @@ const TEST_PLUGIN: Plugin = Plugin {
     build: |r| {
         r.add(PLUGIN);
         r.on_event(record::<AbilityStateChanged>);
+        r.on_event(record::<AmmunitionChanged>);
         r.on_event(record::<AbilityStatePassed>);
         r.on_event(record::<AvatarDied>);
         r.on_event(record::<ElementReactionTriggered>);

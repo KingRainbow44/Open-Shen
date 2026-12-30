@@ -139,6 +139,8 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   `ANY_RELIQUARY_UPGRADE_NUM` (each enhance request, level-up or not),
   `ANY_RANK_LEVEL_RELIQUARY_UPGRADE_LEVEL` (the levels an artifact of rank p0 or above gains),
   `ANY_WEAPON_UPGRADE_LEVEL` (the levels any weapon gains),
+  `ANY_TPS_WEAPON_ACCESSORY_NUM_REACH` and `TPS_WEAPON_ACCESSORY_NUM_REACH` (the shooter's guns and
+  their accessories, read from the bag),
   `WEAR_RELIQUARY` (a wear
   reaching p0 artifacts adds, a take-off leaving one below p0 subtracts) and `RELIQUARY_SET_NUM`
   (an avatar starting or stopping to wear the same-set count, empty read as 4, of one set at rank

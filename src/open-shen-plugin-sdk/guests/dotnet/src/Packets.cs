@@ -950,6 +950,7 @@ public static class Packets
     public static readonly Packet GalleryBounceConjuringHitNotify = new("gallery_bounce_conjuring_hit_notify", 643);
     public static readonly Packet GalleryBrokenFloorFallNotify = new("gallery_broken_floor_fall_notify", 644);
     public static readonly Packet GalleryBulletHitNotify = new("gallery_bullet_hit_notify", 645);
+    public static readonly Packet GalleryContextNotify = new("gallery_context_notify", 2545);
     public static readonly Packet GalleryCrystalLinkBuffInfoNotify = new("gallery_crystal_link_buff_info_notify", 646);
     public static readonly Packet GalleryCrystalLinkKillMonsterNotify = new("gallery_crystal_link_kill_monster_notify", 647);
     public static readonly Packet GalleryEndTimeChangeNotify = new("gallery_end_time_change_notify", 2205);
@@ -2314,6 +2315,7 @@ public static class Packets
     public static readonly Packet TowerSurrenderRsp = new("tower_surrender_rsp", 1516);
     public static readonly Packet TowerTeamSelectReq = new("tower_team_select_req", 1517);
     public static readonly Packet TowerTeamSelectRsp = new("tower_team_select_rsp", 1518);
+    public static readonly Packet TpsAmmunitionChangeNotify = new("tps_ammunition_change_notify", 2544);
     public static readonly Packet TpsAmmunitionDataNotify = new("tps_ammunition_data_notify", 2536);
     public static readonly Packet TpsGlassesChatDataNotify = new("tps_glasses_chat_data_notify", 2523);
     public static readonly Packet TpsGlassesChatUpdateReq = new("tps_glasses_chat_update_req", 2524);

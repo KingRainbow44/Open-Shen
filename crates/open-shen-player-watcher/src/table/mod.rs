@@ -982,6 +982,18 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     recovered_leaf(T::BeyondFinishPlayCntReach),
     recovered_client(T::ClientSubscribeBeyondLevel),
     recovered_client(T::ClientOpenEditBeyondPersonal),
+    recovered_server(
+        T::AnyTpsWeaponAccessoryNumReach,
+        On::GunAccessoryUnlocked,
+        avatar::equip::any_gun_accessories,
+        Some(avatar::equip::any_gun_accessories_refresh),
+    ),
+    recovered_server(
+        T::TpsWeaponAccessoryNumReach,
+        On::GunAccessoryUnlocked,
+        avatar::equip::listed_gun_accessories,
+        Some(avatar::equip::listed_gun_accessories_refresh),
+    ),
 ];
 
 /// Binary search, `None` meaning watchers of `kind` never progress.

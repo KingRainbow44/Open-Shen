@@ -12,7 +12,7 @@ use open_shen_player_core::basic::props::PlayerProp;
 use open_shen_player_core::basic::set_prop;
 use open_shen_player_core::equip::{self, EquipSlot};
 use open_shen_player_core::event::{PlayerEventKind, emit_player};
-use open_shen_player_core::item::{Reliquary, Weapon, grant};
+use open_shen_player_core::item::{Reliquary, TpsWeapon, Weapon, grant};
 use open_shen_player_core::scene_progress;
 use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_proto::Packet;
@@ -785,6 +785,21 @@ impl Harness {
     fn avatar_guid(&self, avatar_id: AvatarId) -> Guid {
         let avatar = self.avatar(avatar_id);
         self.world.get::<ObjectGuid>(avatar).unwrap().0
+    }
+
+    pub fn give_gun(&mut self, item_id: ItemId, accessories: u32) {
+        let accessories = (0..accessories).collect();
+        self.spawn_equipment(TpsWeapon { item_id, accessories, ..TpsWeapon::default() });
+    }
+
+    /// One more accessory on a gun in the bag, whichever id.
+    pub fn unlock_gun_accessory(&mut self, item_id: ItemId) {
+        let mut guns = self.world.query::<&mut TpsWeapon>();
+        let gun = guns
+            .iter_mut(&mut self.world)
+            .find(|gun| gun.item_id == item_id);
+        gun.expect("a gun").accessories.push(u32::MAX);
+        self.emit(PlayerEventKind::GunAccessoryUnlocked);
     }
 
     fn spawn_equipment(&mut self, equipment: impl Component) -> Guid {

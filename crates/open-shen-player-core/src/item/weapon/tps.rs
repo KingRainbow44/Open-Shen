@@ -9,6 +9,7 @@ use open_shen_types::{Guid, ItemCount, ItemId};
 
 use crate::avatar::shooter::first_gun;
 use crate::basic::guid::next_guid;
+use crate::event::{PlayerEventKind, emit_player};
 use crate::item::equipment::ItemError;
 use crate::item::notify::queue_change;
 use crate::item::pay::{Cost, check_cost, pay};
@@ -234,6 +235,7 @@ pub(crate) fn unlock_accessory(
 
     world.entity_mut(entity).insert(weapon);
     queue_change(world, player, entity);
+    emit_player(world, player, PlayerEventKind::GunAccessoryUnlocked);
 
     Ok(entity)
 }
@@ -257,6 +259,15 @@ pub(crate) fn tps_weapons(world: &World, player: Entity) -> Vec<Entity> {
     guns.sort_unstable_by_key(|gun| world.get::<ObjectGuid>(*gun).map(|guid| guid.0));
 
     guns
+}
+
+/// The player's guns and how many accessories each has unlocked.
+pub fn gun_accessory_counts(world: &World, player: Entity) -> Vec<(ItemId, usize)> {
+    let children = world.get::<Children>(player).into_iter().flatten();
+    children
+        .filter_map(|child| world.get::<TpsWeapon>(*child))
+        .map(|gun| (gun.item_id, gun.accessories.len()))
+        .collect()
 }
 
 /// Those of `tps_weapons` the shooter carries, in its order.

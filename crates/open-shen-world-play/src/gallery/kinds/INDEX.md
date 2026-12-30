@@ -66,6 +66,9 @@ settle detail.
 - `luminance.rs`: Official `LuminanceStoneChallengeGallery`: `LuminanceStone` from the
   row's `param`, kill and mud scores through `update_player_score`, its info oneof, the stop when
   the team falls, the settle detail on a time up or client quit.
+- `musket.rs`: The musket's shooting galleries: the `ClosePage` context
+  (`GalleryContextNotify`) before any stop, which by itself closes one page however many starts
+  opened one.
 - `mod.rs`: `GalleryKind` (every 7.2 and 7.3 `GALLERY_TYPE_*`, `Unknown` past them),
   `GalleryKindDef` (hooks including `can_start` and `on_player_enter`), `GalleryKinds`,
   `register_gallery_kind` (052 registers the home kinds, the game seam the mist trial, fungus

@@ -53,6 +53,7 @@ pub use instance::{
     Abilities, AbilityInstance, DEFAULT_OVERRIDE, InitState, Origin, add_ability, find_by_hash,
     remove_ability,
 };
+pub use invoke::meta::AmmunitionChanged;
 pub use modifier::props::ModifierProperty;
 pub use modifier::state::{
     AbilityStateChanged, AbilityStatePassed, AbilityStates, StateChange, StateTimerHooks,

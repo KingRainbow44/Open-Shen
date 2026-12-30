@@ -6,10 +6,11 @@ use open_shen_proto::game::{
     AbilityInvokeArgument, AbilityInvokeEntry, AbilityInvokeEntryHead, AbilityMetaAddAbility,
     AbilityMetaModifierChange, AbilityMetaModifierDurabilityChange, AbilityMetaSetPoseParameter,
     AbilityMetaSpecialFloatArgument, AbilityMetaTriggerElementReaction, AbilityScalarValueEntry,
-    ModifierAction, PropChangeReason, ability_invoke_entry::AbilityData,
+    AbilityTpsAmmunitionChange, ModifierAction, PropChangeReason,
+    ability_invoke_entry::AbilityData,
 };
 use open_shen_resources::{AbilityKey, ConfigAbility, ConfigModifier, DynamicFloat};
-use open_shen_types::{AbilityHash, EntityId};
+use open_shen_types::{AbilityHash, EntityId, Uid};
 use open_shen_world_combat::{
     ReactionReport, ReactionType, ServerBuffUid, add_special_energy, record_modifier_added,
     record_reaction,
@@ -38,6 +39,19 @@ use crate::values::{KeyNames, clear_global_value, float_of, key_of, set_global_v
 
 /// Well past the longest list of the 7.3 configs, so an honest client never meets it.
 pub(super) const MAX_BATCH_VALUES: usize = 64;
+
+/// The rounds a shooter's client shot or was given.
+///
+/// The game seam keeps the player's stock.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AmmunitionChanged {
+    pub uid: Uid,
+    pub avatar: Entity,
+    pub changes: Vec<AbilityTpsAmmunitionChange>,
+    pub is_supply: bool,
+}
+
+impl Event for AmmunitionChanged {}
 
 /// Every argument not matched here is relayed only.
 pub(crate) fn handle(
@@ -128,6 +142,16 @@ fn handle_state(
         }
         AbilityData::AbilityMetaSetPoseParameter(pose) => {
             set_pose_parameter(world, entity, pose);
+            Ok(())
+        }
+        AbilityData::AbilityMetaUpdateTpsWeaponAmmunition(update) => {
+            let changed = AmmunitionChanged {
+                uid: sender.uid,
+                avatar: entity,
+                changes: update.change_list.clone(),
+                is_supply: update.is_stock_change,
+            };
+            emit(world, changed);
             Ok(())
         }
         _ => Ok(()),
@@ -664,8 +688,9 @@ mod tests {
         AbilityMetaModifierDurabilityChange, AbilityMetaReInitOverrideMap,
         AbilityMetaSetModifierApplyEntityId, AbilityMetaSetPoseParameter,
         AbilityMetaSpecialFloatArgument, AbilityMetaTriggerElementReaction,
-        AbilityScalarValueEntry, AbilityString, AnimatorParameterValueInfoPair, ModifierProperty,
-        ModifierSource, ability_scalar_value_entry, ability_string,
+        AbilityMetaUpdateTpsWeaponAmmunition, AbilityScalarValueEntry, AbilityString,
+        AnimatorParameterValueInfoPair, ModifierProperty, ModifierSource,
+        ability_scalar_value_entry, ability_string,
     };
     use open_shen_resources::{
         AbilityOverrideRow, AbilityState, AbilityTables, DefaultAbilities, SpecialOverrides,
@@ -1261,6 +1286,35 @@ mod tests {
 
         assert_eq!(modifier.element, Some((AbilityHash::of("Fire"), 4.0)));
         assert_eq!(modifier.duration, Duration::try_from_secs_f32(0.1).ok());
+    }
+
+    #[test]
+    fn an_ammunition_box_is_told_apart_from_a_shot() {
+        let mut meta = Meta::new();
+        for (delta, is_supply) in [(-1, false), (75, true)] {
+            let changes = vec![AbilityTpsAmmunitionChange {
+                ammunition_id: 1001,
+                delta,
+                ..AbilityTpsAmmunitionChange::default()
+            }];
+            let update = AbilityMetaUpdateTpsWeaponAmmunition {
+                change_list: changes.clone(),
+                is_stock_change: is_supply,
+                ..AbilityMetaUpdateTpsWeaponAmmunition::default()
+            };
+
+            let data = AbilityData::AbilityMetaUpdateTpsWeaponAmmunition(update);
+            meta.run(on(1), data).unwrap();
+            meta.harness.settle();
+
+            let told = AmmunitionChanged {
+                uid: OWNER,
+                avatar: meta.avatar,
+                changes,
+                is_supply,
+            };
+            assert_eq!(meta.harness.events().last(), Some(&told));
+        }
     }
 
     #[test]

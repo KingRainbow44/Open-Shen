@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::equip::EquipChange;
-use open_shen_player_core::item::{Reliquary, Weapon};
+use open_shen_player_core::item::{Reliquary, Weapon, gun_accessory_counts};
 use open_shen_resources::ResourcePack;
 use open_shen_types::ItemId;
 
@@ -337,6 +337,54 @@ fn held_weapons<'w>(cx: &Cx<'w>, item_id: ItemId) -> impl Iterator<Item = &'w We
         .filter(move |weapon| weapon.item_id == item_id)
 }
 
+/// P0 how many accessories one gun has, whichever gun.
+pub(in crate::table) fn any_gun_accessories(
+    cx: &Cx,
+    config: &WatcherConfig,
+    _: &WatcherEvent,
+) -> Option<Step> {
+    any_gun_accessories_refresh(cx, config)
+}
+
+pub(in crate::table) fn any_gun_accessories_refresh(
+    cx: &Cx,
+    config: &WatcherConfig,
+) -> Option<Step> {
+    let wanted = config.param(0)?;
+    let counts = gun_accessory_counts(cx.world, cx.player);
+
+    counts
+        .iter()
+        .any(|(_, count)| *count >= wanted as usize)
+        .then_some(Step::Max(1))
+}
+
+/// P0 `"224001:4,224002:4"`, every gun with its number of accessories.
+pub(in crate::table) fn listed_gun_accessories(
+    cx: &Cx,
+    config: &WatcherConfig,
+    _: &WatcherEvent,
+) -> Option<Step> {
+    listed_gun_accessories_refresh(cx, config)
+}
+
+pub(in crate::table) fn listed_gun_accessories_refresh(
+    cx: &Cx,
+    config: &WatcherConfig,
+) -> Option<Step> {
+    let counts = gun_accessory_counts(cx.world, cx.player);
+    let is_held = |pair: &str| {
+        let (gun, wanted) = pair.split_once(':')?;
+        let (gun, wanted) = (ItemId(gun.parse().ok()?), wanted.parse::<usize>().ok()?);
+        let mut held = counts.iter().filter(|(item_id, _)| *item_id == gun);
+
+        held.any(|(_, count)| *count >= wanted).then_some(())
+    };
+    config.params[0].split(',').try_for_each(is_held)?;
+
+    Some(Step::Max(1))
+}
+
 #[cfg(test)]
 mod tests {
     use open_shen_ecs::prelude::*;
@@ -639,6 +687,35 @@ mod tests {
         );
 
         assert_eq!(cur(&harness), 1);
+    }
+
+    const ICE_GUN: ItemId = ItemId(224_001);
+    const LAUNCHER: ItemId = ItemId(224_003);
+
+    #[test]
+    fn an_accessory_counts_for_the_gun_it_is_on() {
+        const ANY: WatcherId = WatcherId::new(WatcherKind::Achievement, 2);
+        const BOTH: WatcherId = WatcherId::new(WatcherKind::Achievement, 3);
+
+        let mut harness = Harness::new();
+        harness.give_gun(ICE_GUN, 1);
+        harness.give_gun(LAUNCHER, 2);
+        let any = WatcherTriggerType::AnyTpsWeaponAccessoryNumReach;
+        let listed = WatcherTriggerType::TpsWeaponAccessoryNumReach;
+        harness.add(ID, &config(any, ["2", "", "", "", ""], 1));
+        harness.add(ANY, &config(any, ["3", "", "", "", ""], 1));
+        harness.add(
+            BOTH,
+            &config(listed, ["224001:1,224003:3", "", "", "", ""], 1),
+        );
+        let progress =
+            |harness: &Harness| [ID, ANY, BOTH].map(|id| harness.progress(id).unwrap().cur);
+        assert_eq!(progress(&harness), [1, 0, 0]);
+
+        harness.unlock_gun_accessory(ICE_GUN);
+        assert_eq!(progress(&harness), [1, 0, 0]);
+        harness.unlock_gun_accessory(LAUNCHER);
+        assert_eq!(progress(&harness), [1, 1, 1]);
     }
 
     fn armed(relics: &[ItemId]) -> (Harness, Vec<Guid>) {

@@ -149,6 +149,8 @@ pub enum WatcherEvent {
         weapon_id: ItemId,
         refinement: u32,
     },
+    /// The handlers read the guns themselves.
+    GunAccessoryUnlocked,
     /// A formal avatar's artifact changed, with `relics` the ones worn after.
     RelicChanged {
         item_id: ItemId,
@@ -392,6 +394,7 @@ pub enum EventKind {
     WeaponUpgraded,
     WeaponPromoted,
     WeaponRefined,
+    GunAccessoryUnlocked,
     RelicChanged,
     RelicUpgraded,
     ChallengeSucceeded,
@@ -470,6 +473,7 @@ impl WatcherEvent {
             Self::WeaponUpgraded { .. } => EventKind::WeaponUpgraded,
             Self::WeaponPromoted { .. } => EventKind::WeaponPromoted,
             Self::WeaponRefined { .. } => EventKind::WeaponRefined,
+            Self::GunAccessoryUnlocked => EventKind::GunAccessoryUnlocked,
             Self::RelicChanged { .. } => EventKind::RelicChanged,
             Self::RelicUpgraded { .. } => EventKind::RelicUpgraded,
             Self::ChallengeSucceeded(_) => EventKind::ChallengeSucceeded,
@@ -722,6 +726,7 @@ pub(crate) fn translate(world: &World, kind: &PlayerEventKind) -> Option<Watcher
             weapon_id: weapon_id(world, *guid)?,
             refinement: *refinement,
         },
+        PlayerEventKind::GunAccessoryUnlocked => WatcherEvent::GunAccessoryUnlocked,
         PlayerEventKind::RelicUpgraded { guid, old_level, new_level } => {
             WatcherEvent::RelicUpgraded {
                 rank: relic_rank(world, *guid)?,

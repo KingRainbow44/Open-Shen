@@ -144,6 +144,8 @@ pub enum PlayerEventKind {
     ShooterGunsChanged {
         guid: Guid,
     },
+    /// A gun in the bag or in hand has one more accessory.
+    GunAccessoryUnlocked,
     /// Once per exp add that moved the friendship level.
     FetterLevelUp {
         guid: Guid,

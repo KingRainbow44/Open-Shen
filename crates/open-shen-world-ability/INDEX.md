@@ -202,7 +202,7 @@ authorities read.
   `server_buff_uid` marks that buff added through world-combat's `record_modifier_added`, and
   every applied one passes `modifier/reaction_source.rs`), lose
   HP, special float argument, override params, global values, one or a batch (dropped past
-  `MAX_BATCH_VALUES`), add and remove ability (the
+  `MAX_BATCH_VALUES`), a shooter's rounds (`AmmunitionChanged`, for the game seam), add and remove ability (the
   client's echo of a held embryo only replaces its client override map, an add of another
   ability at an embryo id is refused while the embryo's instance is live), modifier apply entity and durability (one with both named floats 0, as every 7.2 one is, keeps
   the stored durability), pose parameter, element reaction (world-combat's `record_reaction`),
