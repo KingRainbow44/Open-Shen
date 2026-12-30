@@ -9,7 +9,7 @@ use open_shen_proto::game::{
     ScenePlayerLocationNotify, SceneTeamAvatar, TeamEnterSceneInfo, Vector3Int, scene_entity_info,
     scene_gadget_info,
 };
-use open_shen_types::{DungeonId, LifeState, SceneId, Vec3};
+use open_shen_types::{DungeonId, Guid, LifeState, SceneId, Vec3};
 
 use crate::entity::{BornPos, EntityKind, Motion, Transform};
 use crate::ids::InScene;
@@ -118,13 +118,11 @@ pub fn build_entity_info(world: &World, entity: Entity) -> SceneEntityInfo {
             weapon.entity_id = field.weapon_id.raw();
         }
 
-        let guns = world.get::<GunIds>(entity).into_iter();
-        for (gun, id) in avatar
-            .tps_weapon_list
-            .iter_mut()
-            .zip(guns.flat_map(|guns| &guns.0))
-        {
-            gun.entity_id = id.raw();
+        let ids = world.get::<GunIds>(entity);
+        for gun in &mut avatar.tps_weapon_list {
+            if let Some(id) = ids.and_then(|ids| ids.0.get(&Guid(gun.guid))) {
+                gun.entity_id = id.raw();
+            }
         }
 
         info.entity = Some(scene_entity_info::Entity::Avatar(avatar));
@@ -469,6 +467,38 @@ mod tests {
         take_off_field(&mut harness.world, avatar, scene);
         assert_eq!(shown_guns(&harness.world, avatar), [0, 0]);
         let alloc = harness.world.get::<EntityIdAlloc>(scene).unwrap();
+        assert_eq!(alloc.reserved_len(), 0);
+    }
+
+    #[test]
+    fn a_change_of_guns_keeps_the_id_of_the_gun_that_stays() {
+        use open_shen_proto::game::SceneWeaponInfo;
+        use open_shen_types::Vec3;
+
+        use crate::enter::membership::take_off_field;
+        use crate::ids::EntityIdAlloc;
+        use crate::team::renew_gun_ids;
+
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        let avatar = harness.field_avatar(harness.owner, scene, Vec3::ZERO);
+        let world = &mut harness.world;
+        let list = |world: &mut World, guids: [u64; 2]| {
+            let guns = guids.map(|guid| SceneWeaponInfo { guid, ..SceneWeaponInfo::default() });
+            let mut info = world.get_mut::<AvatarSceneInfo>(avatar).unwrap();
+            info.0.tps_weapon_list = guns.into();
+            renew_gun_ids(world, avatar).unwrap();
+        };
+
+        list(world, [5, 6]);
+        let before = shown_guns(world, avatar);
+        list(world, [7, 5]);
+        let after = shown_guns(world, avatar);
+
+        assert_eq!(after[1], before[0]);
+        assert!(!before.contains(&after[0]) && after[0] != 0);
+        take_off_field(world, avatar, scene);
+        let alloc = world.get::<EntityIdAlloc>(scene).unwrap();
         assert_eq!(alloc.reserved_len(), 0);
     }
 

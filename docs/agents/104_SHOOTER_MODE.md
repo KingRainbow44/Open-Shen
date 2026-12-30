@@ -33,13 +33,13 @@ pack item 224001. The hook and the gun's fire are the avatar's own abilities, ru
 
 | Crate | Part |
 |---|---|
-| resources | `TpsWeaponExcelConfigData` and `TpsAmmunitionExcelConfigData` in `WeaponTables`, both optional |
+| resources | `TpsWeaponExcelConfigData`, `TpsWeaponAccessoryExcelConfigData` and `TpsAmmunitionExcelConfigData` in `WeaponTables`, all optional |
 | player-core `avatar/shooter.rs` | `ShooterAvatar` (the player's shooter, a component beside `Roster`), `give`, `field`, the client check, the ammunition stock |
-| player-core `item/weapon/tps.rs` | `TpsWeapon`, a bag item with a guid |
-| world-scene | an entity id per gun, `ShooterWeaponIds`, reserved and released with the avatar's own weapon id |
+| player-core `item/weapon/tps.rs` | `TpsWeapon`, a bag item with a guid, its place in the hands and its accessories |
+| world-scene | an entity id per gun, `GunIds`, reserved and released with the avatar's own weapon id |
 | world-gadget | a hidden weapon entity per gun |
 | world-ability | each gun's ability state in the scene info |
-| player-quest | exec 135, the `shooter` mark of a mirror lock, a dungeon loan lent again on entry |
+| player-quest | exec 135, the `shooter` mark of a mirror lock, a loan lent again on entry into its dungeon or place |
 
 `ShooterAvatar` is never in `Roster`, as trial and mirror avatars aren't. Saved teams, counts,
 expeditions, party setup, co-op shares, the Abyss and the Theater all resolve avatars through
@@ -52,6 +52,9 @@ login list name it.
   `Roster`, so no save format changed and an older server only sees one more avatar.
 - The gun is a new `TpsWeaponBin` list in the items part.
 - That the mode is on isn't saved. It follows from the running step and the dungeon.
+
+A gun's place among those carried and its unlocked accessories are fields 4 and 3 of `TpsWeaponBin`. A list without
+any place is an older server's, whose first gun was carried, or that of a player who found a gun before the shooter.
 
 ## When it is on
 
@@ -73,7 +76,9 @@ the player left has nobody beside it to go on with.
 | `SceneTeamAvatar` 1758, `AvatarEnterSceneInfo` 9 | not by the handlers of either packet | no |
 | `SceneWeaponInfo` 12, the magazine | without a row the gun starts with its own config's magazine | no |
 | `TpsAmmunitionDataNotify` (27371) | the whole stock; a magazine never holds more than it | in the login burst, with each lend |
-| `Item.tps_weapon` (10) | affixes, accessories | affixes |
+| `Item.tps_weapon` (10) | affixes, accessories | both |
+| `AvatarTpsWeaponChangeNotify` (3267) | the setter of 31 and 37, then the character takes its guns anew; an empty list does nothing | after each change, with the entity ids |
+| `WearTpsWeaponRsp` (6793), `UnlockTpsWeaponAccessoryRsp` (8405) | the retcode, the second an event for its page | yes |
 
 7.2 has the same fields under its own keys. The client owns every count: it takes each shot off the
 stock itself and tells the server so in an ability invoke, which this slice ignores. The ammunition
@@ -86,6 +91,27 @@ As its holder dies the client takes all modifiers off a gun, and they hold what 
 with the shooter. A gun whose state says `is_inited` gets none from the client, so one sent that way
 without modifiers stays at 0/0 and stops the ziplines too. `world-ability` therefore sends a gun
 without modifiers as new. The avatar needs nothing: its state never says `is_inited`.
+
+## The open world
+
+A step's `LOCK_MIRROR_AVATAR_TEAM` with the list `shooter` names a place: the scene in `params[3]`, `x,y,z,radius` in
+`params[4]`. The step runs its lock again as the player goes over the edge or ends a transfer, one within the scene
+too, so nothing about it is saved. The way out is 20 m wider than the way in. A loan ends when no running step's place
+holds the player, and as the player leaves the scene, before the next one sets its own team. While a transfer loads the
+player is nowhere, which ends no loan.
+
+The usual team comes back led by whoever led it before, or by its first living avatar. A team another running main lent
+or locked stays: the lock looks again with each step the player takes in the place.
+
+## The weapon page
+
+- `WearTpsWeaponReq` (21692) names the whole new list. The client sorts it itself, and its page counts the
+  slots by the same constant: at most two guns and a grenade, at least a gun.
+- `UnlockTpsWeaponAccessoryReq` (8907) names a gun and an accessory. There is no request to wear one: the page knows
+  locked, obtained (the material is in the bag) and unlocked, and an unlocked one is always on.
+- An accessory works through its affix, at level 0 like the gun's. Most of their rows have an id that ends in 1, so a
+  row is found by affix and level, as the client does.
+- A gained gun goes to the bag. The client's rows mark some; those go to the hands where the slot has room.
 
 ## Food, weapon, stamina
 
@@ -102,6 +128,9 @@ Each is one line to change:
 1. The gun's level is 1 and its promote level 0 (`TpsWeapon` rows have neither).
 2. Its affix goes out at refinement 0.
 3. The ammunition stock is the table's `maxCount`, one of its two equal counts.
+4. The rows' mark (`is_worn_on_gain`) means "goes to the hands"; its real name is unknown.
+5. The order of the refusals of a wear request, and `FAIL` for an accessory of another gun or one unlocked before.
+6. The places of the steps, each a sphere around where the step is played.
 
 ## Older clients
 
@@ -126,3 +155,7 @@ shooter mode of the quest area.
   yet: QST-336 holds the checks.
 - [12-29-2026] (05:10:00) After the reviews and the first tries in the game: the gun after a death,
   food, the weapon, both shooters in one save.
+- [12-29-2026] (18:50:00) The other mains by place, the weapon page and accessories: built and unit-tested. QST-337 and
+  ACC-409 hold the checks. Left: the guns a step puts in hand itself, places outside a quest, counting rounds.
+- [12-29-2026] (22:10:00) After the reviews: transfers within a place, co-op, who leads after a place, another quest's
+  team, the next scene's team. The checks of QST-336 behind the changed code are open again.

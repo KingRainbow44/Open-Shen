@@ -472,13 +472,21 @@ fn equip_affix_grants(
     affix_grants(pack, weapon_ids.into_iter().chain(set_ids))
 }
 
-/// `skillAffix * 10 + refinement` of the shooter's guns, in the order it carries them.
+/// The affix rows of the shooter's guns and their accessories, in the order it carries them.
 fn gun_affixes(world: &World, avatar: Entity) -> Vec<u32> {
     let guns = super::shooter::guns(world, avatar).into_iter();
     let summaries = guns.filter_map(|gun| world.get::<EquipSummary>(gun));
+    let rows = &world.resource::<GameData>().0.item().equip_affixes;
+    // Most accessories' row ids end in 1 at level 0, so the id can't be put together.
+    let row_id = |(affix, level): &(u32, u32)| {
+        let mut rows = rows.iter();
+        let row = rows.find(|row| row.id == *affix && row.level == *level)?;
+        Some(row.affix_id)
+    };
+
     summaries
         .flat_map(|summary| &summary.affixes)
-        .map(|(affix, refinement)| affix * 10 + refinement)
+        .filter_map(row_id)
         .collect()
 }
 

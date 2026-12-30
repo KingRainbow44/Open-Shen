@@ -194,6 +194,7 @@ public static class Packets
     public static readonly Packet AvatarSkillUpgradeRsp = new("avatar_skill_upgrade_rsp", 128);
     public static readonly Packet AvatarTeamAllDataNotify = new("avatar_team_all_data_notify", 129);
     public static readonly Packet AvatarTeamUpdateNotify = new("avatar_team_update_notify", 130);
+    public static readonly Packet AvatarTpsWeaponChangeNotify = new("avatar_tps_weapon_change_notify", 2539);
     public static readonly Packet AvatarTrainingPlanNotify = new("avatar_training_plan_notify", 2406);
     public static readonly Packet AvatarUnlockTalentNotify = new("avatar_unlock_talent_notify", 131);
     public static readonly Packet AvatarUpgradeReq = new("avatar_upgrade_req", 132);
@@ -2395,6 +2396,8 @@ public static class Packets
     public static readonly Packet UnlockNameCardNotify = new("unlock_name_card_notify", 1558);
     public static readonly Packet UnlockPersonalLineReq = new("unlock_personal_line_req", 1559);
     public static readonly Packet UnlockPersonalLineRsp = new("unlock_personal_line_rsp", 1560);
+    public static readonly Packet UnlockTpsWeaponAccessoryReq = new("unlock_tps_weapon_accessory_req", 2540);
+    public static readonly Packet UnlockTpsWeaponAccessoryRsp = new("unlock_tps_weapon_accessory_rsp", 2541);
     public static readonly Packet UnlockTransPointReq = new("unlock_trans_point_req", 1561);
     public static readonly Packet UnlockTransPointRsp = new("unlock_trans_point_rsp", 1562);
     public static readonly Packet UnlockedFurnitureFormulaDataNotify = new("unlocked_furniture_formula_data_notify", 1563);
@@ -2461,6 +2464,8 @@ public static class Packets
     public static readonly Packet WearEquipRsp = new("wear_equip_rsp", 1613);
     public static readonly Packet WearReliquaryPlanReq = new("wear_reliquary_plan_req", 2391);
     public static readonly Packet WearReliquaryPlanRsp = new("wear_reliquary_plan_rsp", 2392);
+    public static readonly Packet WearTpsWeaponReq = new("wear_tps_weapon_req", 2537);
+    public static readonly Packet WearTpsWeaponRsp = new("wear_tps_weapon_rsp", 2538);
     public static readonly Packet WeekActiveDetailUpdateNotify = new("week_active_detail_update_notify", 2338);
     public static readonly Packet WeekActiveGetRewardReq = new("week_active_get_reward_req", 2339);
     public static readonly Packet WeekActiveGetRewardRsp = new("week_active_get_reward_rsp", 2340);

@@ -343,6 +343,9 @@ message StackBin {
 message TpsWeaponBin {
   fixed64 guid = 1;
   uint32 item_id = 2;
+  repeated uint32 accessories = 3;
+  // From 1 among those the shooter carries, 0 in the bag.
+  uint32 place = 4;
 }
 
 message WeaponBin {

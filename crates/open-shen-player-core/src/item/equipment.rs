@@ -299,7 +299,7 @@ pub(crate) fn write_summaries(world: &mut World, player: Entity) {
                 continue;
             }
             relic_summary(relic)
-        } else if let Some(gun) = world.get::<TpsWeapon>(child).copied() {
+        } else if let Some(gun) = world.get::<TpsWeapon>(child) {
             let Some(summary) = tps::summary(&data, gun) else {
                 missing.insert(gun.item_id);
                 continue;

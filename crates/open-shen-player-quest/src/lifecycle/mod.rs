@@ -10,7 +10,6 @@ use open_shen_player_core::basic::open_state::{OpenStateId, OpenStates};
 use open_shen_player_core::basic::{open_state, profile};
 use open_shen_player_core::item::{self, ActionReason};
 use open_shen_player_core::team::facts::WorldFacts;
-use open_shen_player_core::team::lock;
 use open_shen_proto::game::ActionReasonType;
 use open_shen_resources::{
     LogicType, PlayMode, ProfilePictureUnlockType, QuestContent, QuestContentType, QuestExec,
@@ -25,7 +24,7 @@ use crate::content::world::scene::{arrival_range, room_range, scene_range};
 use crate::content::{self, ContentEvent};
 use crate::error::QuestError;
 use crate::event::{ParentQuestStateChanged, QuestStateChanged};
-use crate::exec::{ExecParams, drop_held, run_execs};
+use crate::exec::{ExecParams, drop_held, run_execs, unlock_quest_team};
 use crate::gate::{Gate, Startabilities, Startability};
 use crate::intent::{RangeEdge, RegisterQuestSceneRange, UnregisterQuestSceneRange};
 use crate::notify::{self, Refreshing};
@@ -969,7 +968,7 @@ fn drop_parent(
             run_end_execs(world, player, main, state);
             emit_parent_state(world, player, main, state);
             if releases_team {
-                lock::unlock(world, player);
+                unlock_quest_team(world, player);
             }
 
             notify::send_parent_update(world, player, main);
@@ -1437,6 +1436,7 @@ mod tests {
     use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
     use open_shen_player_core::intent::{TransferDest, TransferPlayer, TransferReason};
     use open_shen_player_core::item;
+    use open_shen_player_core::team::lock;
     use open_shen_proto::{MessageKind, Packet, game as wire};
     use open_shen_resources::{QuestExec, QuestExecType, TypeName};
     use open_shen_types::{DungeonId, ItemCount, Retcode, SceneId, Vec3};

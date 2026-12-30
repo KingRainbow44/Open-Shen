@@ -254,6 +254,10 @@ pub(crate) const LENDERS: [(QuestExecType, &[&str]); 7] = [
 /// Three steps in a row, the first two lending the shooter in `LENDING_DUNGEON`, the first by GM.
 pub(crate) const SHOOTER_STEPS: [QuestId; 3] = [QuestId(98501), QuestId(98502), QuestId(98503)];
 pub(crate) const SHOOTER_MAIN: MainQuestId = MainQuestId(985);
+/// Two steps of two mains, each fielding the shooter within 100 m of its x on the z axis.
+pub(crate) const PLACED_STEPS: [(QuestId, f32); 2] =
+    [(QuestId(81101), 0.0), (QuestId(81201), 150.0)];
+const PLACED_MAINS: [MainQuestId; 2] = [MainQuestId(811), MainQuestId(812)];
 /// The shooter of a player born as `TRAVELER`.
 pub(crate) const SHOOTER: AvatarId = AvatarId(10000134);
 /// Accepted only by a GM: its finish exec lends `TRIAL` as 601623 lends 187 and 188.
@@ -917,6 +921,7 @@ pub(crate) fn test_tables() -> QuestTables {
     subs.push(mirror_sub(&state));
     subs.extend(lending_subs(&state));
     subs.extend(shooter_subs(&state));
+    subs.extend(placed_subs(&state));
     subs.extend(task_subs(&state, &level));
     subs.extend(rollback_subs(&state));
     subs.extend(leave_scene_subs(&state));
@@ -1202,6 +1207,8 @@ pub(crate) fn test_tables() -> QuestTables {
         main_row(MIRROR_MAIN, PlayMode::All),
         main_row(LENDING_MAIN, PlayMode::All),
         main_row(SHOOTER_MAIN, PlayMode::All),
+        main_row(PLACED_MAINS[0], PlayMode::All),
+        main_row(PLACED_MAINS[1], PlayMode::All),
         main_row(GAIN_MAIN, PlayMode::All),
         main_row(PRESENT_MAIN, PlayMode::All),
         main_row(LUA_MAIN, PlayMode::All),
@@ -2723,6 +2730,26 @@ fn shooter_subs(state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>) -> Vec<Su
         lending(second, 2, after(first)),
         sub(last, SHOOTER_MAIN, 3, after(second)),
     ]
+}
+
+fn placed_subs(state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>) -> Vec<SubQuestRow> {
+    let gm_only = || state(QuestId(4242), QuestState::Finished);
+    let steps = PLACED_STEPS.into_iter().zip(PLACED_MAINS);
+    let subs = steps.map(|((quest, x), main)| {
+        let mut step = sub(quest, main, 1, gm_only());
+        let place = format!("{x},0,0,100");
+        if let Some(accept) = &mut step.accept {
+            accept.begin_exec = vec![QuestExec {
+                kind: TypeName::Known(QuestExecType::LockMirrorAvatarTeam),
+                params: ["shooter", "1", "1", "3", &place].map(Box::from).into(),
+            }];
+        }
+        step.is_rewind = true;
+
+        step
+    });
+
+    subs.collect()
 }
 
 fn mirror_sub(state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>) -> SubQuestRow {

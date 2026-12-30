@@ -159,7 +159,8 @@ the avatar save part and the avatar login notifies.
   `Roster`; `give` (it and its first gun, once, by the pack's `CONST_VALUE_TPS_*` rows),
   `client_knows` (not 6.5, 6.6 and 7.0, whose login lists leave both out), the guns of
   `AvatarInfo` and the scene info, `send_ammunition` (the whole stock, the client counts
-  its shots), `refill_fielded`, `keep_own` (of two in a save the one the player was born as).
+  its shots), `refill_fielded`, `keep_own` (of two in a save the one the player was born as),
+  `wear_guns`, `unlock_gun_accessory` and `guns_changed` (`ShooterGunsChanged`).
 - `skill/depot.rs`: `check_change_element` (official `avatarChangeElementType`: the world scene the
   player is in, an area the world owner unlocked, its level 1 row's element, the traveler only),
   `check_change_trial_depot` (a quest fight's change of a lent Traveler, by depot),

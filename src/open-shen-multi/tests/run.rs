@@ -1,9 +1,10 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
 use open_shen_multi::{MultiConfig, MultiError, MultiService, run};
 use open_shen_resources::ResourcesConfig;
 use open_shen_transport::catalogue::{multi, node};
+use open_shen_transport::kv::Kv;
 use open_shen_transport::multi::{Partition, PartitionMap};
 use open_shen_transport::proto::{
     AddMatchUnitReq, GetFriendsReq, GetMailsReq, GetMpStatusReq, ListServersRsp, MatchKindBin,
@@ -280,6 +281,31 @@ fn nats_keys(url: &str) -> String {
     login.unwrap_or_else(|| format!("urls = [\"{url}\"]\n"))
 }
 
+/// Waits until each of two multis leases half of `service`'s partitions.
+///
+/// Until then the one that started first may serve them all.
+async fn split_in_half(game: &Broker, region: &str, service: MultiService) {
+    let leases = Kv::open_leases(game, &format!("{region}_multi_leases"))
+        .await
+        .unwrap();
+    let prefix = format!("lease.{}.", service.label());
+    let half = usize::from(PARTITIONS) / 2;
+    let started = Instant::now();
+
+    loop {
+        let mut held = BTreeMap::new();
+        for lease in leases.scan(&prefix).await.unwrap() {
+            *held.entry(lease.value).or_insert(0) += 1;
+        }
+        if held.values().eq(&[half, half]) {
+            return;
+        }
+
+        assert!(started.elapsed() < START_LIMIT, "never split: {held:?}");
+        tokio::time::sleep(Duration::from_millis(250)).await;
+    }
+}
+
 /// The partitions whose mail subjects someone answers; with no dbgate a served one is unavailable.
 async fn answered(game: &Broker, count: u16) -> BTreeSet<u16> {
     let mut answered = BTreeSet::new();
@@ -326,6 +352,7 @@ async fn two_multis_on_jetstream_split_the_partitions_and_a_dead_ones_move_withi
     }
     let game = nats_broker(&region, ServiceKind::Game, 4).await;
     let all: BTreeSet<u16> = (0..PARTITIONS).collect();
+    split_in_half(&game, &region, MultiService::Mail).await;
     let started = Instant::now();
     while answered(&game, PARTITIONS).await != all {
         assert!(
@@ -418,6 +445,7 @@ async fn two_multis_on_jetstream_share_the_directory_and_split_the_match_pools()
         multis.push(tokio::spawn(run(pools, broker, shutdown.clone())));
     }
     let game = nats_broker(&region, ServiceKind::Game, 4).await;
+    split_in_half(&game, &region, MultiService::Match).await;
     let started = Instant::now();
     while synced(&game).await.contains(&None) {
         assert!(started.elapsed() < START_LIMIT, "match never served");
@@ -466,24 +494,25 @@ async fn two_multis_on_jetstream_share_the_directory_and_split_the_match_pools()
             "the other copy answers at once"
         );
     }
-    let mut after = synced(&game).await;
+    let left = synced(&game).await;
     assert!(
-        after.contains(&None),
-        "each multi held part of the pools: {after:?}"
+        left.contains(&None) && left.contains(&Some(Retcode::SUCC)),
+        "each multi held part of the pools: {left:?}"
     );
+    let mut after = left.clone();
     while after.contains(&None) {
         assert!(died.elapsed() < FAILOVER_BUDGET, "still dark: {after:?}");
         tokio::time::sleep(Duration::from_millis(250)).await;
         after = synced(&game).await;
     }
     println!("match failover took {:?}", died.elapsed());
-    assert!(
-        after.contains(&Some(Retcode::SUCC)),
-        "kept pools keep their units: {after:?}"
-    );
-    assert!(
-        after.contains(&Some(Retcode::MATCH_NOT_IN_MATCH)),
-        "moved pools start empty: {after:?}"
+    let expected: Vec<Option<Retcode>> = left
+        .into_iter()
+        .map(|kept| kept.or(Some(Retcode::MATCH_NOT_IN_MATCH)))
+        .collect();
+    assert_eq!(
+        after, expected,
+        "kept pools keep their units, moved ones start empty"
     );
 
     shutdown.cancel();

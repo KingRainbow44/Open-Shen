@@ -51,7 +51,7 @@ pub use config::QuestConfig;
 pub use error::QuestError;
 pub use exec::QuestExecFailures;
 pub use exec::state::EXEC_STATE;
-pub use exec::trial::mirror::end_dungeon_loan;
+pub use exec::trial::mirror::{end_dungeon_loan, end_place_loan};
 pub use gate::handler::{Needs, Provenance};
 pub use gate::{
     BlockReason, BlockReasonKind, Gate, HandlerKind, Hold, Startabilities, Startability,

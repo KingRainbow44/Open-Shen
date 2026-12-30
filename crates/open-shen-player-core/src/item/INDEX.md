@@ -226,4 +226,5 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   feature-activity installs: each food and ore's exp times it, the returned ores counted on the
   leftover divided by it, the Mora on the plain exp.
 - `weapon/tps.rs`: `TpsWeapon`, a gun of the shooter (`ITEM_TPS_WEAPON`): a bag item with a guid and
-  no level, `grant_tps_weapon`, `tps_weapons`, its `Item.tps_weapon`. Kept in the items part.
+  no level, its place among those carried and its unlocked accessories; `grant_tps_weapon`, `check_carry`
+  and `carry` within the pack's `SlotLimits`, `unlock_accessory`, its `Item.tps_weapon`. Kept in the items part.

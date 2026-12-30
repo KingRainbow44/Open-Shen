@@ -1105,7 +1105,7 @@ mod tests {
     use open_shen_player_core::basic::resin::{ResinRecord, ResinRules};
     use open_shen_player_core::dungeon_records::{DungeonRecords, SceneBossChests};
     use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
-    use open_shen_player_core::item::BagLimits;
+    use open_shen_player_core::item::{BagLimits, TpsWeapon};
     use open_shen_proto::game::GadgetBornType;
     use open_shen_proto::{MessageKind, Packet};
     use open_shen_resources::{
@@ -1114,7 +1114,7 @@ mod tests {
         DungeonEntryRow, DungeonRow, DungeonSerialRow, DungeonTables, ExplorationTables,
         FurnitureRow, ItemTables, ItemUse, ItemUseOp, MaterialRow, OpActivityBonusRow,
         OpActivityRow, OpActivityTables, ReliquaryMainPropRow, ReliquaryRow, ResourcePack,
-        RewardRow, Table, WeaponTables,
+        RewardRow, Table, TpsWeaponRow, WeaponTables,
     };
     use open_shen_types::{
         ConfigId, DropId, DungeonId, FightProp, GadgetId, GroupId, ItemId, ItemType, SceneId, Uid,
@@ -1163,6 +1163,9 @@ mod tests {
     const PHLOGISTON: ItemId = ItemId(120_961);
     /// One ore, two rolls a day: twice its `everydayLimit` of 1.
     const DAILY_CHEST: DropId = DropId(9_000_007);
+    /// The Electro rifle, a gun of the shooter.
+    const GUN: ItemId = ItemId(224_002);
+    const GUN_CHEST: DropId = DropId(9_000_008);
     /// A blossom chest row with no resin cost.
     const FREE_BLOSSOM_CHEST: u32 = 3;
     /// Costs 20 Original Resin, or the one condensed resin that replaces it.
@@ -1363,7 +1366,11 @@ mod tests {
             reliquary_main_props: Table::from_rows("main props", main_props).unwrap(),
             ..ItemTables::default()
         });
-        pack.set_weapon(WeaponTables::default());
+        let gun = TpsWeaponRow { id: GUN, ..TpsWeaponRow::default() };
+        pack.set_weapon(WeaponTables {
+            tps_weapons: Table::from_rows("shooter weapons", vec![gun]).unwrap(),
+            ..WeaponTables::default()
+        });
         let chest = DropRow {
             id: LEVEL_30_CHEST,
             random_type: 1,
@@ -1456,6 +1463,17 @@ mod tests {
             ..DropRow::default()
         };
 
+        let gun_chest = DropRow {
+            id: GUN_CHEST,
+            random_type: 1,
+            entries: vec![DropEntry {
+                id: GUN.0,
+                count: CountRange::Fixed(1),
+                weight: 10_000,
+            }],
+            ..DropRow::default()
+        };
+
         let take_reward = RewardRow {
             reward_id: TAKE_REWARD,
             reward_item_list: vec![line(ORE, 3)],
@@ -1473,6 +1491,7 @@ mod tests {
                     rarely(RARELY_AN_UNKNOWN_BAG_ITEM, UNKNOWN_BAG_ITEM.0),
                     rarely(RARELY_A_COIN, COIN.0),
                     daily_chest,
+                    gun_chest,
                 ],
             )
             .unwrap(),
@@ -2008,27 +2027,26 @@ mod tests {
         assert_eq!(hints, [vec![PHLOGISTON.0, ORE.0]]);
     }
 
-    #[test]
-    fn a_chest_whose_roll_its_drop_row_refuses_stays_closed_and_charges_nothing() {
+    /// A world whose chests open, and its player.
+    fn chest_world(uid: Uid) -> (World, Entity) {
         let (mut world, _) = world_at(1);
         world.insert_resource(WallClock::new(UnixMillis(1_795_003_200_000)));
         world.init_resource::<DailyRules>();
         world.init_resource::<Outbox>();
         world.init_resource::<SignalQueue>();
         world.insert_resource(DropConfig::default());
-        let uid = Uid(100_000_001);
         let player = spawn_player(&mut world, uid).unwrap();
-        let key = line(ONE_PER_STACK, 1);
-        grant(
-            &mut world,
-            player,
-            &[key],
-            ActionReason::new(ActionReasonType::GM),
-        );
-        for _ in 0..2 {
-            roll_drop(&mut world, player, DAILY_CHEST, 1, 1, ItemLimitType::NONE).unwrap();
-        }
 
+        (world, player)
+    }
+
+    /// `uid` opens a closed chest that holds one roll of `drop`.
+    fn chest_opening(
+        world: &mut World,
+        uid: Uid,
+        drop: DropId,
+        cost: Option<InteractCost>,
+    ) -> InteractPlan {
         let gadget = Gadget {
             gadget_id: GadgetId(70_210_101),
             kind: GadgetType::Chest,
@@ -2040,21 +2058,65 @@ mod tests {
 
         let state = GadgetStateComp(GadgetState::DEFAULT);
         let chest = world.spawn((gadget, state, Interactable::Enabled)).id();
-        let plan = InteractPlan {
+
+        InteractPlan {
             uid,
             gadget: chest,
             gadget_id: GadgetId(70_210_101),
             kind: InteractKind::OpenChest,
             op: InteractOp::Finish,
-            cost: Some(InteractCost { items: vec![key] }),
+            cost,
             reward: InteractReward::Drop {
-                drop: DAILY_CHEST,
+                drop,
                 count: 1,
                 owner_items: ItemLimit::Chest(ItemLimitType::NONE),
             },
             effect: InteractEffect::OpenChest,
             chain_buff: None,
-        };
+        }
+    }
+
+    #[test]
+    fn a_chest_with_a_gun_puts_it_in_the_bag_and_opens_again_for_a_player_who_holds_one() {
+        let uid = Uid(100_000_001);
+        let (mut world, player) = chest_world(uid);
+
+        for _ in 0..2 {
+            let plan = chest_opening(&mut world, uid, GUN_CHEST, None);
+            let chest = plan.gadget;
+
+            assert_eq!(act(&mut world, player, plan), Ok(()));
+
+            let guns: Vec<ItemId> = world
+                .query::<&TpsWeapon>()
+                .iter(&world)
+                .map(|gun| gun.item_id)
+                .collect();
+            assert_eq!(guns, [GUN]);
+            let opened = GadgetStateComp(GadgetState::CHEST_OPENED);
+            assert_eq!(world.get::<GadgetStateComp>(chest), Some(&opened));
+        }
+    }
+
+    #[test]
+    fn a_chest_whose_roll_its_drop_row_refuses_stays_closed_and_charges_nothing() {
+        let uid = Uid(100_000_001);
+        let (mut world, player) = chest_world(uid);
+        let key = line(ONE_PER_STACK, 1);
+        grant(
+            &mut world,
+            player,
+            &[key],
+            ActionReason::new(ActionReasonType::GM),
+        );
+        for _ in 0..2 {
+            roll_drop(&mut world, player, DAILY_CHEST, 1, 1, ItemLimitType::NONE).unwrap();
+        }
+
+        let cost = InteractCost { items: vec![key] };
+        let plan = chest_opening(&mut world, uid, DAILY_CHEST, Some(cost));
+        let chest = plan.gadget;
+        let state = GadgetStateComp(GadgetState::DEFAULT);
 
         assert_eq!(act(&mut world, player, plan), Err(Retcode::FAIL));
         assert_eq!(held(&world, player, ONE_PER_STACK), 1);

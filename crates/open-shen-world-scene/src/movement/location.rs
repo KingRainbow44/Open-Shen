@@ -9,7 +9,7 @@ use open_shen_types::{PeerId, QuestId, SceneId, Uid, Vec3};
 use tracing::debug;
 
 use crate::enter::ScenePresence;
-use crate::events::{LeftQuestSceneRange, ReachedQuestPlace};
+use crate::events::{CrossedShooterPlace, LeftQuestSceneRange, ReachedQuestPlace};
 use crate::info::InfoHooks;
 use crate::peer::Peer;
 use crate::scene::players_in_scene;
@@ -51,6 +51,14 @@ pub struct QuestSceneRanges(pub Vec<QuestSceneRange>);
 pub enum RangeEdge {
     Leave,
     Reach,
+    LeaveShooterPlace,
+    ReachShooterPlace,
+}
+
+impl RangeEdge {
+    const fn is_way_out(self) -> bool {
+        matches!(self, Self::Leave | Self::LeaveShooterPlace)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -96,7 +104,7 @@ pub fn unregister_quest_scene_range(world: &mut World, uid: Uid, quest: QuestId)
 pub(crate) fn check_quest_ranges(world: &mut World, player: Entity, scene_id: SceneId, pos: Vec3) {
     let crossed = |range: &QuestSceneRange| {
         let outside = range.scene_id != scene_id || range.center.distance(pos) > range.radius_m;
-        outside == (range.edge == RangeEdge::Leave)
+        outside == range.edge.is_way_out()
     };
 
     let Some(ranges) = world.get::<QuestSceneRanges>(player) else {
@@ -118,6 +126,9 @@ pub(crate) fn check_quest_ranges(world: &mut World, player: Entity, scene_id: Sc
         match edge {
             RangeEdge::Leave => emit(world, LeftQuestSceneRange { uid, quest }),
             RangeEdge::Reach => emit(world, ReachedQuestPlace { uid, quest }),
+            RangeEdge::LeaveShooterPlace | RangeEdge::ReachShooterPlace => {
+                emit(world, CrossedShooterPlace { uid, quest });
+            }
         }
     }
 }

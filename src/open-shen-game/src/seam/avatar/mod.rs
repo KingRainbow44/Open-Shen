@@ -1,6 +1,7 @@
 //! Avatar as creature: player fields for the scene entity and team, world fields for `AvatarInfo`.
 
 pub(super) mod equip;
+pub(super) mod guns;
 pub(super) mod item;
 pub(super) mod moon_phase;
 pub(super) mod revive;
@@ -97,8 +98,13 @@ fn special_prouds_after_quest(world: &mut World, event: &QuestStateChanged) {
     if event.state != QuestState::Finished {
         return;
     }
-    if let Some(player) = world.resource::<PlayerIndex>().get(event.uid) {
-        open_special_prouds(world, player, event.quest_id);
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+
+    // A Hexenzirkel passive makes its avatar count for the party at once.
+    if open_special_prouds(world, player, event.quest_id) {
+        moon_phase::refresh(world, player);
     }
 }
 

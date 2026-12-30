@@ -269,6 +269,7 @@ pub(crate) fn is_item(pack: &ResourcePack, id: u32) -> bool {
         || item.reliquaries.contains(ItemId(id))
         || item.furniture.contains(ItemId(id))
         || pack.weapon().weapons.contains(ItemId(id))
+        || pack.weapon().tps_weapons.contains(ItemId(id))
 }
 
 fn holds_level(row: &DropRow, player_level: u32) -> bool {

@@ -83,8 +83,9 @@ fn wanted_guns(world: &World, avatar: Entity) -> Option<Vec<Wanted>> {
     let transform = world.get::<Transform>(avatar).copied().unwrap_or_default();
     let guids = world.resource::<GuidIndex>();
     let mut wanted = Vec::new();
-    for (gun, id) in guns.iter().zip(ids) {
-        let Some(item) = guids.get(Guid(gun.guid)) else {
+    for gun in guns {
+        let guid = Guid(gun.guid);
+        let (Some(item), Some(id)) = (guids.get(guid), ids.get(&guid)) else {
             continue;
         };
         let gadget_id = GadgetId(gun.gadget_id);
@@ -445,7 +446,7 @@ mod tests {
             ..SceneAvatarInfo::default()
         };
         let mut avatar = world.entity_mut(fixture.avatar);
-        avatar.insert((AvatarSceneInfo(info), GunIds(vec![id])));
+        avatar.insert((AvatarSceneInfo(info), GunIds([(GUN, id)].into())));
 
         fixture.harness.settle();
         fixture.harness.settle();

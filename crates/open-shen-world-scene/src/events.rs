@@ -104,6 +104,15 @@ pub struct ReachedQuestPlace {
 
 impl Event for ReachedQuestPlace {}
 
+/// Into or out of a place `quest` fields the shooter in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CrossedShooterPlace {
+    pub uid: Uid,
+    pub quest: QuestId,
+}
+
+impl Event for CrossedShooterPlace {}
+
 /// The uid's own avatar moved outside the scene's layout.
 ///
 /// World-combat kills the team.
@@ -222,6 +231,17 @@ pub struct LeftScene {
 }
 
 impl Event for LeftScene {}
+
+/// The player gave up an entry it had not finished.
+///
+/// Its next one may head into the same scene.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EntryDropped {
+    pub uid: Uid,
+    pub scene_id: SceneId,
+}
+
+impl Event for EntryDropped {}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SceneInitFinished {

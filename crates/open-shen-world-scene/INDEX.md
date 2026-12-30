@@ -104,7 +104,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   `keep_last_valid_across_console_tp` a console teleport keeps its scene's last valid position),
   `join_scene` (its `InfoHooks::joining` hooks run
   before the field is placed from `ActiveTeam`, its `joined` hooks last, then the field's current
-  avatar follows any `ActiveTeam` change they made),
+  avatar follows any `ActiveTeam` change they made; the mp level entity is made after `joining`),
+  `drop_entry` (an unfinished entry given up: `EntryDropped`, and its unused scene goes),
   `leave_scene` (drops `GroupVisionTypes`, official's new view per scene, runs the
   `player_leaving` hooks once the avatars disappear), `leave_world` (the
   rest get `WorldPlayerInfoNotify`, then `SceneTeamUpdateNotify` without the leaver), weapon id
@@ -134,6 +135,7 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   `InfoHooks::may_enter` hook refuses the destination scene; a started `TransferDest::Point`
   transfer emits `PointJumpStarted`; never same-scene out of a retired scene; a denied
   `scene.enter` check is `FAIL` after the hooks, before anything moves),
+  `begin_transfer_anew` (its own scene entered as from outside, for a dungeon's retry),
   `can_transfer_replacing` and
   `begin_transfer_replacing` (by `Replace`: any unfinished entry as official, or only one whose
   notify the client never answered; a player out of any scene is `CUR_SCENE_IS_NULL`; a refusal
@@ -153,11 +155,11 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   scene of a call, read before removal and built only while a plugin listens.
 - `src/error.rs`: `SceneError` (tag and level tag refusals included) and its retcodes, pinned
   against the protocol's numbers.
-- `src/events.rs`: `GameTimeChanged`, `GameHourPassed`, `WeatherChanged`, `LeftQuestSceneRange`, `ReachedQuestPlace`,
+- `src/events.rs`: `GameTimeChanged`, `GameHourPassed`, `WeatherChanged`, `LeftQuestSceneRange`, `ReachedQuestPlace`, `CrossedShooterPlace`,
   `AvatarOutOfBounds`, `MonsterOutOfBounds`, `SpeedKick`, `WorldFullKick`, `TransferGuardKick`, `WorldAreaEntered`, `SceneTagChanged`, `LevelTagChanged`, `CutSceneEnded`,
   `WorldSceneListSent`, `ClimateChanged`, `ClimateAreaChanged`, `ClimateAreaEntered`, `ClimateMeterFull`,
   `ClimateTypeChanged`, and the enter and team events (`EnteredScene` with its enter type, `TransferFinished`,
-  `PointJumpStarted` and others), `EntitiesSpawned`, `EntitiesDespawned` and their `PlacedEntity`.
+  `EntryDropped`, `PointJumpStarted` and others), `EntitiesSpawned`, `EntitiesDespawned` and their `PlacedEntity`.
 - `src/ids.rs`: `EntityIdAlloc` (one counter per scene, rewind with skip), `InScene` and its
   `EntityIndex` hooks, `entity_by_id` (the 7.2 client's `SCENE_ENTITY_ID` names the scene root),
   `CLIENT_ID_BIT` (the top bit the 7.2 client sets on its own ids) and `unmarked`, which
@@ -182,7 +184,7 @@ and its speed check, areas, weather, scene and level tags, game time and the two
 - `src/kind.rs`: `SceneKind` with its `sight` mode and `is_player_scene`, `SceneLifetime`, the scene
   kind markers.
 - `src/lib.rs`: Module list, `PLUGIN`, `BIG_WORLD_MAIN_SCENE` and `default_main_scene`.
-- `src/movement/location.rs`: `PlayerLocation`, `SavedPresence`, `QuestSceneRanges`, the 5 s
+- `src/movement/location.rs`: `PlayerLocation`, `SavedPresence`, `QuestSceneRanges` (each range told once at its `RangeEdge`), the 5 s
   location broadcast and its world and scene builders.
 - `src/movement/mod.rs`: Entity move (a 7.2 `LAND_SPEED` landing, which has no position, and the
   `NOTIFY` and `FIGHT` moves are withheld, never dropped), sync transform and forced position
@@ -256,7 +258,7 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   `play_team_entity_info` for its notifies),
   their spawns, `sync_play_team_entities` and `delete_play_team_entity` (official
   `Scene::notifyPlayTeamEntity` and `delPlayTeamEntity`).
-- `src/team/mod.rs`: `OnField`, `GunIds` (an id per gun of a fielded shooter), `CurrentAvatar`, `current_avatar`, `on_field`, `renew_weapon_id` (a
+- `src/team/mod.rs`: `OnField`, `GunIds` (an id per gun of a fielded shooter, `renew_gun_ids` after a change), `CurrentAvatar`, `current_avatar`, `on_field`, `renew_weapon_id` (a
   field avatar's new weapon id, official `createAndSetWeaponGadget`), `allowed_avatars`,
   `SingleAvatarMode` and `allowed_avatars_now` (1 per player during hide and seek, what every field
   size reads), `field_avatars`, `sync_scene_team` (switches and member changes), `grown_field` and

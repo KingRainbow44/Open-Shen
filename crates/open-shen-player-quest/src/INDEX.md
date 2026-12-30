@@ -278,10 +278,15 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   their own main lent it), `LOCK_DUNGEON_MIRROR_AVATAR_TEAM` (the same loan, only inside its
   dungeon, ended by `end_dungeon_loan` as the player leaves and lent again by
   `begin_dungeon_loans` as they enter while the step runs; `shooter`, our packs' mark, fields the
-  player's shooter alone while a running step names it), `UNLOCK_TPS_AVATAR`, the loan ending with its main
+  player's shooter alone while a running step names it, in a dungeon or a place, the latter ended by
+  `end_place_loan` as the player leaves the scene), `unlock_quest_team` (a 3.4 unlock, which leaves the
+  shooter of another running step), `UNLOCK_TPS_AVATAR`, the loan ending with its main
   (`end_loan_of_ended_main`, from
   `clear_ended_trials`) and `clear_loan_on_login` (the trials a mirror lock in their granting
   step names, removed silently with the loan).
+- `exec/trial/shooter_place.rs`: `ShooterPlace` (the scene, center and radius of a plain mirror lock that
+  names the shooter), `settle` (fields it inside, ends it outside, leaves another running main's team,
+  asks for the edge to wait for), `cross_shooter_place` and `rearm_shooter_places` (after each transfer).
 - `exec/trial/mod.rs`: `GRANT_TRIAL_AVATAR` (player-core's `trial::grant` for the parent and
   granting sub quest, `params[1]` the force flag, a refusal ending the exec) and
   `REMOVE_TRIAL_AVATAR` (0 skipped), `LOCK_AVATAR_TEAM` (every param an avatar id, player-core's

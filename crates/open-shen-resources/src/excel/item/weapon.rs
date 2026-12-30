@@ -77,6 +77,28 @@ pub struct TpsWeaponRow {
     pub id: ItemId,
     pub gadget_id: GadgetId,
     /// `EquipAffixExcelConfigData` ids, whose open configs give the wearer the gun's abilities.
+    #[serde(alias = "HIIAGBDHCBL")]
+    pub skill_affix: Vec<u32>,
+    /// 1 for a gun, 2 for a grenade, as `CONST_VALUE_TPS_SLOT_WEAR_NUM_LIMIT` counts them.
+    #[serde(alias = "AOILANBHPNI", alias = "OOMOPAHLJAJ")]
+    pub slot: u32,
+    /// Assumed: does the shooter take it in hand as it is gained?
+    #[serde(alias = "NLCAPMKMKBF", alias = "PPOMGMKBKLM")]
+    pub is_worn_on_gain: bool,
+}
+
+/// `TpsWeaponAccessoryExcelConfigData`: a part unlocked for one of the shooter's guns.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct TpsAccessoryRow {
+    pub id: u32,
+    #[serde(alias = "BACGDPKFAJO", alias = "BDFONNIAPNL")]
+    pub weapon_id: ItemId,
+    /// The one item that unlocks it.
+    #[serde(alias = "AHKKBDMFJCL", alias = "PGBPCKKBEFL")]
+    pub unlock_material: ItemId,
+    /// `EquipAffixExcelConfigData` ids, as a gun's.
+    #[serde(alias = "DDBOMAHFJNA", alias = "HIIAGBDHCBL")]
     pub skill_affix: Vec<u32>,
 }
 
@@ -112,6 +134,13 @@ impl Row for WeaponLevelRow {
 impl Row for TpsWeaponRow {
     type Key = ItemId;
     fn key(&self) -> ItemId {
+        self.id
+    }
+}
+
+impl Row for TpsAccessoryRow {
+    type Key = u32;
+    fn key(&self) -> u32 {
         self.id
     }
 }
@@ -189,5 +218,50 @@ mod tests {
         let ammunition: Vec<TpsAmmunitionRow> =
             serde_json::from_str(r#"[{"id": 1002, "maxCount": 90}]"#).unwrap();
         assert_eq!((ammunition[0].key(), ammunition[0].max_count), (1002, 90));
+    }
+
+    #[test]
+    fn the_shooter_rows_read_a_gun_s_slot_and_an_accessory_s_gun_and_material() {
+        let guns: Vec<TpsWeaponRow> = serde_json::from_str(
+            r#"[{"id": 224003, "AOILANBHPNI": 1, "NLCAPMKMKBF": true},
+                {"id": 224008, "AOILANBHPNI": 2}]"#,
+        )
+        .unwrap();
+        assert_eq!((guns[0].slot, guns[0].is_worn_on_gain), (1, true));
+        assert_eq!((guns[1].slot, guns[1].is_worn_on_gain), (2, false));
+
+        let accessories: Vec<TpsAccessoryRow> = serde_json::from_str(
+            r#"[{"id": 224505, "BACGDPKFAJO": 224001, "AHKKBDMFJCL": 223111,
+                 "DDBOMAHFJNA": [224011]}]"#,
+        )
+        .unwrap();
+        let barrel = &accessories[0];
+        assert_eq!(barrel.key(), 224505);
+        assert_eq!(barrel.weapon_id, ItemId(224001));
+        assert_eq!(barrel.unlock_material, ItemId(223111));
+        assert_eq!(barrel.skill_affix, [224011]);
+    }
+
+    #[test]
+    fn the_shooter_rows_of_a_7_2_pack_read_as_those_of_7_3() {
+        let guns: Vec<TpsWeaponRow> = serde_json::from_str(
+            r#"[{"id": 224004, "HIIAGBDHCBL": [224004], "HPGKENIDBJF": 5, "OOMOPAHLJAJ": 2,
+                 "PPOMGMKBKLM": true}]"#,
+        )
+        .unwrap();
+        assert_eq!((guns[0].slot, guns[0].is_worn_on_gain), (2, true));
+        assert_eq!(guns[0].skill_affix, [224004]);
+
+        let accessories: Vec<TpsAccessoryRow> = serde_json::from_str(
+            r#"[{"id": 224505, "BDFONNIAPNL": 224001, "HIIAGBDHCBL": [224011],
+                 "PGBPCKKBEFL": 223111}]"#,
+        )
+        .unwrap();
+        let barrel = &accessories[0];
+        assert_eq!(
+            (barrel.weapon_id, barrel.unlock_material),
+            (ItemId(224001), ItemId(223111))
+        );
+        assert_eq!(barrel.skill_affix, [224011]);
     }
 }

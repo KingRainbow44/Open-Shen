@@ -3,10 +3,12 @@
 pub mod entities;
 pub mod notify;
 
+use std::collections::BTreeMap;
+
 use bevy_ecs::query::QueryState;
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::VisionType;
-use open_shen_types::{EntityCategory, EntityId, Uid};
+use open_shen_types::{EntityCategory, EntityId, Guid, Uid};
 use tracing::debug;
 
 use crate::aoi::{Eye, SceneSight, Visibility, set_visibility};
@@ -33,9 +35,9 @@ pub struct OnField {
     pub weapon_id: EntityId,
 }
 
-/// The entity ids of a fielded shooter's guns, in the order its scene info lists them.
-#[derive(Component, Clone, Debug, PartialEq, Eq)]
-pub struct GunIds(pub Vec<EntityId>);
+/// The entity ids of the guns a fielded shooter carries, by the gun's guid.
+#[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
+pub struct GunIds(pub BTreeMap<Guid, EntityId>);
 
 /// The avatar the player controls: the only one of its team shown in sight.
 #[derive(Component, Clone, Copy, Debug)]
@@ -246,6 +248,15 @@ pub fn renew_weapon_id(world: &mut World, avatar: Entity) -> Result<Option<Entit
         .insert(OnField { weapon_id, ..field });
 
     Ok(Some(weapon_id))
+}
+
+/// Gives a fielded shooter's new guns their ids, a gun it kept keeps its own.
+pub fn renew_gun_ids(world: &mut World, avatar: Entity) -> Result<(), SceneError> {
+    let in_scene = world.get::<InScene>(avatar).copied();
+    match in_scene.filter(|_| world.get::<OnField>(avatar).is_some()) {
+        Some(in_scene) => reserve_gun_ids(world, in_scene.scene, avatar),
+        None => Ok(()),
+    }
 }
 
 pub fn current_avatar(world: &World, player: Entity) -> Option<Entity> {

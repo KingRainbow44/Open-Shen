@@ -36,16 +36,18 @@ The `player-core/teams` part: team presets and the active team written into the 
   `MpTeam`), `set_dungeon_team` (`DungeonTeam`, the field team of a dungeon's checkpoint, which goes
   with the dungeon's scene), the `Spawned` cleanup of preset guids and the official team fallbacks.
 - `counters.rs`: `TeamCounterAvatars` (the moon phase avatars by feature tag 2001, the
-  Hexenzirkel avatars by topic, inserted by `insert_lists` when the pack has the ability area),
+  Hexenzirkel passives by topic, inserted by `insert_lists` when the pack has the ability area),
   `counter_levels` and `notify_counters` (`TeamMoonPhaseChangeNotify` and
   `TeamHexenzirkelChangeNotify`, the Hexenzirkel level in the info's first count), which returns the
-  `MoonPhase` it told: the party's own, or the Damselette's under a working `Blessing`.
+  `TeamCounters` it told: the Hexenzirkel level, at most 2, and the `MoonPhase`, the party's own or
+  the Damselette's under a working `Blessing`.
 - `facts.rs`: `WorldFacts` (written per player by the seam, read here) and `FieldAvatars`.
 - `lock.rs`: `QuestTeamLock` (unsaved, as official), `lock_avatar_ids` (official
   `lockTeamAvatarByQuest`: formal or stronger trial avatar per id, else the born avatar), its own
   lead, `lock_guids` (in co-op it also becomes the share, as official writes the scene team),
   `unlock` (official `unlockTeamAvatarByQuest`: the first team avatar the lead may switch to
   leads, through `lead_with`, in co-op too; with none the lock stays the share),
+  `unlock_to_former_lead` (who led before the lock leads, or the first living avatar),
   `unlock_without_sync` (the lock dropped alone and the share it replaced put back, for the
   seam's candidate team stand-in), `is_locked`. A lock or unlock drops a scene's
   `SpecifiedTeam`, as official replaces the scene team at once.

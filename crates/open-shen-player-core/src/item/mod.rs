@@ -74,7 +74,9 @@ pub use weapon::awaken::{
     AwakenPlan, Awakened, Refined, awaken, check_awaken, on_weapon_awaken, refine,
 };
 pub use weapon::tps::TpsWeapon;
-pub(crate) use weapon::tps::{grant_tps_weapon, tps_weapons};
+pub(crate) use weapon::tps::{
+    carried_weapons, carry, check_carry, grant_tps_weapon, tps_weapons, unlock_accessory,
+};
 pub use weapon::{
     FoodWeapon, PromotePlan as WeaponPromotePlan, UpgradePlan as WeaponUpgradePlan,
     WeaponSaleRatio, on_calc_return_items, on_weapon_promote, on_weapon_upgrade,
@@ -125,6 +127,8 @@ pub enum ItemClass {
     Furniture,
     Weapon,
     Reliquary,
+    /// A gun or grenade of the shooter, one of each at most.
+    TpsWeapon,
     /// A `useOnGain` material: its ops run when it is granted and it is never stored.
     UsedOnGain,
 }
@@ -318,6 +322,10 @@ pub fn classify(pack: &ResourcePack, id: ItemId) -> Option<ItemClass> {
 
     if let Some(row) = pack.item().reliquaries.get(id) {
         return relic::rollable(pack, row).then_some(ItemClass::Reliquary);
+    }
+
+    if pack.weapon().tps_weapons.contains(id) {
+        return Some(ItemClass::TpsWeapon);
     }
 
     if pack.item().furniture.contains(id) {
@@ -569,6 +577,10 @@ mod tests {
             aster.map(|coin| Some(ItemClass::Applied(coin)))
         );
         assert_eq!(classify(&data, DULL_BLADE), Some(ItemClass::Weapon));
+        assert_eq!(
+            classify(&data, crate::basic::testing::ICE_GUN),
+            Some(ItemClass::TpsWeapon)
+        );
         assert_eq!(classify(&data, ORE), Some(ItemClass::Material));
         assert_eq!(classify(&data, ON_GAIN), None);
         assert_eq!(classify(&data, GCG_CARD), Some(ItemClass::UsedOnGain));

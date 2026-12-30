@@ -24,9 +24,9 @@ use open_shen_resources::{
     ReliquaryAffixRow, ReliquaryDecomposeRow, ReliquaryDustRules, ReliquaryLevelRow,
     ReliquaryMainPropRow, ReliquaryOfferPurchaseRow, ReliquaryOfferRules, ReliquaryRow,
     ReliquarySetRow, ResourcePack, RewardControlRow, RewardRow, RoundType, SpecialFurnitureType,
-    SpecialProudSkillOpen, Table, TalentMixin, TalentType, TpsAmmunitionRow, TpsWeaponRow,
-    TrialAvatarRow, TrialAvatarTemplateRow, TrialReliquaryRow, WeaponLevelRow, WeaponPromoteRow,
-    WeaponProp, WeaponRow, WeaponTables,
+    SpecialProudSkillOpen, Table, TalentMixin, TalentType, TpsAccessoryRow, TpsAmmunitionRow,
+    TpsWeaponRow, TrialAvatarRow, TrialAvatarTemplateRow, TrialReliquaryRow, WeaponLevelRow,
+    WeaponPromoteRow, WeaponProp, WeaponRow, WeaponTables,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, DropId, ElementType, EquipType, FightProp, GadgetId, ItemCount, ItemId,
@@ -73,6 +73,13 @@ pub(crate) const SHOOTER_TWIN: AvatarId = AvatarId(10_000_135);
 pub(crate) const CROSSBOW: ItemId = ItemId(10012);
 pub(crate) const ICE_GUN: ItemId = ItemId(224_001);
 pub(crate) const ICE_GUN_ABILITY: &str = "Test_TPS_IceGun_PressShoot";
+pub(crate) const ELECTRIC_GUN: ItemId = ItemId(224_002);
+pub(crate) const LAUNCHER: ItemId = ItemId(224_003);
+pub(crate) const FIRE_GRENADE: ItemId = ItemId(224_004);
+/// The ice gun's magazine, whose affix row is 2240121 at level 0 as in 7.3.
+pub(crate) const ICE_MAGAZINE: u32 = 224_506;
+pub(crate) const ICE_MAGAZINE_ITEM: ItemId = ItemId(223_112);
+pub(crate) const ICE_MAGAZINE_ABILITY: &str = "Test_TPS_IceGun_Magazine";
 /// The 7.2 Dull Blade, every test avatar's `initialWeapon`.
 pub(crate) const DULL_BLADE: ItemId = ItemId(11101);
 /// The 7.2 Aquila Favonia: one skill affix, starts locked.
@@ -991,6 +998,11 @@ fn equip_affix_rows() -> Vec<EquipAffixRow> {
         talent(two_pieces, SET_BONUS_2, &[0.18]),
         talent(four_pieces, SET_BONUS_4, &[]),
         talent(
+            affix(2_240_121, 224_012, 0, Vec::new()),
+            ICE_MAGAZINE_ABILITY,
+            &[],
+        ),
+        talent(
             affix(2_240_010, 224_001, 0, Vec::new()),
             ICE_GUN_ABILITY,
             &[],
@@ -1176,6 +1188,7 @@ fn material_rows() -> Vec<MaterialRow> {
             &["3", SINGLE.to_string().as_str(), "1"],
             10,
         ),
+        material(ICE_MAGAZINE_ITEM, 99, false),
         usable(LOOT_CHEST, ItemUseOp::OpenRandomChest, &["7000600"], 99),
         usable(CLAIMABLE, ItemUseOp::AddExp, &["1000"], 99),
         usable(FORGE_FORMULA, ItemUseOp::UnlockForge, &["901"], 1),
@@ -2025,6 +2038,10 @@ fn open_configs() -> OpenConfigTable {
         (SET_BONUS_2.to_owned(), vec![add(SET_BONUS_2)]),
         (SET_BONUS_4.to_owned(), vec![add(SET_BONUS_4)]),
         (ICE_GUN_ABILITY.to_owned(), vec![add(ICE_GUN_ABILITY)]),
+        (
+            ICE_MAGAZINE_ABILITY.to_owned(),
+            vec![add(ICE_MAGAZINE_ABILITY)],
+        ),
     ];
 
     OpenConfigTable::from_files(vec![file.into_iter().collect()])
@@ -2154,6 +2171,26 @@ fn weapon_tables() -> WeaponTables {
         id: ICE_GUN,
         gadget_id: GadgetId(50_016_001),
         skill_affix: vec![224_001],
+        slot: 1,
+        is_worn_on_gain: true,
+    };
+    let shooter_weapon = |id, slot, is_worn_on_gain| TpsWeaponRow {
+        id,
+        slot,
+        is_worn_on_gain,
+        ..TpsWeaponRow::default()
+    };
+    let guns = vec![
+        ice_gun,
+        shooter_weapon(ELECTRIC_GUN, 1, false),
+        shooter_weapon(LAUNCHER, 1, true),
+        shooter_weapon(FIRE_GRENADE, 2, true),
+    ];
+    let magazine = TpsAccessoryRow {
+        id: ICE_MAGAZINE,
+        weapon_id: ICE_GUN,
+        unlock_material: ICE_MAGAZINE_ITEM,
+        skill_affix: vec![224_012],
     };
     let ammunition =
         [(1001, 2000), (1002, 90)].map(|(id, max_count)| TpsAmmunitionRow { id, max_count });
@@ -2173,7 +2210,8 @@ fn weapon_tables() -> WeaponTables {
             vec![promote(11101), promote(11401), promote(11501), aquila_first],
         ),
         levels: Table::from_rows("weapon levels", levels).unwrap(),
-        tps_weapons: Table::from_rows("shooter weapons", vec![ice_gun]).unwrap(),
+        tps_weapons: Table::from_rows("shooter weapons", guns).unwrap(),
+        tps_accessories: Table::from_rows("shooter accessories", vec![magazine]).unwrap(),
         tps_ammunition: Table::from_rows("shooter ammunition", ammunition.into()).unwrap(),
     }
 }
@@ -2478,6 +2516,7 @@ fn const_rows() -> Vec<ConstValueRow> {
         row("CONST_VALUE_TPS_AVATAR_CONFIG_ID_MALE", &["10000134"]),
         row("CONST_VALUE_TPS_AVATAR_CONFIG_ID_FEMALE", &["10000135"]),
         row("CONST_VALUE_INIT_TPS_WEAPON_ID", &["224001"]),
+        row("CONST_VALUE_TPS_SLOT_WEAR_NUM_LIMIT", &["1:2;2:1", "1:1"]),
         row("CONST_VALUE_TPS_AVATAR_INIT_LEVEL", &["20"]),
     ]
 }

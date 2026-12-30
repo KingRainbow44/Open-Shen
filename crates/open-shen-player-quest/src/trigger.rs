@@ -28,7 +28,7 @@ pub enum QuestTrigger {
     },
     /// A successful `SceneTransToPointReq`.
     ManualTransport,
-    /// A transfer finished in `scene_id`, same-scene ones too. Only presence objectives read it.
+    /// A transfer finished in `scene_id`, same-scene ones and logins too.
     TransferFinished {
         scene_id: SceneId,
     },
@@ -37,6 +37,10 @@ pub enum QuestTrigger {
     },
     /// The player got to the place a step with no finish content guides to.
     ReachQuestPlace {
+        quest: QuestId,
+    },
+    /// The player went in or out of the place that step fields the shooter in.
+    CrossShooterPlace {
         quest: QuestId,
     },
     /// To the scene owner, with `state` the gadget's new one.
@@ -273,6 +277,10 @@ pub fn trigger(world: &mut World, player: Entity, trigger: QuestTrigger) {
             lifecycle::arrive(world, player, quest);
             return;
         }
+        QuestTrigger::CrossShooterPlace { quest } => {
+            exec::cross_shooter_place(world, player, quest);
+            return;
+        }
         QuestTrigger::GcgExpOverflow => {
             accept_by_cond(world, player, QuestCondType::GcgExpOverflow, None);
             return;
@@ -287,6 +295,7 @@ pub fn trigger(world: &mut World, player: Entity, trigger: QuestTrigger) {
             lifecycle::retry_start_rollbacks(world, player);
         }
         QuestTrigger::TransferFinished { .. } => {
+            exec::rearm_shooter_places(world, player);
             accept_by_cond(world, player, QuestCondType::PresentAtSpecificScene, None);
             lifecycle::retry_start_rollbacks(world, player);
         }

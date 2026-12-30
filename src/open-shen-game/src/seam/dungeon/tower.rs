@@ -12,6 +12,7 @@ use open_shen_feature_tower::settle::{LevelOutcome, TowerSettle, on_dungeon_sett
 use open_shen_feature_tower::{StarMask, TowerScheduleId};
 use open_shen_player_core::avatar;
 use open_shen_player_core::team::lock;
+use open_shen_player_quest::end_place_loan;
 use open_shen_proto::game::dungeon_settle_notify::Detail;
 use open_shen_proto::game::{PropChangeReason, TowerEnterLevelReq, TowerEnterLevelRsp};
 use open_shen_resources::TowerTables;
@@ -130,6 +131,7 @@ fn enter_tower_level(
     let overworld = read_avatars(world, player, guids);
 
     let team = intent.teams.first().cloned().unwrap_or_default();
+    end_place_loan(world, player);
     lock_team(world, player, intent.uid, &team);
     tower::enter_level(world, player, plan).map_err(|error| {
         debug!(

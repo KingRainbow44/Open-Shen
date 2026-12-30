@@ -12,7 +12,8 @@ use open_shen_resources::{QuestExec, QuestExecType};
 use open_shen_types::{AvatarId, DungeonId, Guid, MainQuestId, QuestId, Retcode};
 use tracing::debug;
 
-use super::{grant_all, lent_by, refused};
+use super::shooter_place::ShooterPlace;
+use super::{grant_all, lent_by, refused, shooter_place};
 use crate::exec::{ExecCx, ExecError, ExecParams, run_execs};
 use crate::reads::WorldReads;
 use crate::state::{ParentQuestState, QuestBook, QuestState};
@@ -23,7 +24,7 @@ use crate::{api, tables};
 /// Not a number, so a server that doesn't know it refuses the whole lend.
 const OWN_TRAVELER: &str = "own";
 
-/// Our packs' mark for the player's shooter, which a dungeon lock lends alone.
+/// Our packs' mark for the player's shooter, lent alone in a dungeon or a `ShooterPlace`.
 const SHOOTER_MARK: &str = "shooter";
 
 /// One of the `;` lists of a mirror lock.
@@ -49,18 +50,22 @@ struct MirrorTeamLoan {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Lent {
     Trials,
-    /// The shooter, only while a running step of the main names it.
-    Shooter,
+    /// The shooter, only while a running step names it for where the player is.
+    Shooter(Guid),
 }
 
 /// `"10035,10031;10035,10032"`: the list naming an owned traveler is lent.
 ///
-/// `0` locks the team, `"own,211,212"` puts the own Traveler in front of the lent ones.
+/// `0` locks the team, `"own,211,212"` puts the own Traveler in front of the lent ones, `"own"` alone.
 pub(in crate::exec) fn lock_mirror_avatar_team(
     cx: &mut ExecCx,
     exec: &QuestExec,
 ) -> Result<(), ExecError> {
-    lend(cx, exec, None)
+    if names_shooter(exec) {
+        shooter_place::settle(cx, exec)
+    } else {
+        lend(cx, exec, None)
+    }
 }
 
 /// `params[4]` the dungeon the plain lock's team is lent in, and leaving it ends the loan.
@@ -80,7 +85,7 @@ pub(in crate::exec) fn lock_dungeon_mirror_avatar_team(
     }
 
     if names_shooter(exec) {
-        lend_shooter(cx, dungeon)
+        lend_shooter(cx, Some(dungeon))
     } else {
         lend(cx, exec, Some(dungeon))
     }
@@ -88,6 +93,11 @@ pub(in crate::exec) fn lock_dungeon_mirror_avatar_team(
 
 /// Runs the locks the running steps have for `dungeon`, as the player enters it in their own world.
 pub(crate) fn begin_dungeon_loans(world: &mut World, player: Entity, dungeon: DungeonId) {
+    run_waiting(world, player, |waiting| waiting.lends_in(dungeon));
+}
+
+/// Runs again, in the player's own world, the locks of the running steps `which` picks.
+pub(super) fn run_waiting(world: &mut World, player: Entity, which: impl Fn(&WaitingLock) -> bool) {
     let own = world
         .get::<PlayerUid>(player)
         .is_some_and(|uid| (WorldReads::of(world).own_world)(world, uid.0));
@@ -96,7 +106,7 @@ pub(crate) fn begin_dungeon_loans(world: &mut World, player: Entity, dungeon: Du
     }
 
     for waiting in waiting_locks(world, player) {
-        if lent_in(&waiting.exec).is_ok_and(|names| names == dungeon) {
+        if which(&waiting) {
             run_execs(world, player, waiting.quest, waiting.main, &[waiting.exec]);
         }
     }
@@ -112,11 +122,38 @@ pub fn end_dungeon_loan(world: &mut World, player: Entity, dungeon: DungeonId) {
     }
 }
 
-/// A dungeon lock among the begin execs of a running step.
-struct WaitingLock {
-    quest: QuestId,
+/// Ends the shooter's loan of a place, before the next scene sets its own team.
+pub fn end_place_loan(world: &mut World, player: Entity) {
+    let of_a_place = world
+        .get::<MirrorTeamLoan>(player)
+        .is_some_and(|loan| matches!(loan.lent, Lent::Shooter(_)) && loan.dungeon.is_none());
+    if of_a_place {
+        release(world, player, DelNotify::Send);
+    }
+}
+
+/// A lock of one dungeon or place among the begin execs of a running step.
+pub(super) struct WaitingLock {
+    pub quest: QuestId,
     main: MainQuestId,
     exec: QuestExec,
+}
+
+impl WaitingLock {
+    fn lends_in(&self, dungeon: DungeonId) -> bool {
+        self.exec.kind.known() == Some(QuestExecType::LockDungeonMirrorAvatarTeam)
+            && lent_in(&self.exec).is_ok_and(|names| names == dungeon)
+    }
+
+    /// The place of a shooter's lock outside any dungeon.
+    pub fn place(&self) -> Option<ShooterPlace> {
+        let is_plain = self.exec.kind.known() == Some(QuestExecType::LockMirrorAvatarTeam);
+        let names_place = is_plain && names_shooter(&self.exec);
+
+        names_place
+            .then(|| ShooterPlace::read(&self.exec).ok())
+            .flatten()
+    }
 }
 
 fn waiting_locks(world: &World, player: Entity) -> Vec<WaitingLock> {
@@ -134,7 +171,12 @@ fn waiting_locks(world: &World, player: Entity) -> Vec<WaitingLock> {
         let row = data.quest().subs.get(step.id);
         let begin = row.and_then(|row| row.accept.as_ref());
         for exec in begin.iter().flat_map(|accept| &accept.begin_exec) {
-            if exec.kind.known() == Some(QuestExecType::LockDungeonMirrorAvatarTeam) {
+            let waits = match exec.kind.known() {
+                Some(QuestExecType::LockDungeonMirrorAvatarTeam) => true,
+                Some(QuestExecType::LockMirrorAvatarTeam) => names_shooter(exec),
+                _ => false,
+            };
+            if waits {
                 let (quest, main) = (step.id, step.main);
                 waiting.push(WaitingLock { quest, main, exec: exec.clone() });
             }
@@ -157,19 +199,24 @@ fn names_shooter(exec: &QuestExec) -> bool {
 /// Fields the shooter alone, given first to a player who earned it on an older pack.
 ///
 /// A client that doesn't know it keeps the usual team.
-fn lend_shooter(cx: &mut ExecCx, dungeon: DungeonId) -> Result<(), ExecError> {
+pub(super) fn lend_shooter(cx: &mut ExecCx, dungeon: Option<DungeonId>) -> Result<(), ExecError> {
     if !shooter::client_knows(cx.world, cx.player) {
         release(cx.world, cx.player, DelNotify::Send);
         return Ok(());
     }
 
+    let fielded = holds_shooter(cx.world, cx.player);
     if WorldFacts::of(cx.world, cx.player).in_mp() {
+        if fielded {
+            release(cx.world, cx.player, DelNotify::Send);
+        }
         return Err(ExecError::Refused(Retcode::FAIL));
     }
 
-    let held = cx.world.get::<MirrorTeamLoan>(cx.player);
-    let fielded = held.is_some_and(|loan| loan.lent == Lent::Shooter);
-    release_all_but(cx, &[]);
+    if !fielded {
+        release_all_but(cx, &[]);
+    }
+
     let Some(guid) = shooter::give(cx.world, cx.player) else {
         release(cx.world, cx.player, DelNotify::Send);
         return Err(ExecError::Refused(Retcode::FAIL));
@@ -185,12 +232,72 @@ fn lend_shooter(cx: &mut ExecCx, dungeon: DungeonId) -> Result<(), ExecError> {
     let loan = MirrorTeamLoan {
         main: cx.main,
         trials: Vec::new(),
-        dungeon: Some(dungeon),
-        lent: Lent::Shooter,
+        dungeon,
+        lent: Lent::Shooter(guid),
     };
     cx.world.entity_mut(cx.player).insert(loan);
 
     Ok(())
+}
+
+/// Whether the shooter is lent and no other quest locked its own team over it.
+pub(super) fn holds_shooter(world: &World, player: Entity) -> bool {
+    let Some(loan) = world.get::<MirrorTeamLoan>(player) else {
+        return false;
+    };
+
+    match loan.lent {
+        Lent::Shooter(guid) => lock::locked_guids(world, player) == Some(&[guid]),
+        Lent::Trials => false,
+    }
+}
+
+/// Whether a running main other than `main` lent or locked the team.
+pub(super) fn is_locked_by_another(world: &World, player: Entity, main: MainQuestId) -> bool {
+    if !lock::is_locked(world, player) || holds_shooter(world, player) {
+        return false;
+    }
+
+    if let Some(loan) = world.get::<MirrorTeamLoan>(player)
+        && loan.lent == Lent::Trials
+    {
+        return loan.main != main;
+    }
+
+    let Some(book) = world.get::<QuestBook>(player) else {
+        return false;
+    };
+
+    book.parents.iter().any(|(id, parent)| {
+        *id != main && parent.lock_team && parent.state == ParentQuestState::None
+    })
+}
+
+/// Unlocks the team of a 3.4 lock, never the shooter another running step fields.
+pub(crate) fn unlock_quest_team(world: &mut World, player: Entity) {
+    if !holds_shooter(world, player) {
+        lock::unlock(world, player);
+    }
+}
+
+/// Puts the usual team back unless a running step still names the shooter for here.
+pub(super) fn end_unwanted_shooter(world: &mut World, player: Entity, notify: DelNotify) {
+    let Some(loan) = world.get::<MirrorTeamLoan>(player) else {
+        return;
+    };
+
+    if loan.lent == Lent::Trials {
+        return;
+    }
+
+    let dungeon = loan.dungeon;
+    let wants = |lock: &WaitingLock| match dungeon {
+        Some(dungeon) => names_shooter(&lock.exec) && lock.lends_in(dungeon),
+        None => lock.place().is_some_and(|place| place.keeps(world, player)),
+    };
+    if !waiting_locks(world, player).iter().any(wants) {
+        release(world, player, notify);
+    }
 }
 
 /// Exec 135, without params: the shooter and its first gun, once.
@@ -322,11 +429,10 @@ pub(crate) fn end_loan_of_ended_main(world: &mut World, player: Entity, notify: 
         return;
     };
 
-    let (main, lent) = (loan.main, loan.lent);
-    let runs = api::parent_state(world, player, main) == Some(ParentQuestState::None);
-    let names_it = |lock: WaitingLock| lock.main == main && names_shooter(&lock.exec);
-    let is_named = || waiting_locks(world, player).into_iter().any(names_it);
-    if !runs || (lent == Lent::Shooter && !is_named()) {
+    let main = loan.main;
+    if matches!(loan.lent, Lent::Shooter(_)) {
+        end_unwanted_shooter(world, player, notify);
+    } else if api::parent_state(world, player, main) != Some(ParentQuestState::None) {
         release(world, player, notify);
     }
 }
@@ -376,8 +482,13 @@ fn trial_lists(exec: &QuestExec) -> Result<Vec<TrialList>, ExecError> {
             .filter(|member| *member != OWN_TRAVELER)
             .collect();
 
-        let numbers = [trials.join(",").into_boxed_str()];
-        let trials = ExecParams::new(&numbers).list(0, &[','])?;
+        // The own Traveler alone: a blank list would read as trial 0.
+        let trials = if trials.is_empty() {
+            Vec::new()
+        } else {
+            let numbers = [trials.join(",").into_boxed_str()];
+            ExecParams::new(&numbers).list(0, &[','])?
+        };
         lists.push(TrialList {
             trials: trials.into_iter().map(TrialId).collect(),
             own_traveler,
@@ -426,6 +537,7 @@ pub(super) fn forget_loan(world: &mut World, player: Entity) {
 }
 
 fn release(world: &mut World, player: Entity, notify: DelNotify) {
+    let fields_shooter = holds_shooter(world, player);
     let Some(loan) = world.entity_mut(player).take::<MirrorTeamLoan>() else {
         return;
     };
@@ -434,7 +546,11 @@ fn release(world: &mut World, player: Entity, notify: DelNotify) {
         trial::remove(world, player, trial_id, notify);
     }
 
-    lock::unlock(world, player);
+    if fields_shooter {
+        lock::unlock_to_former_lead(world, player);
+    } else if loan.lent == Lent::Trials {
+        lock::unlock(world, player);
+    }
 }
 
 /// The first list with an avatar it alone names that `owns` holds, else the first list.
@@ -933,6 +1049,25 @@ mod tests {
         assert_eq!(team[1], own);
         let fielded = avatar::by_guid(&harness.world, harness.player, fielded);
         assert_eq!(after, [fielded.unwrap()]);
+    }
+
+    #[test]
+    fn the_own_traveler_can_be_the_whole_team() {
+        let mut harness = Harness::with_live_quest();
+        let own = born(&mut harness, TRAVELER);
+        let before = harness.world.get::<ActiveTeam>(harness.player).unwrap();
+        let before = before.avatars.clone();
+        lend_as(&mut harness, QUEST, "own,1").unwrap();
+
+        lend_as(&mut harness, QUEST, "own").unwrap();
+        lend_as(&mut harness, NEXT, "own").unwrap();
+        let team = locked(&harness);
+        run_exec(&mut harness, NEXT, MAIN, unlock_mirror_avatar_team, &[]).unwrap();
+
+        assert_eq!(team, [own]);
+        assert!(trial_guids(&harness).is_empty());
+        let after = harness.world.get::<ActiveTeam>(harness.player).unwrap();
+        assert_eq!(after.avatars, before);
     }
 
     #[test]

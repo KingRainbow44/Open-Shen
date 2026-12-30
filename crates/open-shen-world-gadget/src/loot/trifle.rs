@@ -106,9 +106,9 @@ pub struct DropOrigin {
     pub room: u32,
 }
 
-/// Plus a fake trifle for absorbates and wood.
+/// Absorbates and wood show a fake trifle too, and a gun never lies on the ground.
 pub fn landing(pack: &ResourcePack, item: ItemId) -> Landing {
-    if BAG_ITEMS.contains(&item) {
+    if BAG_ITEMS.contains(&item) || pack.weapon().tps_weapons.contains(item) {
         return Landing::Bag;
     }
     match pack.item().materials.get(item) {
@@ -395,7 +395,9 @@ mod tests {
     use open_shen_proto::game::{
         SceneEntityAppearNotify, TrifleGadget, VisionType, equip, item, scene_entity_info,
     };
-    use open_shen_resources::{ItemTables, MaterialRow, Table as ResourceTable};
+    use open_shen_resources::{
+        ItemTables, MaterialRow, Table as ResourceTable, TpsWeaponRow, WeaponTables,
+    };
     use open_shen_world_scene::aoi::{PlayerView, Visibility};
     use open_shen_world_scene::entity::Transform;
     use open_shen_world_scene::ids::InScene;
@@ -450,6 +452,20 @@ mod tests {
         });
 
         assert_eq!(landing(&pack, SIGIL), Landing::Ground);
+    }
+
+    #[test]
+    fn a_gun_lands_in_the_bag_where_a_sword_lies_on_the_ground() {
+        const GUN: ItemId = ItemId(224_002);
+        let gun = TpsWeaponRow { id: GUN, ..TpsWeaponRow::default() };
+        let mut pack = pack();
+        pack.set_weapon(WeaponTables {
+            tps_weapons: ResourceTable::from_rows("TpsWeapon", vec![gun]).unwrap(),
+            ..WeaponTables::default()
+        });
+
+        assert_eq!(landing(&pack, GUN), Landing::Bag);
+        assert_eq!(landing(&pack, SWORD), Landing::Ground);
     }
 
     #[test]

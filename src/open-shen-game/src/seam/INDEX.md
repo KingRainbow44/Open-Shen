@@ -34,6 +34,9 @@ and info hooks, and the moderation callout.
   id from world-scene's `OnField`, renewed first on a weapon wear (`renew_weapon_id`), and after
   a `WeaponSkinChanged` for a field avatar, past the response; the upgrade's fight prop maps
   from player-core's `fight_prop_map`.
+- `avatar/guns.rs`: The `WearTpsWeaponReq` and `UnlockTpsWeaponAccessoryReq` handlers over player-core's
+  `wear_guns` and `unlock_gun_accessory`, and the `AvatarTpsWeaponChangeNotify` after each
+  `ShooterGunsChanged`, with the new guns' entity ids (`renew_gun_ids`).
 - `avatar/item.rs`: The `WeaponUpgradeReq`, `CalcWeaponUpgradeReturnItemsReq`, `WeaponPromoteReq`,
   `WeaponAwakenReq`, `ReliquaryUpgradeReq`, `SetEquipLockStateReq` and `UseItemReq` handlers:
   official `isCurAvatarOnScene` (`AVATAR_NOT_ON_SCENE`), then player-core's handler, `set_lock`, or
@@ -90,8 +93,9 @@ and info hooks, and the moderation callout.
   or one with no excel row neither drowns nor dies out of bounds), and the `TransferFinished` route starting the die invincibility after an
   all-dead entry.
 - `avatar/moon_phase.rs`: The party's moon phase and Hexenzirkel counters, told after a scene entry, a team change,
-  a step onto or off the Damselette's ground and player-quest's `RefreshMoonPhase`; the phase also goes on the
-  team entity as `SGV_MoonPhaseType` and `SGV_MoonPhaseLevel`. A blessing that ran out is told once, a
+  a step onto or off the Damselette's ground, player-quest's `RefreshMoonPhase` and a special proud skill a
+  finished quest opened; they also go on the team entity as `SGV_MoonPhaseType`, `SGV_MoonPhaseLevel` and
+  `SGV_HexenzirkelLevel`. A blessing that ran out is told once, a
   player away or loading hearing of it as their transfer finishes.
 - `avatar/team.rs`: The `SetUpAvatarTeamReq`, `ChooseCurAvatarTeamReq`, `ChangeAvatarReq`,
   `AddBackupAvatarTeamReq` and `DelBackupAvatarTeamReq` handlers: a team set up in a tower level
@@ -583,7 +587,8 @@ and info hooks, and the moderation callout.
   `DungeonSettled` (`FinishDungeon` or `FailDungeon` per player), `DungeonStatueClaimed`
   (`DungeonOpenStatue` to the claimer), `SkillSucceeded` (not the
   caster's normal attack) and `AvatarSkillStarted` (the owner) as `Skill`,
-  `LeftQuestSceneRange`, `ReachedQuestPlace`, `GroupTriggerFired` (the avatar's player, its
+  `LeftQuestSceneRange`, `ReachedQuestPlace`, `CrossedShooterPlace`, `LeftScene` (ends the shooter's
+  loan of a place, `end_place_loan`, as a tower entry does), `GroupTriggerFired` (the avatar's player, its
   `TriggerExcelConfigData` id), `MonsterDied` (`KillMonster`
   to the killer, `MonsterDie` to the owner), `GadgetDied` (`GadgetDestroyed` to the owner),
   `GadgetInteracted` of a quest gadget (`InteractGadget` to its user), world-ability's

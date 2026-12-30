@@ -68,7 +68,7 @@ pub(crate) fn ensure_mp_level(world: &mut World, scene: Entity) -> Result<Entity
     Ok(level)
 }
 
-pub(crate) fn mp_level(world: &World, scene: Entity) -> Option<Entity> {
+pub fn mp_level(world: &World, scene: Entity) -> Option<Entity> {
     let mut levels = world.try_query_filtered::<(Entity, &InScene), With<MpLevelEntity>>()?;
     levels
         .iter(world)

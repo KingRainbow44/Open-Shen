@@ -74,6 +74,7 @@ fn build(r: &mut Registrar) {
     crate::multi::mail::register(r);
     avatar::register(r);
     avatar::equip::register(r);
+    avatar::guns::register(r);
     scene::register(r);
     scene::pathfinding::register(r);
     avatar::team::register(r);

@@ -974,7 +974,9 @@ mod tests {
     use super::*;
     use crate::aoi::viewers_of;
     use crate::enter::Entering;
-    use crate::events::{LeftQuestSceneRange, MonsterOutOfBounds, ReachedQuestPlace};
+    use crate::events::{
+        CrossedShooterPlace, LeftQuestSceneRange, MonsterOutOfBounds, ReachedQuestPlace,
+    };
     use crate::invoke::CombatInvokeRoutes;
     use crate::kind::SceneKind;
     use crate::movement::location::{QuestSceneRange, RangeEdge, register_quest_scene_range};
@@ -1992,6 +1994,37 @@ mod tests {
             harness.events::<LeftQuestSceneRange>(),
             [LeftQuestSceneRange { uid: harness.owner, quest: QuestId(35_001) }]
         );
+    }
+
+    #[test]
+    fn a_shooter_place_tells_of_the_way_in_and_of_the_way_out() {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        let avatar = harness.field_avatar(harness.owner, scene, Vec3::ZERO);
+        let place = |edge, radius_m| QuestSceneRange {
+            quest: QuestId(7_714_315),
+            edge,
+            scene_id: SceneId(3),
+            center: Vec3::new(20.0, 0.0, 0.0),
+            radius_m,
+        };
+
+        let mut told = Vec::new();
+        for (edge, xs) in [
+            (place(RangeEdge::ReachShooterPlace, 10.0), [5.0, 12.0]),
+            (place(RangeEdge::LeaveShooterPlace, 12.0), [9.0, 5.0]),
+        ] {
+            register_quest_scene_range(&mut harness.world, harness.owner, edge);
+            for x in xs {
+                advance(&mut harness, 1000);
+                let to = Vec3::new(x, 0.0, 0.0);
+                harness.walk(harness.owner, avatar, to, MotionState::WALK);
+                harness.settle();
+                told.push(harness.events::<CrossedShooterPlace>().len());
+            }
+        }
+
+        assert_eq!(told, [0, 1, 1, 2]);
     }
 
     #[test]

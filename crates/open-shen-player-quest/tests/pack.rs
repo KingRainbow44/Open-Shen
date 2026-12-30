@@ -29,12 +29,12 @@ use open_shen_player_quest::{
 use open_shen_proto::game::ActionReasonType;
 use open_shen_protobuf::Message;
 use open_shen_resources::{
-    Area, LogicType, OverlaySource, QuestCond, QuestCondType, QuestContentType, QuestShowType,
-    ResourcePack, ResourcesConfig, TypeName,
+    Area, LogicType, OverlaySource, QuestCond, QuestCondType, QuestContentType, QuestExecType,
+    QuestShowType, ResourcePack, ResourcesConfig, SubQuestRow, TypeName,
 };
 use open_shen_types::{
-    AvatarId, DungeonId, EntityId, GadgetId, ItemCount, ItemId, MainQuestId, QuestId, TalkId, Uid,
-    UnixMillis,
+    AvatarId, DungeonId, EntityId, GadgetId, ItemCount, ItemId, MainQuestId, QuestId, SceneId,
+    TalkId, Uid, UnixMillis, Vec3,
 };
 
 const UID: Uid = Uid(10001);
@@ -176,10 +176,10 @@ fn main_70067_ends_on_its_group_s_key_not_on_a_never_set_var() {
 }
 
 /// Each walks past a talk gadget, plot or Lua key the pack's scripts provide.
-const ENDS_ON_SCRIPTS: [u32; 7] = [3020, 11019, 19043, 23019, 70003, 71006, 79029];
+const ENDS_ON_SCRIPTS: [u32; 8] = [3020, 11019, 19043, 23019, 70003, 71006, 73298, 79029];
 
 /// A talk on a gadget no group script lists, a key nothing sends, and plot 0.
-fn script_gaps() -> [(u32, u32, Stall); 7] {
+fn script_gaps() -> [(u32, u32, Stall); 6] {
     let talk = |talk| Stall::Spent(Touch::Talk(TalkId(talk)));
     let key = |key: &str| Stall::Spent(Touch::LuaNotify(key.into()));
     let plot_0 = || Stall::ContentNeverHolds("QUEST_CONTENT_FINISH_PLOT".into());
@@ -189,7 +189,6 @@ fn script_gaps() -> [(u32, u32, Stall); 7] {
         (13024, 1302407, talk(1302407)),
         (25033, 2503303, key("1335041031")),
         (70064, 7006405, plot_0()),
-        (73298, 7329802, key("7329802")),
         (74217, 7421703, talk(7421703)),
         (75121, 7512102, talk(7512102)),
     ]
@@ -403,6 +402,45 @@ fn a_failed_step_and_the_login_after_it_go_back_to_a_rewind_step_refused_now() {
 
             let now = state(&world, player, back);
             assert_eq!(now, QuestState::Unfinished, "{back} lost at login {login}");
+        }
+    }
+}
+
+/// 7013: the ride, the last platform and its talk, and the step that leads back to them.
+const TRAIN_RIDE: QuestId = QuestId(701317);
+const LAST_PLATFORM: QuestId = QuestId(701321);
+const PLATFORM_TALK: QuestId = QuestId(701302);
+const LEFT_PLATFORM: QuestId = QuestId(701327);
+
+#[test]
+fn main_7013_leads_whoever_leaves_the_last_platform_back_to_it() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+
+    let ways_in: [&[QuestId]; 2] = [&[TRAIN_RIDE], &[TRAIN_RIDE, LAST_PLATFORM]];
+    for (step, way_in) in [LAST_PLATFORM, PLATFORM_TALK].into_iter().zip(ways_in) {
+        let (registry, mut world, mut react, player) = held_on(&data, TRAIN_RIDE);
+        for &ended in way_in {
+            force_finish(&mut world, player, ended).unwrap();
+            settled(&mut world, &registry, &mut react);
+        }
+
+        force_fail(&mut world, player, step).unwrap();
+        settled(&mut world, &registry, &mut react);
+        let led_back = state(&world, player, LEFT_PLATFORM);
+        assert_eq!(led_back, QuestState::Unfinished, "after {step}");
+
+        registry.run_player_hooks(&mut world, PlayerPhase::Login, player);
+        settled(&mut world, &registry, &mut react);
+        for (ended, begins) in [
+            (LEFT_PLATFORM, LAST_PLATFORM),
+            (LAST_PLATFORM, PLATFORM_TALK),
+        ] {
+            force_finish(&mut world, player, ended).unwrap();
+            settled(&mut world, &registry, &mut react);
+            let now = state(&world, player, begins);
+            assert_eq!(now, QuestState::Unfinished, "{begins} after {ended}");
         }
     }
 }
@@ -733,11 +771,7 @@ fn every_main_a_page_starts_is_startable() {
 }
 
 /// Mains whose step waits on a producer no plugin builds yet, by the name that refuses them.
-const UNBUILT_PRODUCER_MAINS: [(u32, &str); 3] = [
-    (7013, "unbuilt-train-call-gadget"),
-    (7016, "unbuilt-train-call-gadget"),
-    (71139, "unbuilt-scenery-end"),
-];
+const UNBUILT_PRODUCER_MAINS: [(u32, &str); 1] = [(71139, "unbuilt-scenery-end")];
 
 #[test]
 fn a_main_waiting_on_an_unbuilt_producer_stays_refused_with_every_plugin_loaded() {
@@ -1809,11 +1843,11 @@ fn each_b5_main_ends_when_its_live_steps_finish_in_data_order_past_rowless_steps
     assert!(open.is_empty(), "mains left open: {open:?}");
 }
 
-/// 74246 fails on a step the rules co-accept, 74014 on none now that its entrance has a row.
+/// Both failed on a step of their own once: 74014 has a row for its entrance now, 74246 parks its.
 const B6_FAIL_CONTENT_MAINS: [u32; 2] = [74014, 74246];
 
 #[test]
-fn the_b6_fail_content_mains_report_the_fail_kinds() {
+fn the_b6_fail_content_mains_report_no_fail_kind() {
     let Some(data) = real_pack() else {
         return;
     };
@@ -1826,22 +1860,7 @@ fn the_b6_fail_content_mains_report_the_fail_kinds() {
         .filter(|finding| B6_FAIL_CONTENT_MAINS.contains(&finding.main.0))
         .filter(|finding| fail_kinds.contains(&finding.kind))
         .collect();
-    let fail = |main, quest, kind, anchor, blocking| ShapeFinding {
-        main: MainQuestId(main),
-        quest: QuestId(quest),
-        kind,
-        anchor: Some(QuestId(anchor)),
-        blocking,
-    };
-
-    let expected = [fail(
-        74246,
-        7424602,
-        ShapeKind::FailOnCoAccepted,
-        7424603,
-        true,
-    )];
-    assert_eq!(fails, expected.iter().collect::<Vec<_>>());
+    assert!(fails.is_empty(), "{fails:#?}");
 }
 
 /// Forced play loops on their rollback execs, as 7011's does.
@@ -2748,4 +2767,84 @@ fn main_7012_is_fought_as_the_shooter_until_701217_ends() {
     let after = state(&world, player, AFTER_THE_GUN);
     assert_eq!(after, QuestState::Unfinished);
     assert_eq!(fielded(&world, player), [AETHER]);
+}
+
+/// Where the player of the test below stands, in scene 3.
+#[derive(Resource, Clone, Copy)]
+struct StandsAt(Vec3);
+
+/// The center of the place a step's row fields the shooter in.
+fn shooter_place(row: &SubQuestRow) -> Option<Vec3> {
+    let mut execs = row.accept.as_ref()?.begin_exec.iter();
+    let lock = execs.find(|exec| {
+        exec.kind.known() == Some(QuestExecType::LockMirrorAvatarTeam)
+            && exec.params.first().is_some_and(|list| &**list == "shooter")
+    })?;
+
+    Some(point(&lock.params[4]))
+}
+
+/// The first three of the numbers in `"x,y,z"`.
+fn point(raw: &str) -> Vec3 {
+    let numbers = raw.split(',').map(|number| number.parse().unwrap());
+    let numbers: Vec<f32> = numbers.collect();
+    Vec3::new(numbers[0], numbers[1], numbers[2])
+}
+
+/// The center of the range that fails the step outside it, from `"[3_16066:x,y,z]"`.
+fn leave_range(row: &SubQuestRow) -> Option<Vec3> {
+    let mut fails = row.fail_cond.iter();
+    let leave = fails.find(|cond| cond.kind.known() == Some(QuestContentType::LeaveSceneRange))?;
+    let (_, place) = leave.param_str.trim_end_matches(']').split_once(':')?;
+
+    Some(point(place))
+}
+
+#[test]
+fn every_step_with_a_shooter_place_fields_the_shooter_there_and_nowhere_else() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+    let steps: Vec<(QuestId, Vec3)> = data
+        .quest()
+        .subs
+        .iter()
+        .filter_map(|row| {
+            let place = shooter_place(row)?;
+            Some((row.id, leave_range(row).unwrap_or(place)))
+        })
+        .collect();
+    if steps.is_empty() {
+        eprintln!("skipped: the pack has no shooter place");
+        return;
+    }
+
+    let (registry, mut world, mut react) = server(data);
+    let player = registry
+        .restore_player(&mut world, UID, &SaveEnvelope::default(), WorldRole::Owner)
+        .unwrap();
+    let far = StandsAt(Vec3::ZERO);
+    world.insert_resource(far);
+    world.insert_resource(WorldReads {
+        location: |world, _| Some((SceneId(3), world.resource::<StandsAt>().0)),
+        ..WorldReads::default()
+    });
+    set_born_data(&mut world, player, AETHER, "Aether").unwrap();
+    set_prop(&mut world, player, PlayerProp::PlayerLevel, 60);
+    settled(&mut world, &registry, &mut react);
+
+    for (step, place) in steps {
+        world.insert_resource(StandsAt(place));
+        force_accept(&mut world, player, step, Gate::Skip).unwrap();
+        settled(&mut world, &registry, &mut react);
+        let now = state(&world, player, step);
+        assert_eq!(now, QuestState::Unfinished, "{step}");
+        assert_eq!(fielded(&world, player), [SHOOTER], "{step}");
+
+        world.insert_resource(far);
+        let crossed = QuestTrigger::CrossShooterPlace { quest: step };
+        trigger(&mut world, player, crossed);
+        settled(&mut world, &registry, &mut react);
+        assert!(!fielded(&world, player).contains(&SHOOTER), "{step}");
+    }
 }

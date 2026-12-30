@@ -33,7 +33,8 @@ pub(crate) use quest::{change_global_var, restart_parent};
 pub(crate) use records::unlock_events_item_of;
 #[cfg(test)]
 pub(crate) use records::{set_glasses_chat_progress, set_notebook_value};
-pub(crate) use trial::mirror::begin_dungeon_loans;
+pub(crate) use trial::mirror::{begin_dungeon_loans, unlock_quest_team};
+pub(crate) use trial::shooter_place::{cross_shooter_place, is_place_lock, rearm_shooter_places};
 pub(crate) use trial::{clear_ended_trials, clear_ended_trials_on_login};
 pub(crate) use world::deferred::{drop_held, run_held};
 pub(crate) use world::request_game_time;

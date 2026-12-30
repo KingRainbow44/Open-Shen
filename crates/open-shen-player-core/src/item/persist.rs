@@ -25,6 +25,7 @@ use super::stacks::{
 };
 use super::use_item::cooldown::ItemCooldowns;
 use super::weapon::tps::TpsWeapon;
+use crate::avatar::shooter;
 use crate::proto::{
     ActivityDropCountsBin, DeleteBatchesBin, DropCountsBin, GuaranteeDepotBin, ItemCompBin,
     ItemLimitCountBin, ItemLimitRecordBin, MainPropGuaranteeBin, PendingReshapeBin, ReliquaryBin,
@@ -246,6 +247,8 @@ fn load_tps_weapons(
     guns: &[TpsWeaponBin],
     seen: &mut BTreeSet<Guid>,
 ) -> Result<(), PartError> {
+    let was_carried = guns.iter().any(|gun| gun.place > 0);
+    let first_gun = shooter::first_gun(&cx.world().resource::<GameData>().0);
     for gun in guns {
         let guid = Guid(gun.guid);
         if !seen.insert(guid) {
@@ -254,7 +257,18 @@ fn load_tps_weapons(
         }
 
         let entity = cx.claim(guid)?;
-        let gun = TpsWeapon { item_id: ItemId(gun.item_id) };
+        let item_id = ItemId(gun.item_id);
+        // A server before the places saved the first gun alone, and the shooter carried it.
+        let place = if was_carried {
+            gun.place.checked_sub(1)
+        } else {
+            (first_gun == Some(item_id)).then_some(0)
+        };
+        let gun = TpsWeapon {
+            item_id,
+            accessories: gun.accessories.clone(),
+            carried: place,
+        };
         cx.world().entity_mut(entity).insert(gun);
     }
 
@@ -657,6 +671,8 @@ fn tps_weapon_to_bin(guid: Guid, object: EntityRef) -> Option<TpsWeaponBin> {
     Some(TpsWeaponBin {
         guid: guid.0,
         item_id: gun.item_id.0,
+        accessories: gun.accessories.clone(),
+        place: gun.carried.map_or(0, |place| place + 1),
         ..Default::default()
     })
 }

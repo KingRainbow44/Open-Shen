@@ -265,6 +265,8 @@ message TeamPresetBin
 message TpsWeaponBin
   field 1 guid fixed64 implicit
   field 2 item_id uint32 implicit
+  field 3 accessories uint32 repeated
+  field 4 place uint32 implicit
 message TrainingPlanBin
   field 1 avatar_id uint32 implicit
   field 2 avatar_level uint32 implicit

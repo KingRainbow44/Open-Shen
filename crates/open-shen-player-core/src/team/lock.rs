@@ -2,7 +2,7 @@
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::Retcode;
-use open_shen_types::{AvatarId, Guid};
+use open_shen_types::{AvatarId, Guid, LifeState};
 
 use super::active::{MpTeam, current_preset, lead_with, with_trials, write_active};
 use super::facts::WorldFacts;
@@ -75,6 +75,24 @@ pub fn unlock(world: &mut World, player: Entity) -> bool {
     }
 
     let lead = unlock_lead(world, player);
+    end_lock(world, player, lead);
+
+    true
+}
+
+/// `unlock`, but whoever led the usual team before leads again, or its first living avatar.
+pub fn unlock_to_former_lead(world: &mut World, player: Entity) -> bool {
+    if world.get::<QuestTeamLock>(player).is_none() {
+        return false;
+    }
+
+    let lead = former_lead(world, player);
+    end_lock(world, player, lead);
+
+    true
+}
+
+fn end_lock(world: &mut World, player: Entity, lead: Option<Guid>) {
     world
         .entity_mut(player)
         .remove::<(QuestTeamLock, SpecifiedTeam)>();
@@ -82,8 +100,6 @@ pub fn unlock(world: &mut World, player: Entity) -> bool {
         Some(lead) => lead_with(world, player, lead),
         None => write_active(world, player),
     }
-
-    true
 }
 
 /// Drops the lock alone, without `unlock`'s preset sync, so the co-op share it replaced fields.
@@ -110,6 +126,21 @@ fn unlock_lead(world: &World, player: Entity) -> Option<Guid> {
         .into_iter()
         .filter_map(|avatar| world.get::<ObjectGuid>(avatar).map(|guid| guid.0))
         .find(|guid| check_change_current(world, player, *guid, |_| true).is_ok())
+}
+
+fn former_lead(world: &World, player: Entity) -> Option<Guid> {
+    let preset = current_preset(world, player)?;
+    let living: Vec<Guid> = with_trials(world, player, &preset)
+        .into_iter()
+        .filter(|avatar| avatar::life_state(world, *avatar) == LifeState::Alive)
+        .filter_map(|avatar| world.get::<ObjectGuid>(avatar).map(|guid| guid.0))
+        .collect();
+
+    preset
+        .last_current
+        .filter(|lead| living.contains(lead))
+        .or_else(|| living.first().copied())
+        .or(preset.last_current)
 }
 
 pub fn is_locked(world: &World, player: Entity) -> bool {
@@ -159,7 +190,7 @@ mod tests {
 
     use super::*;
     use crate::avatar::trial::{DelNotify, GrantMode, TrialGrant, grant};
-    use crate::avatar::{AddNotify, ObtainOutcome, by_id, obtain};
+    use crate::avatar::{AddNotify, ObtainOutcome, WorldAvatarView, by_id, obtain};
     use crate::basic::testing::{AETHER, Harness, LUMINE, OTHER_AVATAR, TRIAL};
     use crate::team::tests::born;
     use crate::team::{LastAvatarChange, TeamId, Teams, active_avatars};
@@ -310,6 +341,37 @@ mod tests {
         assert_eq!(free, entity(&harness, AETHER));
         assert_eq!(cooling, entity(&harness, LUMINE));
         assert_eq!(preset_lead(&harness), Some(lumine));
+    }
+
+    #[derive(Component)]
+    struct Fallen;
+
+    #[test]
+    fn a_way_out_of_the_lock_leads_with_the_former_lead_or_the_first_living_avatar() {
+        let mut harness = Harness::spawned();
+        let aether = born(&mut harness);
+        let lumine = gain(&mut harness, LUMINE);
+        let locked = gain(&mut harness, OTHER_AVATAR);
+        harness.world.insert_resource(WorldAvatarView {
+            life_state: Some(|world, avatar| world.get::<Fallen>(avatar).map(|_| LifeState::Dead)),
+            ..WorldAvatarView::default()
+        });
+
+        let lead_after = |harness: &mut Harness, former: Guid| {
+            set_first_team(harness, &[aether, lumine], former);
+            let (world, player) = (&mut harness.world, harness.player);
+            lock_guids(world, player, &[locked]).unwrap();
+            assert!(unlock_to_former_lead(world, player));
+
+            let team = world.get::<ActiveTeam>(player).unwrap();
+            world.get::<ObjectGuid>(team.current).unwrap().0
+        };
+
+        assert_eq!(lead_after(&mut harness, lumine), lumine);
+        let first = entity(&harness, AETHER);
+        harness.world.entity_mut(first).insert(Fallen);
+        assert_eq!(lead_after(&mut harness, lumine), lumine);
+        assert_eq!(lead_after(&mut harness, aether), lumine);
     }
 
     #[test]

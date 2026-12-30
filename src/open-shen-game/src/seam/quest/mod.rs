@@ -15,7 +15,7 @@ use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_player_quest::daily::{self, DailyEvent, PointSource};
 use open_shen_player_quest::intent::{self, RegisterQuestSceneRange, UnregisterQuestSceneRange};
 use open_shen_player_quest::{
-    Entered, PendingRewindMove, QuestTrigger, WorldReads, take_rewind_move, trigger,
+    Entered, PendingRewindMove, QuestTrigger, WorldReads, end_place_loan, take_rewind_move, trigger,
 };
 use open_shen_proto::game::EnterType;
 use open_shen_resources::{AvatarTables, SceneTables};
@@ -48,8 +48,8 @@ use open_shen_world_group::scripts::SceneScripts;
 use open_shen_world_play::SealBattleEnded;
 use open_shen_world_scene::enter::{ScenePresence, is_entering, set_return_location};
 use open_shen_world_scene::events::{
-    EnteredScene, GameHourPassed, GameTimeChanged, LeftQuestSceneRange, LevelTagChanged,
-    ReachedQuestPlace, TransferFinished,
+    CrossedShooterPlace, EnteredScene, GameHourPassed, GameTimeChanged, LeftQuestSceneRange,
+    LeftScene, LevelTagChanged, ReachedQuestPlace, TransferFinished,
 };
 use open_shen_world_scene::ids::entity_by_id;
 use open_shen_world_scene::kind::SceneKind;
@@ -75,6 +75,8 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(transfer_finished);
     r.on_event(left_quest_scene_range);
     r.on_event(reached_quest_place);
+    r.on_event(crossed_shooter_place);
+    r.on_event(left_scene);
     r.on_event(gadget_state_changed);
     r.on_event(group_trigger_fired);
     r.on_event(group_monsters_cleared);
@@ -401,6 +403,17 @@ fn reached_quest_place(world: &mut World, event: &ReachedQuestPlace) {
     to_player(world, event.uid, reached);
 }
 
+fn crossed_shooter_place(world: &mut World, event: &CrossedShooterPlace) {
+    let crossed = QuestTrigger::CrossShooterPlace { quest: event.quest };
+    to_player(world, event.uid, crossed);
+}
+
+fn left_scene(world: &mut World, event: &LeftScene) {
+    if let Some(player) = world.resource::<PlayerIndex>().get(event.uid) {
+        end_place_loan(world, player);
+    }
+}
+
 /// Group gadgets only, since the trigger names a group and a config.
 fn gadget_state_changed(world: &mut World, event: &GadgetStateChanged) {
     if event.group_id == GroupId(0) {
@@ -674,6 +687,8 @@ fn register_scene_range(world: &mut World, intent: RegisterQuestSceneRange) {
     let edge = match intent.edge {
         intent::RangeEdge::Leave => RangeEdge::Leave,
         intent::RangeEdge::Reach => RangeEdge::Reach,
+        intent::RangeEdge::LeaveShooterPlace => RangeEdge::LeaveShooterPlace,
+        intent::RangeEdge::ReachShooterPlace => RangeEdge::ReachShooterPlace,
     };
     let range = QuestSceneRange {
         quest: intent.quest,

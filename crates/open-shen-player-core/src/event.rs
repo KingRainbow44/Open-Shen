@@ -140,6 +140,10 @@ pub enum PlayerEventKind {
     WeaponSkinChanged {
         guid: Guid,
     },
+    /// What the shooter carries, or a gun it carries, is not as the client last heard.
+    ShooterGunsChanged {
+        guid: Guid,
+    },
     /// Once per exp add that moved the friendship level.
     FetterLevelUp {
         guid: Guid,

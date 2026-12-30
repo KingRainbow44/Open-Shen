@@ -16,6 +16,10 @@ use open_shen_types::{
 pub enum RangeEdge {
     Leave,
     Reach,
+    /// Out of a place a running step fields the shooter in.
+    LeaveShooterPlace,
+    /// Into such a place.
+    ReachShooterPlace,
 }
 
 /// The world reports the edge once, then drops the range.

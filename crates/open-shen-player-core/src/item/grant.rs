@@ -22,11 +22,12 @@ use super::stacks::{
     ActivityCoins, CurrencyDebt, ItemHistory, ItemStacks, Stack, UsedUnlocks, count,
 };
 use super::use_item::added_item;
+use super::weapon::tps::grant_tps_weapon;
 use super::{
     ActionReason, AppliedVirtual, BagLimits, Currency, ItemClass, RoguelikeCoin, classify,
     stack_limit,
 };
-use crate::avatar;
+use crate::avatar::{self, shooter};
 use crate::basic::guid::next_guid;
 use crate::basic::level::add_exp;
 use crate::basic::profile::{self, ProfilePictureId};
@@ -683,6 +684,7 @@ pub fn room_for(world: &World, player: Entity, item: ItemId) -> u32 {
         }
         Some(ItemClass::Weapon) => weapon_room(world, player),
         Some(ItemClass::Reliquary) => relic_room(world, player),
+        Some(ItemClass::TpsWeapon) => u32::from(!shooter::owns_gun(world, player, item)),
     }
 }
 
@@ -901,12 +903,39 @@ fn add_lines(
             Some(ItemClass::Reliquary) => {
                 add_equipment(world, player, item, count, EquipInit::NEW_RELIQUARY, report);
             }
+            Some(ItemClass::TpsWeapon) => add_tps_weapon(world, player, item, count, report),
             Some(ItemClass::UsedOnGain) => use_on_gain(world, player, item, count, reason, report),
             None => {
                 warn_unknown(item);
                 report.unknown.push(item);
             }
         }
+    }
+}
+
+/// One of a kind is all a player has, so any other is lost.
+fn add_tps_weapon(
+    world: &mut World,
+    player: Entity,
+    item: ItemId,
+    count: u32,
+    report: &mut GrantReport,
+) {
+    let mut lost = count;
+    if !shooter::owns_gun(world, player, item) {
+        match grant_tps_weapon(world, player, item) {
+            Ok(entity) => {
+                lost -= 1;
+                let obtained = ObtainedItem::equipment(world, item, entity);
+                report.obtained.push(obtained);
+                shooter::guns_changed(world, player);
+            }
+            Err(error) => error!("shooter weapon {item} not granted: {error}"),
+        }
+    }
+
+    if lost > 0 {
+        report.lost.push(ItemCount { item, count: lost });
     }
 }
 
@@ -1426,12 +1455,12 @@ mod tests {
     use crate::basic::resin::ResinRules;
     use crate::basic::testing::{
         AETHER, AQUILA_FAVONIA, BOOK, BOOK_THEME, CAND_DEPOT_AVATAR, CHAIR, CONSTELLATION,
-        COSTUME_ITEM, CYCLE_CHEST, DROPLESS_CHEST, DULL_BLADE, EXTRA_PROP, EXTRA_PROP_GAIN_ITEM,
-        GAIN_CHEST, GCG_CARD, Harness, ITEM_PICTURE, LEVEL_5_CARD, LIGHT_STONE_ENERGY, LUMINE,
-        LUMINE_TRIAL, NAME_CARD_ITEM, ON_GAIN, ORE, ORE_POUCH, OTHER_AVATAR, OTHER_CARD,
-        OTHER_COSTUME, OTHER_TRACE, PHLOGISTON, PICTURE_ITEM, RELIC, SCARLET_QUARTZ, SINGLE,
-        SKIN_ITEM, STARLIT, STARLIT_ITEM, SWORD_SKIN, TALENT_MATERIAL_ITEM, TRACE_ITEM, UID,
-        UNWEIGHTED_RELIC, VIRTUAL_CHAIR, const_values_and, test_pack_with,
+        COSTUME_ITEM, CYCLE_CHEST, DROPLESS_CHEST, DULL_BLADE, ELECTRIC_GUN, EXTRA_PROP,
+        EXTRA_PROP_GAIN_ITEM, GAIN_CHEST, GCG_CARD, Harness, ITEM_PICTURE, LEVEL_5_CARD,
+        LIGHT_STONE_ENERGY, LUMINE, LUMINE_TRIAL, NAME_CARD_ITEM, ON_GAIN, ORE, ORE_POUCH,
+        OTHER_AVATAR, OTHER_CARD, OTHER_COSTUME, OTHER_TRACE, PHLOGISTON, PICTURE_ITEM, RELIC,
+        SCARLET_QUARTZ, SINGLE, SKIN_ITEM, STARLIT, STARLIT_ITEM, SWORD_SKIN, TALENT_MATERIAL_ITEM,
+        TRACE_ITEM, UID, UNWEIGHTED_RELIC, VIRTUAL_CHAIR, const_values_and, test_pack_with,
     };
     use crate::event::PlayerEventKind;
     use crate::intent::{SendOverflowMail, UseGainedItem};
@@ -1677,6 +1706,46 @@ mod tests {
         let news: Vec<_> = report.obtained.iter().map(|item| item.new).collect();
         assert_eq!(news, [true, false, true]);
         assert_eq!(weapons(&mut harness), 3);
+    }
+
+    #[test]
+    fn a_gun_is_granted_once_as_a_piece_of_its_own() {
+        let mut harness = Harness::spawned();
+        let first = give(&mut harness, &[(ELECTRIC_GUN, 2)]);
+        let obtained = ObtainedItem {
+            item_id: ELECTRIC_GUN,
+            count: 1,
+            guid: Some(Guid::new(UID, 1)),
+            new: true,
+            by_overflow_transform: false,
+        };
+        assert_eq!(first.obtained, [obtained]);
+        assert_eq!(first.lost, items(&[(ELECTRIC_GUN, 1)]));
+
+        harness.settle();
+        let sent = harness.sent().into_iter();
+        let mut stored = sent.filter_map(|packet| StoreItemChangeNotify::try_from(packet).ok());
+        let detail = stored.next().unwrap().item_list.remove(0).detail;
+        assert!(matches!(detail, Some(item::Detail::TpsWeapon(_))));
+
+        let again = give(&mut harness, &[(ELECTRIC_GUN, 1)]);
+        assert!(again.obtained.is_empty());
+        assert_eq!(again.lost, items(&[(ELECTRIC_GUN, 1)]));
+    }
+
+    #[test]
+    fn a_reward_with_a_gun_already_held_still_fits_the_bag() {
+        let mut harness = Harness::spawned();
+        let gun = items(&[(ELECTRIC_GUN, 1)]);
+        let player = harness.player;
+        let reason = ActionReasonType::OPEN_CHEST.into();
+        assert_eq!(room_for(&harness.world, player, ELECTRIC_GUN), 1);
+        give(&mut harness, &[(ELECTRIC_GUN, 1)]);
+
+        assert_eq!(room_for(&harness.world, player, ELECTRIC_GUN), 0);
+        let world = &mut harness.world;
+        assert_eq!(check_grant(world, player, &gun, reason), Ok(()));
+        assert_eq!(check_loose(world, player, &gun, reason), Ok(()));
     }
 
     #[test]

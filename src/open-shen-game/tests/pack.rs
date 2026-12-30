@@ -10,30 +10,34 @@ use open_shen_ecs::prelude::*;
 use open_shen_game::preset::group_scripts;
 use open_shen_lua::mlua::Table;
 use open_shen_lua::{ScriptEvent, VmLimits};
-use open_shen_player_core::avatar::shooter;
+use open_shen_player_core::avatar::{AddNotify, ObtainOutcome, by_guid, obtain, shooter};
 use open_shen_player_core::basic::guid::next_guid;
 use open_shen_player_core::basic::props::PlayerProp;
 use open_shen_player_core::basic::{set_born_data, set_prop};
 use open_shen_player_core::intent::ReviveAvatar;
-use open_shen_player_core::team::lock;
+use open_shen_player_core::item::{ActionReason, grant};
+use open_shen_player_core::team::{TeamId, lock, replace_current, set_up_team};
 use open_shen_player_quest::intent::{
     InitSuite, NotifyGroupLua, QuestLuaEvent, RefreshGroupSuite, RegisterDynamicGroup,
 };
 use open_shen_player_quest::state::QuestState;
-use open_shen_player_quest::{Gate, force_accept, state};
+use open_shen_player_quest::{Gate, QuestTrigger, force_accept, state, trigger};
 use open_shen_proto::game::{
-    CreateEntityInfo, CreateGadgetInfo, GadgetBornType, GadgetInteractReq, GadgetInteractRsp,
-    MonsterBornType, PlayerEnterDungeonReq, PlayerEnterDungeonRsp, QuestCreateEntityReq,
-    QuestCreateEntityRsp, QuestDestroyEntityReq, QuestDestroyEntityRsp, QuestDestroyNpcReq,
-    QuestDestroyNpcRsp, QuestTransmitReq, QuestTransmitRsp, Retcode, SceneEntityDrownReq,
-    SceneEntityDrownRsp, SceneTeamUpdateNotify, Vector, VisionType, create_entity_info,
-    create_gadget_info, scene_entity_info,
+    ActionReasonType, CreateEntityInfo, CreateGadgetInfo, EnterSceneDoneReq, EnterSceneDoneRsp,
+    EnterSceneReadyReq, EnterSceneReadyRsp, GadgetBornType, GadgetInteractReq, GadgetInteractRsp,
+    MonsterBornType, PlayerEnterDungeonReq, PlayerEnterDungeonRsp, PostEnterSceneReq,
+    PostEnterSceneRsp, QuestCreateEntityReq, QuestCreateEntityRsp, QuestDestroyEntityReq,
+    QuestDestroyEntityRsp, QuestDestroyNpcReq, QuestDestroyNpcRsp, QuestTransmitReq,
+    QuestTransmitRsp, Retcode, SceneEntityDrownReq, SceneEntityDrownRsp, SceneInitFinishReq,
+    SceneInitFinishRsp, SceneTeamUpdateNotify, SceneWeaponInfo, UnlockTpsWeaponAccessoryReq,
+    UnlockTpsWeaponAccessoryRsp, Vector, VisionType, WearTpsWeaponReq, WearTpsWeaponRsp,
+    create_entity_info, create_gadget_info, scene_entity_info,
 };
 use open_shen_proto::{Command, Packet};
 use open_shen_resources::{Area, PackDir, ResourcePack, ResourcesConfig};
 use open_shen_types::{
     AbilityHash, AvatarId, ClientSeq, ConfigId, EntityCategory, EntityId, FightProp, GroupId, Guid,
-    ItemId, LifeState, MonsterId, QuestId, SceneId, Uid, UnixMillis, Vec2, Vec3,
+    ItemCount, ItemId, LifeState, MonsterId, QuestId, SceneId, Uid, UnixMillis, Vec2, Vec3,
 };
 use open_shen_world_ability::Abilities;
 use open_shen_world_combat::{DieInfo, FightProps, Life, set_life_state};
@@ -48,14 +52,19 @@ use open_shen_world_group::suite::SuiteState;
 use open_shen_world_group::{find_group, is_piece_group, member, set_variable};
 use open_shen_world_scene::aoi::{Visibility, VisionLevel, VisionSpec, VisionTable, activate_view};
 use open_shen_world_scene::authority::AuthorityRule;
-use open_shen_world_scene::enter::{Entering, ScenePresence, TransferReason};
+use open_shen_world_scene::enter::{
+    Entering, ScenePresence, TransferDest, TransferReason, begin_transfer, jump_in_place,
+};
 use open_shen_world_scene::entity::{SpawnId, SpawnSpec, Transform, VisionContext, spawn_entities};
+use open_shen_world_scene::events::GameHourPassed;
 use open_shen_world_scene::ids::{InScene, entity_by_id};
 use open_shen_world_scene::kind::SceneKind;
+use open_shen_world_scene::movement::location::PlayerLocation;
 use open_shen_world_scene::scene::{
     SceneLayout, SceneLayouts, SceneRoot, get_or_spawn_scene_of_kind,
 };
-use open_shen_world_scene::team::{CurrentAvatar, OnField, on_field};
+use open_shen_world_scene::team::{CurrentAvatar, OnField, current_avatar, on_field};
+use open_shen_world_scene::world::{WorldMode, set_mode};
 
 const OWNER: Uid = Uid(1);
 const BIG_WORLD: SceneId = SceneId(3);
@@ -1326,6 +1335,10 @@ fn registering_a_dynamic_group_at_its_init_suite_loads_it() {
 const AETHER: AvatarId = AvatarId(10000005);
 /// The Ice Gun, whose gadget holds the shots and whose affix gives its carrier the rest.
 const ICE_GUN: ItemId = ItemId(224001);
+/// The second gun of main 7012, its magazine and the item that unlocks that.
+const LAUNCHER: ItemId = ItemId(224003);
+const LAUNCHER_MAGAZINE: u32 = 224510;
+const LAUNCHER_MAGAZINE_ITEM: ItemId = ItemId(223122);
 const ICE_GUN_SHOT: &str = "TPS_Weapon_AutoWeapon_AssaultRifle_01_Innate_Ability";
 /// Three of the shooter's own abilities, the hook's among them, then every one the gun gives.
 const SHOOTER_ABILITIES: [&str; 13] = [
@@ -1411,6 +1424,9 @@ fn the_shooter_takes_the_field_gun_in_hand_and_leaves_it_to_the_usual_team() {
     let shot = AbilityHash::of(ICE_GUN_SHOT);
     assert!(abilities.iter().any(|held| held.config.hash == shot));
 
+    let id = gun.entity_id;
+    change_the_guns(&mut prologue, guid, id);
+
     // One that died before the player left the dungeon stands up as the next lend asks for it.
     let shooter = on_field(&prologue.world, player)[0];
     let dead = DieInfo::default();
@@ -1428,4 +1444,224 @@ fn the_shooter_takes_the_field_gun_in_hand_and_leaves_it_to_the_usual_team() {
     prologue.settle();
     assert_eq!(on_field(&prologue.world, player), usual);
     assert!(prologue.in_scene(gun.entity_id).is_none());
+}
+
+/// The last guns the client was told of.
+fn told_guns(world: &mut World) -> Vec<SceneWeaponInfo> {
+    let sent = world.resource_mut::<Outbox>().take().into_iter();
+    let mut lists = sent.filter_map(|outbound| match outbound.packet {
+        Packet::AvatarTpsWeaponChangeNotify(change) => Some(change.tps_weapon_list),
+        _ => None,
+    });
+
+    lists.next_back().expect("a gun change")
+}
+
+/// The shooter on the field gains a launcher, puts it first and unlocks its magazine.
+fn change_the_guns(prologue: &mut Prologue, shooter: Guid, ice_gun: u32) {
+    let player = prologue.player();
+    let reason = ActionReason::new(ActionReasonType::OPEN_CHEST);
+    let found = [LAUNCHER, LAUNCHER_MAGAZINE_ITEM].map(|item| ItemCount { item, count: 1 });
+    grant(&mut prologue.world, player, &found, reason);
+    prologue.settle();
+    prologue.settle();
+
+    let guns = told_guns(&mut prologue.world);
+    assert_eq!(guns.len(), 2);
+    assert_eq!((guns[0].item_id, guns[0].entity_id), (ICE_GUN.0, ice_gun));
+    let launcher = &guns[1];
+    assert_eq!(launcher.item_id, LAUNCHER.0);
+    assert!(prologue.in_scene(launcher.entity_id).is_some());
+
+    let worn: WearTpsWeaponRsp = prologue.request(WearTpsWeaponReq {
+        avatar_guid: shooter.0,
+        equip_guid_list: vec![launcher.guid, guns[0].guid],
+        ..WearTpsWeaponReq::default()
+    });
+    assert_eq!(worn.retcode, Retcode::SUCC.0);
+    let swapped = told_guns(&mut prologue.world);
+    let ids = |guns: &[SceneWeaponInfo]| guns.iter().map(|gun| gun.entity_id).collect::<Vec<_>>();
+    assert_eq!(ids(&swapped), [launcher.entity_id, ice_gun]);
+
+    let unlocked: UnlockTpsWeaponAccessoryRsp = prologue.request(UnlockTpsWeaponAccessoryReq {
+        weapon_guid: launcher.guid,
+        accessory_id: LAUNCHER_MAGAZINE,
+        ..UnlockTpsWeaponAccessoryReq::default()
+    });
+    assert_eq!(unlocked.retcode, Retcode::SUCC.0);
+    assert_eq!(unlocked.avatar_guid, shooter.0);
+    let affixes = [(224_003, 0), (224_032, 0)].into();
+    assert_eq!(told_guns(&mut prologue.world)[0].affix_map, affixes);
+}
+
+/// Its row fields the shooter within 170 m of the spot.
+const PLACED_STEP: QuestId = QuestId(7714315);
+const PLACED_SPOT: Vec3 = Vec3::new(8698.0, 178.0, 8225.0);
+const SHOOTER: AvatarId = AvatarId(10000134);
+const AMBER: AvatarId = AvatarId(10000021);
+
+fn fielded(prologue: &Prologue) -> Vec<AvatarId> {
+    let team = prologue.world.get::<ActiveTeam>(prologue.player()).unwrap();
+    let avatars = team.avatars.iter();
+    avatars
+        .map(|avatar| prologue.world.get::<Avatar>(*avatar).unwrap().avatar_id)
+        .collect()
+}
+
+fn walk_to(prologue: &mut Prologue, pos: Vec3) {
+    let player = prologue.player();
+    let location = PlayerLocation { pos, ..PlayerLocation::default() };
+    prologue.world.entity_mut(player).insert(location);
+}
+
+/// A Traveler born at `PLACED_SPOT`, `None` on a pack whose step has no place.
+fn born_at_the_placed_step(pack: &PackDir) -> Option<Prologue> {
+    let mut prologue = Prologue::new(pack);
+    let data = prologue.world.resource::<GameData>().0.clone();
+    let accept = data.quest().subs.get(PLACED_STEP)?.accept.as_ref()?;
+    let mut execs = accept.begin_exec.iter();
+    if !execs.any(|exec| exec.params.first().is_some_and(|list| &**list == "shooter")) {
+        eprintln!("skipped: step {PLACED_STEP} has no shooter place");
+        return None;
+    }
+
+    let player = prologue.player();
+    // `spawn_avatar` took the first guid without asking for it.
+    next_guid(&mut prologue.world, player).unwrap();
+    set_born_data(&mut prologue.world, player, AETHER, "Aether").unwrap();
+    prologue.settle();
+    walk_to(&mut prologue, PLACED_SPOT);
+
+    Some(prologue)
+}
+
+fn enter_token(prologue: &Prologue) -> u32 {
+    let entering = prologue.world.get::<Entering>(prologue.player()).unwrap();
+    entering.token.0
+}
+
+/// The client's part of a transfer, a game hour passing while it loads.
+fn finish_the_load(prologue: &mut Prologue) {
+    let enter_scene_token = enter_token(prologue);
+    let ready = EnterSceneReadyReq { enter_scene_token, ..Default::default() };
+    let _: EnterSceneReadyRsp = prologue.request(ready);
+
+    emit(
+        &mut prologue.world,
+        GameHourPassed { owner: OWNER, hour: 5 },
+    );
+    prologue.settle();
+
+    let init = SceneInitFinishReq { enter_scene_token, ..Default::default() };
+    let _: SceneInitFinishRsp = prologue.request(init);
+    let done = EnterSceneDoneReq { enter_scene_token, ..Default::default() };
+    let _: EnterSceneDoneRsp = prologue.request(done);
+    let post = PostEnterSceneReq { enter_scene_token, ..Default::default() };
+    let _: PostEnterSceneRsp = prologue.request(post);
+}
+
+#[test]
+fn a_teleport_within_its_place_keeps_the_shooter_and_one_out_of_it_does_not() {
+    let Some(pack) = pack_dir() else { return };
+    let Some(mut prologue) = born_at_the_placed_step(&pack) else {
+        return;
+    };
+
+    prologue.accept(PLACED_STEP);
+    assert_eq!(fielded(&prologue), [SHOOTER]);
+
+    let player = prologue.player();
+    for (east_m, team) in [(15.0, SHOOTER), (400.0, AETHER), (0.0, SHOOTER)] {
+        let pos = PLACED_SPOT + Vec3::new(east_m, 0.0, 0.0);
+        let dest = TransferDest::Pos { scene_id: BIG_WORLD, pos, rot: None };
+        begin_transfer(
+            &mut prologue.world,
+            player,
+            dest,
+            TransferReason::TransPoint,
+        )
+        .unwrap();
+        prologue.settle();
+        finish_the_load(&mut prologue);
+        assert_eq!(fielded(&prologue), [team], "{east_m} m east");
+    }
+}
+
+#[test]
+fn a_guest_entering_sends_the_host_s_shooter_home() {
+    let Some(pack) = pack_dir() else { return };
+    let Some(mut prologue) = born_at_the_placed_step(&pack) else {
+        return;
+    };
+
+    prologue.accept(PLACED_STEP);
+
+    let player = prologue.player();
+    set_mode(&mut prologue.world, WorldMode::Multi);
+    prologue.settle();
+    jump_in_place(&mut prologue.world, player).unwrap();
+    prologue.settle();
+    finish_the_load(&mut prologue);
+
+    assert_eq!(fielded(&prologue), [AETHER]);
+}
+
+#[test]
+fn the_shooter_stays_behind_as_the_player_leaves_the_scene() {
+    let Some(pack) = pack_dir() else { return };
+    let Some(mut prologue) = born_at_the_placed_step(&pack) else {
+        return;
+    };
+
+    prologue.accept(PLACED_STEP);
+
+    board_the_train(&mut prologue, false);
+    let enter_scene_token = enter_token(&prologue);
+    let ready = EnterSceneReadyReq { enter_scene_token, ..Default::default() };
+    let _: EnterSceneReadyRsp = prologue.request(ready);
+
+    assert_eq!(fielded(&prologue), [AETHER]);
+    assert!(!lock::is_locked(&prologue.world, prologue.player()));
+}
+
+#[test]
+fn out_of_a_shooter_place_the_avatar_that_was_in_front_leads_again() {
+    let Some(pack) = pack_dir() else { return };
+    let Some(mut prologue) = born_at_the_placed_step(&pack) else {
+        return;
+    };
+
+    let player = prologue.player();
+    let world = &mut prologue.world;
+    let traveler = on_field(world, player)[0];
+    let own = world.get::<ObjectGuid>(traveler).unwrap().0;
+    let gained = obtain(
+        world,
+        player,
+        AMBER,
+        ActionReasonType::NONE,
+        AddNotify::Skip,
+    );
+    let ObtainOutcome::Created { guid: amber } = gained else {
+        panic!("no avatar: {gained:?}");
+    };
+
+    set_up_team(world, player, TeamId(1), &[own, amber], own, |_| true).unwrap();
+    prologue.settle();
+    let dead = DieInfo::default();
+    set_life_state(&mut prologue.world, traveler, LifeState::Dead, dead).unwrap();
+    prologue.settle();
+    let amber = by_guid(&prologue.world, player, amber).unwrap();
+    replace_current(&mut prologue.world, player, amber).unwrap();
+    prologue.settle();
+
+    prologue.accept(PLACED_STEP);
+    assert_eq!(fielded(&prologue), [SHOOTER]);
+    walk_to(&mut prologue, PLACED_SPOT + Vec3::new(500.0, 0.0, 0.0));
+    let crossed = QuestTrigger::CrossShooterPlace { quest: PLACED_STEP };
+    trigger(&mut prologue.world, player, crossed);
+    prologue.settle();
+
+    assert_eq!(fielded(&prologue), [AETHER, AMBER]);
+    assert_eq!(current_avatar(&prologue.world, player), Some(amber));
 }

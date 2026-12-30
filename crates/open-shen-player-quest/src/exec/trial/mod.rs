@@ -1,6 +1,7 @@
 //! Trial avatar execs, and the cleanup of trial avatars whose quest no longer keeps them.
 
 pub(crate) mod mirror;
+pub(crate) mod shooter_place;
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::avatar::{
@@ -77,7 +78,7 @@ fn set_parent_lock(world: &mut World, player: Entity, main: MainQuestId, lock_te
 
 /// No lock held is no error.
 pub(super) fn unlock_avatar_team(cx: &mut ExecCx, _: &QuestExec) -> Result<(), ExecError> {
-    lock::unlock(cx.world, cx.player);
+    mirror::unlock_quest_team(cx.world, cx.player);
     mark_parent_lock(cx, false);
 
     Ok(())
