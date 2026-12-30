@@ -481,6 +481,75 @@ mod tests {
     }
 
     #[test]
+    fn a_gadget_without_hp_that_only_leaves_dying_is_shown_dead_and_raises_nothing() {
+        let (mut harness, _, gadget) = loaded(&format!("gadget_id = {PLAIN}"));
+        let id = harness.entity_id(gadget);
+
+        remove_member(&mut harness.world, gadget, RemoveMode::Kill);
+        harness.settle();
+
+        harness.assert_died_then_left(id);
+        assert!(harness.events::<GadgetDied>().is_empty());
+        assert!(harness.log().is_empty());
+    }
+
+    #[test]
+    fn a_gadget_whose_kill_is_refused_is_shown_dead_as_it_leaves() {
+        let (mut harness, _, gadget) = loaded(&crate_with_drop());
+        harness.world.entity_mut(gadget).remove::<FightProps>();
+        let id = harness.entity_id(gadget);
+
+        remove_member(&mut harness.world, gadget, RemoveMode::Kill);
+        harness.settle();
+
+        harness.assert_died_then_left(id);
+        assert!(harness.events::<GadgetDied>().is_empty());
+    }
+
+    #[test]
+    fn a_gadget_without_hp_that_is_only_removed_is_not_shown_dead() {
+        let removals: [(fn(&mut World, Entity, Entity), VisionType); 4] = [
+            (
+                |world, _, gadget| remove_member(world, gadget, RemoveMode::Silent),
+                VisionType::MISS,
+            ),
+            (
+                |world, _, gadget| remove_member(world, gadget, RemoveMode::Refresh),
+                VisionType::REFRESH,
+            ),
+            (
+                |world, group, _| assert!(unload_group(world, group, UnloadReason::OutOfRange)),
+                VisionType::MISS,
+            ),
+            (
+                |world, group, _| set_suite(world, group, 2, ChestRecords::Keep).unwrap(),
+                VisionType::REFRESH,
+            ),
+        ];
+
+        for (remove, vision) in removals {
+            let source = source(&format!("gadget_id = {PLAIN}")).replace(
+                "rand_weight = 100 } }",
+                "rand_weight = 100 }, { rand_weight = 1 } }",
+            );
+            let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+            let scene = harness.big_world();
+            harness.enter(OWNER, scene, AT);
+            let group = harness.group(scene, 7).expect("loaded around the anchor");
+            let gadget = harness.gadget(group, 1).expect("spawned by the builder");
+            harness.sent::<SceneEntityDisappearNotify>();
+
+            remove(&mut harness.world, group, gadget);
+            harness.settle();
+
+            assert!(harness.sent::<LifeStateChangeNotify>().is_empty());
+            let left = harness.sent::<SceneEntityDisappearNotify>();
+            assert_eq!(left.len(), 1);
+            assert_eq!(left[0].1.disappear_type, vision);
+        }
+    }
+
+    #[test]
     fn a_persistent_gadget_killed_by_config_stays_dead_after_its_group_reloads() {
         for (gadget_id, killed) in [(CRATE, true), (CRATE, false), (PLAIN, true)] {
             let (mut harness, group, _) =

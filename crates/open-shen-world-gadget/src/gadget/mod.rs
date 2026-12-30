@@ -18,7 +18,7 @@ use open_shen_resources::{ChestDropFixRow, ConfigCommon, GadgetRow, ResourcePack
 use open_shen_types::{DropId, EntityCategory, EntityId, GadgetId, LifeState, Uid, Vec3};
 use open_shen_world_ability::exec::EntityTags;
 use open_shen_world_ability::init_gadget_abilities;
-use open_shen_world_combat::{HpOutcome, HpReason, gadget_combat, init_gadget_props, kill};
+use open_shen_world_combat::{HpOutcome, HpReason, Life, gadget_combat, init_gadget_props, kill};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
 use open_shen_world_group::group::FromGroup;
@@ -36,6 +36,7 @@ use open_shen_world_scene::entity::{
 use open_shen_world_scene::ids::InScene;
 use open_shen_world_scene::scene::SceneRoot;
 
+use crate::ability::kill_companions;
 use crate::chest::blossom::{
     BlossomChest, chest_gadget, start as start_blossom_chest, take_pending,
 };
@@ -191,15 +192,29 @@ pub fn leave_dead_as(world: &mut World, gadget: Entity, vision: VisionContext) {
     if world.get::<InScene>(gadget).is_none() {
         return;
     }
+
     notify_dead(world, gadget);
+    if vision == DIE {
+        kill_companions(world, gadget);
+    }
+
     despawn_entities(world, &[gadget], vision);
 }
 
-/// The dead-state notify, to the entity's viewers.
+/// Tells the entity's viewers it's dead, unless losing its HP already did.
+///
+/// The client keeps a gadget, collider and all, that leaves with `VISION_DIE` alone.
 pub(crate) fn notify_dead(world: &mut World, entity: Entity) {
     let Some(in_scene) = world.get::<InScene>(entity).copied() else {
         return;
     };
+
+    let already_dead = world
+        .get::<Life>(entity)
+        .is_some_and(|life| life.state != LifeState::Alive);
+    if already_dead {
+        return;
+    }
 
     let viewers = viewers_of(world, entity);
     if !viewers.is_empty() {
@@ -754,7 +769,7 @@ fn start_member(world: &mut World, spec: &MemberSpec, gadget: Entity) {
 
 /// `MemberBuilders::remove`: a kill takes a living gadget's HP to zero.
 ///
-/// Without HP, `KillIfAlive` is a death all the same and `Kill` only leaves dying.
+/// Without HP, `KillIfAlive` is a death all the same and `Kill` only shows one.
 pub(crate) fn remove_member(world: &mut World, entity: Entity, mode: RemoveMode) {
     if mode == RemoveMode::Refresh {
         despawn_entities(world, &[entity], REFRESH);
@@ -775,11 +790,12 @@ pub(crate) fn remove_member(world: &mut World, entity: Entity, mode: RemoveMode)
         }
     } else if mode == RemoveMode::KillIfAlive {
         notify_dead(world, entity);
+        kill_companions(world, entity);
         crate::gadget::death::die_by_script(world, entity, HpReason::SubScript, 0.0);
         return;
     }
 
-    despawn_entities(world, &[entity], DIE);
+    leave_dead(world, entity);
 }
 
 /// Out of its group, no event, and dead until a refresh if in the suite, as `Group::delEntity`.

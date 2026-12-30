@@ -22,11 +22,11 @@ use open_shen_types::{DungeonId, GadgetId, Guid, Retcode, SceneId, Uid, Vec3};
 use open_shen_world_ability::values::seed_server_global_values;
 use open_shen_world_ability::{add_snezhnaya_energy, held_snezhnaya_energy};
 use open_shen_world_gadget::gadget::death::GadgetDied;
-use open_shen_world_gadget::gadget::{GadgetSpawn, Interactable, spawn_gadget};
+use open_shen_world_gadget::gadget::{GadgetSpawn, Interactable, leave_dead_as, spawn_gadget};
 use open_shen_world_gadget::{BuiltIceMelted, PlayerBuilt};
 use open_shen_world_scene::area::CurrentArea;
 use open_shen_world_scene::enter::ScenePresence;
-use open_shen_world_scene::entity::{VisionContext, despawn_entities};
+use open_shen_world_scene::entity::VisionContext;
 use open_shen_world_scene::events::{LeftScene, TransferFinished};
 use open_shen_world_scene::ids::{InScene, entity_by_id};
 use open_shen_world_scene::info::InfoHooks;
@@ -210,7 +210,7 @@ fn make_room(world: &mut World, uid: Uid, player: Entity, guid: Guid) {
     let gadget = gadgets(world, uid).remove(&guid);
     take_down(world, uid, player, guid, true);
     if let Some(gadget) = gadget {
-        despawn_entities(world, &[gadget], DIE);
+        leave_dead_as(world, gadget, DIE);
     }
 }
 
@@ -383,12 +383,15 @@ mod tests {
         IceCreatureGadgetRow, IceCreatureMiscRow, IceCreaturePrototypeRow, IceCreatureRow,
         IceCreatureTables, ItemTables, LuaCallType, ResourcePack, Table, TrueIceRow,
     };
-    use open_shen_types::ClientSeq;
+    use open_shen_types::{ClientSeq, EntityId, LifeState};
     use open_shen_world_ability::ServerGlobalValues;
     use open_shen_world_ability::exec::lua::{AbilityLuaCall, UnscriptedLuaCall};
+    use open_shen_world_scene::aoi::{PlayerView, ViewState};
     use open_shen_world_scene::enter::TransferReason;
+    use open_shen_world_scene::entity::despawn_entities;
     use open_shen_world_scene::ids::AreaId;
     use open_shen_world_scene::kind::SceneKind;
+    use open_shen_world_scene::peer::Peer;
     use open_shen_world_scene::team::entities::TeamEntity;
 
     use super::*;
@@ -553,6 +556,35 @@ mod tests {
         assert_eq!(harness.standing(), [Guid(second)]);
         assert_eq!(harness.removed(), [first]);
         assert_eq!(material(&harness.world, harness.player), 80);
+    }
+
+    #[test]
+    fn a_creature_that_gives_way_is_shown_dead_before_it_leaves() {
+        let mut harness = Harness::new();
+        let built = harness.build(true, &[]).gadget_info.unwrap();
+        let (guid, id) = (Guid(built.guid), built.entity_id);
+        let gadget = gadgets(&mut harness.world, OWNER)[&guid];
+        let view = PlayerView {
+            scene: harness.world.get::<InScene>(gadget).map(|at| at.scene),
+            state: ViewState::Active,
+            visible: BTreeMap::from([(gadget, EntityId::from_raw(id))]),
+            ..PlayerView::default()
+        };
+        harness.world.register_component::<Peer>();
+        harness.world.entity_mut(harness.player).insert(view);
+
+        make_room(&mut harness.world, OWNER, harness.player, guid);
+
+        let sent = testing::sent(&mut harness.world);
+        let died = sent.iter().position(|(_, packet)| {
+            matches!(packet, Packet::LifeStateChangeNotify(told)
+                if told.entity_id == id && told.life_state == LifeState::Dead.code())
+        });
+        let left = sent.iter().position(|(_, packet)| {
+            matches!(packet, Packet::SceneEntityDisappearNotify(gone)
+                if gone.entity_list == [id] && gone.disappear_type == VisionType::DIE)
+        });
+        assert!(died.is_some() && died < left, "{died:?} {left:?}");
     }
 
     #[test]

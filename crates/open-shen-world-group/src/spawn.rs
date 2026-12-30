@@ -120,7 +120,7 @@ pub enum RemoveMode {
     Refresh,
     /// A monster, or a gadget with HP, dies, no drops.
     ///
-    /// Anything else leaves, no death.
+    /// Anything else leaves, no die event.
     Kill,
     /// Dies when `MemberBuilders::killable` says so.
     ///

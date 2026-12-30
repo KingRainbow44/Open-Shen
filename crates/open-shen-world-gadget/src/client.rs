@@ -1330,10 +1330,7 @@ mod tests {
         destroy_server(&mut harness, removable);
 
         assert_eq!(harness.gadget(group, 2), None);
-        let gone = harness.sent::<SceneEntityDisappearNotify>();
-        assert_eq!(gone.len(), 1);
-        assert_eq!(gone[0].1.entity_list, [id.raw()]);
-        assert_eq!(gone[0].1.disappear_type, VisionType::DIE);
+        harness.assert_died_then_left(id);
         assert!(harness.events::<CreatureDied>().is_empty());
     }
 

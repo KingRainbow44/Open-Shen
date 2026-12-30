@@ -37,7 +37,8 @@ monster weapons and the monster death pipeline.
   the viewers.
 - `src/ability/kill_self.rs`: The `KillSelf` ability action (official `killSelfHandler`): at once or
   after its `duration` on a wall timer, a living creature dies through `change_hp(SubKillSelf)`
-  with its `kill_self_type` and its drop bans, then the target leaves with `VISION_DIE`, at once
+  with its `kill_self_type` and its drop bans, then the target leaves with `VISION_DIE` (a gadget
+  without HP through `leave_dead`), a group member recorded through `record_left`, at once
   or, when it is dead, through `KillSelfLeave` queued behind the death pipeline, which leaves a
   `Dying` target to that pipeline's own leave so its `OnDie` hooks run first. A parked vehicle
   doesn't drown on the word of a client that let it fall (world-scene's `is_misplaced`).
@@ -52,7 +53,8 @@ monster weapons and the monster death pipeline.
   gadget is `Viewer`; `CreateGadget`
   and `CreateMovingPlatform` ones are first held by their owner's authority peer
   (`force_authority`) and move on when that peer leaves. Its
-  `on_creature_died`, subscribed before the death handlers, kills alive-by-owner sub creatures and
+  `on_creature_died`, subscribed before the death handlers, kills alive-by-owner sub creatures
+  (`kill_companions`, which a death without HP to lose calls too) and
   runs world-ability's `owner_killed`; `leaving_with_owner`, 039's `InfoHooks::leaving_with`, takes
   the living alive-by-owner ones out in their owner's disappear. `spawn_at_avatar`
   (`ITEM_USE_MAKE_GADGET`, the game seam's item effect).
@@ -217,7 +219,8 @@ monster weapons and the monster death pipeline.
   gadget's HP to zero and runs `gadget/death.rs`'s `die_by_script` there),
   `report_death` (`record_death`, then the event), `record_left` (dead record through world-group's
   `record_deleted`, current suite only), `leave_dead` and `leave_dead_as`
-  (`notify_dead`, `LifeStateChangeNotify` dead, then `VISION_DIE` or the given disappear), the
+  (`notify_dead`, `LifeStateChangeNotify` dead unless its HP already sent it, then `VISION_DIE` or
+  the given disappear; a death takes `ability::kill_companions` with it), the
   `SceneGadgetInfo` hook (with `gadget_talk_state`, `ClientGadgetInfo` for a client gadget,
   `statue_gadget` from `StatueClaims` for every reward statue, and `offering_info` from
   `Offering`, an `OfferingGadget`'s script `offering_config` id, official `OfferingComp`)

@@ -16,7 +16,7 @@ use tracing::warn;
 
 use crate::client::ClientGadget;
 use crate::gadget::death::Dying;
-use crate::gadget::{DIE, record_left};
+use crate::gadget::{DIE, leave_dead, record_left};
 use crate::monster::{Monster, leaving_with};
 
 /// The kill self type's code in a timer's payload.
@@ -162,7 +162,7 @@ pub(crate) fn on_leave(world: &mut World, event: &KillSelfLeave) {
     leave(world, event.0);
 }
 
-/// A monster still here leaves as it does on `Group::delEntity`.
+/// Takes what's still here out of the scene, a group member dead until its group refreshes.
 pub(crate) fn leave(world: &mut World, target: Entity) {
     if world.get::<InScene>(target).is_none() || world.get::<Avatar>(target).is_some() {
         return;
@@ -173,14 +173,14 @@ pub(crate) fn leave(world: &mut World, target: Entity) {
         return;
     }
 
+    record_left(world, target);
     if world.get::<Monster>(target).is_some() {
-        record_left(world, target);
         let leaving = leaving_with(world, target);
         despawn_entities(world, &leaving, DIE);
     } else if world.get::<FromGroup>(target).is_some() {
         remove_member(world, target, RemoveMode::Kill);
     } else {
-        despawn_entities(world, &[target], DIE);
+        leave_dead(world, target);
     }
 }
 
@@ -194,17 +194,19 @@ mod tests {
         SceneEntityDisappearNotify, Vector, VisionType,
     };
     use open_shen_resources::{ActionKind, ConfigTypeName};
-    use open_shen_types::{ConfigId, DropId, ElementType, EntityId, Vec3};
+    use open_shen_types::{ConfigId, DropId, ElementType, EntityId, GadgetId, Vec3};
     use open_shen_world_ability::InstancedAbilityId;
     use open_shen_world_combat::Life;
     use open_shen_world_group::event::GroupMonstersCleared;
     use open_shen_world_group::group::{FromGroup, MemberKind};
+    use open_shen_world_group::load::{UnloadReason, unload_group};
     use open_shen_world_group::records::GroupRecords;
     use open_shen_world_scene::ids::entity_by_id;
 
     use super::*;
     use crate::gadget::consts::GadgetState;
     use crate::gadget::death::{GadgetDieHooks, GadgetDied};
+    use crate::gadget::state::set_state;
     use crate::gadget::{GadgetSpawn, Interactable, spawn_gadget};
     use crate::monster::death::{MonsterDieHooks, MonsterDied};
     use crate::monster::hp_drop::MonsterHpDropped;
@@ -573,10 +575,58 @@ mod tests {
         run(&mut harness, gadget, KillSelfParams::default());
 
         assert_eq!(harness.gadget(group, 2), None);
-        let gone = harness.sent::<SceneEntityDisappearNotify>();
-        assert_eq!(gone.len(), 1);
-        assert_eq!(gone[0].1.entity_list, [id.raw()]);
-        assert_eq!(gone[0].1.disappear_type, VisionType::DIE);
+        harness.assert_died_then_left(id);
+        assert!(harness.events::<GadgetDied>().is_empty());
+        assert!(harness.log().is_empty());
+    }
+
+    #[test]
+    fn a_group_gadget_that_killed_itself_stays_gone_after_its_group_reloads() {
+        for gadget_id in [CRATE, PLAIN] {
+            let source = format!(
+                "gadgets = {{ {{ config_id = 1, gadget_id = {gadget_id}, \
+                   pos = {{ x = 150, y = 0, z = 150 }}, level = 1, persistent = true }} }}\n\
+                 init_config = {{ suite = 1 }}\n\
+                 suites = {{ {{ gadgets = {{ 1 }}, rand_weight = 100 }} }}\n"
+            );
+            let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+            let scene = harness.big_world();
+            let group = harness.load(scene, 7);
+            let door = harness.gadget(group, 1).expect("spawned by the builder");
+            set_state(&mut harness.world, door, GadgetState::GEAR_STOP).unwrap();
+
+            run(&mut harness, door, KillSelfParams::default());
+            unload_group(&mut harness.world, group, UnloadReason::OutOfRange);
+            harness.settle();
+            let group = harness.load(scene, 7);
+
+            assert_eq!(harness.gadget(group, 1), None, "{gadget_id}");
+        }
+    }
+
+    #[test]
+    fn kill_self_shows_a_loose_hp_less_gadget_dead_before_it_leaves() {
+        let (mut harness, _, _, _) = loaded();
+        let gadget = loose_gadget(&mut harness, PLAIN);
+        let id = harness.entity_id(gadget);
+
+        run(&mut harness, gadget, KillSelfParams::default());
+
+        harness.assert_died_then_left(id);
+        assert!(harness.events::<GadgetDied>().is_empty());
+    }
+
+    #[test]
+    fn a_gadget_already_dead_is_not_shown_dead_again_as_it_leaves() {
+        let (mut harness, _, _, _) = loaded();
+        let gadget = loose_gadget(&mut harness, PLAIN);
+        harness.give_hp(gadget, 50.0);
+        harness.world.get_mut::<Life>(gadget).unwrap().state = LifeState::Dead;
+
+        run(&mut harness, gadget, KillSelfParams::default());
+
+        assert!(harness.sent::<LifeStateChangeNotify>().is_empty());
+        assert_eq!(harness.sent::<SceneEntityDisappearNotify>().len(), 1);
     }
 
     #[test]
@@ -628,14 +678,12 @@ mod tests {
         gadget_die_hook(world, monster);
     }
 
-    #[test]
-    fn kill_self_runs_a_loose_gadget_s_die_hooks_before_it_leaves() {
-        let (mut harness, _, _, _) = loaded();
+    fn loose_gadget(harness: &mut Harness, gadget_id: GadgetId) -> Entity {
         let scene = harness.big_world();
         let spawn = GadgetSpawn {
             entity: None,
             scene,
-            gadget_id: CRATE,
+            gadget_id,
             pos: AT,
             rot: Vec3::ZERO,
             born: GadgetBornType::NONE,
@@ -646,7 +694,13 @@ mod tests {
             level: 1,
         };
 
-        let gadget = spawn_gadget(&mut harness.world, spawn).unwrap();
+        spawn_gadget(&mut harness.world, spawn).unwrap()
+    }
+
+    #[test]
+    fn kill_self_runs_a_loose_gadget_s_die_hooks_before_it_leaves() {
+        let (mut harness, _, _, _) = loaded();
+        let gadget = loose_gadget(&mut harness, CRATE);
         harness.give_hp(gadget, 50.0);
         let id = harness.entity_id(gadget);
         let mut hooks = harness.world.resource_mut::<GadgetDieHooks>();

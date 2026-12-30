@@ -1203,7 +1203,9 @@ mod tests {
             return;
         };
         let config = ResourcesConfig { path: path.into() };
-        let pack = Arc::new(ResourcePack::load(&config, &[Area::Ability]).unwrap());
+        // The area grants read the avatar and scene tables as the stage settles.
+        let areas = [Area::Ability, Area::Avatar, Area::Scene];
+        let pack = Arc::new(ResourcePack::load(&config, &areas).unwrap());
 
         // The affix of a lowered dungeon's ordinary foes, then a bounty boss's.
         let lowered = "MonsterAffix_Property_HpDecrease_MainQuestDungeon";

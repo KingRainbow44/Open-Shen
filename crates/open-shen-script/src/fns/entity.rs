@@ -204,7 +204,7 @@ fn del_all_sub_entity_by_origin_owner_config_id(
 
 /// A policy kills every monster and gadget it names.
 ///
-/// A listed gadget without HP only leaves, with no death.
+/// A listed gadget without HP is shown dead and leaves, with no die event.
 fn kill_group_entity(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
     let group_id: Option<u32> = params
         .get("group_id")

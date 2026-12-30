@@ -28,9 +28,7 @@ use open_shen_world_ability::{
 use open_shen_world_combat::{CreatureDied, HpOutcome, HpReason, Life, init_gadget_props, kill};
 use open_shen_world_scene::aoi::{GroupVisionType, SpawnRoom, room_of};
 use open_shen_world_scene::authority::{Authority, AuthorityRule, AuthoritySeed};
-use open_shen_world_scene::entity::{
-    SpawnId, SpawnSpec, Transform, VisionContext, despawn_entities, spawn_entities,
-};
+use open_shen_world_scene::entity::{SpawnId, SpawnSpec, Transform, VisionContext, spawn_entities};
 use open_shen_world_scene::error::SceneError;
 use open_shen_world_scene::ids::{InScene, sort_by_entity_id};
 use open_shen_world_scene::movement::{valid_pos, valid_rot};
@@ -41,7 +39,8 @@ use crate::client::sight_visibility;
 use crate::error::SpawnError;
 use crate::gadget::consts::GadgetType;
 use crate::gadget::{
-    DIE, Gadget, GadgetStateComp, StateBeginTime, insert_authority_prefs, now_s, vision_level,
+    Gadget, GadgetStateComp, StateBeginTime, insert_authority_prefs, leave_dead, now_s,
+    vision_level,
 };
 use crate::platform::{Platform, PlatformOffset};
 
@@ -279,12 +278,16 @@ pub(crate) fn create_on_kill(
 
 /// The sub creature kill and the kill mixin, before the actor leaves.
 pub(crate) fn on_creature_died(world: &mut World, died: &CreatureDied) {
-    let doomed = sub_creatures(world, died.entity, |_, sub| sub.alive_by_owner);
+    kill_companions(world, died.entity);
+    owner_killed(world, died);
+}
+
+/// Kills the gadgets that live only as long as `owner` does.
+pub(crate) fn kill_companions(world: &mut World, owner: Entity) {
+    let doomed = sub_creatures(world, owner, |_, sub| sub.alive_by_owner);
     for gadget in doomed {
         kill_or_leave(world, gadget, HpReason::SubSummon);
     }
-
-    owner_killed(world, died);
 }
 
 /// The owner's sub creatures leave with it.
@@ -447,7 +450,7 @@ fn sub_creatures(
 /// A gadget without HP leaves with `VISION_DIE` instead.
 fn kill_or_leave(world: &mut World, gadget: Entity, reason: HpReason) {
     let Some(life) = world.get::<Life>(gadget) else {
-        despawn_entities(world, &[gadget], DIE);
+        leave_dead(world, gadget);
         return;
     };
 
@@ -456,7 +459,7 @@ fn kill_or_leave(world: &mut World, gadget: Entity, reason: HpReason) {
     }
 
     if !matches!(kill(world, gadget, reason, None), HpOutcome::Killed { .. }) {
-        despawn_entities(world, &[gadget], DIE);
+        leave_dead(world, gadget);
     }
 }
 
@@ -522,11 +525,13 @@ fn payload_place(payload: &AbilityData) -> Option<(Vec3, Vec3, u32)> {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
     use open_shen_proto::MessageKind;
     use open_shen_proto::game::{
-        AbilityActionCreateGadget, AbilityGadgetInfo, EntityAuthorityChangeNotify, MathQuaternion,
-        MovingPlatformType, SceneEntityAppearNotify, SceneEntityDisappearNotify, VisionType,
-        scene_entity_info, scene_gadget_info,
+        AbilityActionCreateGadget, AbilityGadgetInfo, EntityAuthorityChangeNotify,
+        LifeStateChangeNotify, MathQuaternion, MovingPlatformType, SceneEntityAppearNotify,
+        SceneEntityDisappearNotify, VisionType, scene_entity_info, scene_gadget_info,
     };
     use open_shen_resources::{
         AbilityConfigs, AbilityTables, ActionKind, ActionTarget, CampTargetType, ConfigAbility,
@@ -538,16 +543,17 @@ mod tests {
         DEFAULT_OVERRIDE, InstancedAbilityId, Origin, add_ability, set_server_global_value,
     };
     use open_shen_world_combat::{FightProps, HpReason, kill};
+    use open_shen_world_group::spawn::RemoveMode;
     use open_shen_world_scene::aoi::{SceneSight, Visibility};
     use open_shen_world_scene::authority::{Authority, AuthorityPrefs};
     use open_shen_world_scene::enter::leave_world;
-    use open_shen_world_scene::entity::Transform;
+    use open_shen_world_scene::entity::{Transform, despawn_entities};
     use open_shen_world_scene::ids::InScene;
     use open_shen_world_scene::peer::peer_of;
 
     use super::*;
-    use crate::ability::kill_self::kill_self;
-    use crate::gadget::Gadget;
+    use crate::ability::kill_self::{kill_now, kill_self};
+    use crate::gadget::{Gadget, remove_member};
     use crate::platform::{Platform, PlatformKind, platform_info, quaternion};
     use crate::testing::{CRATE, GUEST, HILI, Harness, OWNER, PLAIN, pack};
 
@@ -1220,6 +1226,74 @@ mod tests {
             .collect();
         left.sort_by_key(|(id, _)| id.0);
         assert_eq!(left, [(PLAIN, Some(avatar)), (CRATE, Some(monster))]);
+    }
+
+    #[test]
+    fn a_created_gadget_without_hp_is_shown_dead_before_it_leaves() {
+        let strips: [fn(&mut World, Entity); 2] = [
+            |world, gadget| {
+                world.entity_mut(gadget).remove::<(Life, FightProps)>();
+            },
+            // Still alive, but its kill is refused.
+            |world, gadget| {
+                world.entity_mut(gadget).remove::<FightProps>();
+            },
+        ];
+
+        for strip in strips {
+            let mut fixture = fixture();
+            let monster = fixture.monster;
+            let (action, at) = (create(CRATE, |_| {}), payload(AHEAD, Vec3::ZERO));
+            fixture.run(create_gadget, (monster, monster), &action, &at);
+            let gadget = fixture.created()[0].0;
+            let id = fixture.id(gadget);
+            let world = &mut fixture.harness.world;
+            assert_eq!(world.get::<Life>(gadget), Some(&Life::ALIVE));
+            strip(world, gadget);
+
+            kill_or_leave(world, gadget, HpReason::SubAbility);
+
+            fixture.harness.assert_died_then_left(id);
+        }
+    }
+
+    #[test]
+    fn what_lives_by_a_gadget_without_hp_is_shown_dead_with_it() {
+        let deaths: [fn(&mut World, Entity); 2] = [
+            |world, owner| kill_now(world, owner, &KillSelfParams::default()),
+            |world, owner| remove_member(world, owner, RemoveMode::KillIfAlive),
+        ];
+
+        for (death, companion) in deaths
+            .into_iter()
+            .flat_map(|death| [(death, PLAIN), (death, CRATE)])
+        {
+            let mut fixture = fixture();
+            let (monster, at) = (fixture.monster, payload(AHEAD, Vec3::ZERO));
+            let created_first = create(PLAIN, |_| {});
+            fixture.run(create_gadget, (monster, monster), &created_first, &at);
+            let owner = fixture.created()[0].0;
+            let world = &mut fixture.harness.world;
+            world.entity_mut(owner).remove::<(Life, FightProps)>();
+
+            let alive_by_owner = create(companion, |params| params.life_by_owner_is_alive = true);
+            fixture.run(create_gadget, (owner, owner), &alive_by_owner, &at);
+            let ids: BTreeSet<u32> = fixture
+                .created()
+                .iter()
+                .map(|(gadget, _)| fixture.id(*gadget).raw())
+                .collect();
+            assert_eq!(ids.len(), 2);
+
+            death(&mut fixture.harness.world, owner);
+            fixture.harness.settle();
+
+            let told = fixture.harness.sent::<LifeStateChangeNotify>();
+            assert_eq!(told.len(), 2);
+            let dead: BTreeSet<u32> = told.iter().map(|(_, told)| told.entity_id).collect();
+            assert_eq!(dead, ids);
+            assert!(fixture.created().is_empty());
+        }
     }
 
     #[test]
