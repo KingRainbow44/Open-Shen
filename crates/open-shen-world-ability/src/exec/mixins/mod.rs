@@ -480,7 +480,7 @@ pub(crate) fn slot_ctx(world: &World, actor: Entity, slot: MixinSlot) -> Option<
     }
 }
 
-/// `eval` in a hook: the held instance's values, else the named config's specials.
+/// `eval` in a hook: the held instance's values, else the named config's.
 pub(crate) fn hook_eval(
     world: &World,
     ctx: &ExecCtx,
@@ -497,16 +497,17 @@ pub(crate) fn hook_eval(
             .and_then(|modifier| modifier_config(world, modifier)),
         _ => None,
     };
-    let specials = instance
-        .map(|instance| &instance.config.specials)
-        .or(named.as_ref().map(|config| &config.specials));
+    let config = instance
+        .map(|instance| &instance.config)
+        .or(named.as_ref())
+        .map(|config| &**config);
 
     eval_with(
         world,
         ctx.caster,
         None,
         instance,
-        specials,
+        config,
         &mixin.type_name,
         value,
     )

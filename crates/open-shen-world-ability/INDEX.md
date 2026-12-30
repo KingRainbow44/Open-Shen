@@ -123,7 +123,8 @@ authorities read.
   `run_lose_hp` (official `metaHandleLoseHp`: the `LoseHP` site of the head's modifier, on its
   parent instance or else its named config, where `LoseHP` reads fixed values only) and `eval`
   (or `eval_with` on a given instance and config specials) of a `DynamicFloat` (a malformed one
-  is 0; a server global value is read only under `use_server_dynamic_value`), `try_eval` (none
+  is 0; a config special holds its `AbilityOverrideExcelConfigData` value too; a server global value
+  is read only under `use_server_dynamic_value`), `try_eval` (none
   for a lone key nothing holds); test `Stage`.
 - `src/exec/predicates.rs`: The 16 Stage 1 predicates as official checks them (`run_predicates`,
   `PredicateCtx`, official target resolution), the S4 hit predicates on `PredicateCtx::hit`

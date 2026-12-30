@@ -513,15 +513,7 @@ fn evaluate_modifier(
         .is_level_element_ability(&config.name)
         .then_some(entity);
     let eval_from = |source: Option<Entity>, what: &str, value: &DynamicFloat| {
-        eval_with(
-            world,
-            caster,
-            source,
-            instance,
-            Some(&config.specials),
-            what,
-            value,
-        )
+        eval_with(world, caster, source, instance, Some(config), what, value)
     };
 
     let eval = |what: &str, value: &DynamicFloat| eval_from(None, what, value);
@@ -693,16 +685,18 @@ mod tests {
         ability_scalar_value_entry, ability_string,
     };
     use open_shen_resources::{
-        AbilityOverrideRow, AbilityState, AbilityTables, DefaultAbilities, SpecialOverrides,
-        key_hash,
+        AbilityOverrideRow, AbilityState, AbilityTables, Area, DefaultAbilities, ResourcePack,
+        ResourcesConfig, SpecialOverrides, key_hash,
     };
     use open_shen_types::{EntityCategory, FightProp, Vec3};
     use open_shen_world_combat::{
-        AvatarBuff, ElementReactionTriggered, FightProps, HpGuards, ServerBuffs, add_avatar_buff,
+        AvatarBuff, ElementReactionTriggered, FightProps, HpGuards, Layer, ServerBuffs,
+        add_avatar_buff, set_hp_ratio,
     };
 
     use super::*;
     use crate::exec::actions::{ResistanceContext, attach_resistance};
+    use crate::exec::testing::Stage;
     use crate::instance::add_ability;
     use crate::modifier::state::AbilityStates;
     use crate::sync::ability_control_block;
@@ -1136,6 +1130,89 @@ mod tests {
         assert_eq!(meta.modifier(3).unwrap().hp_threshold_ratio, Some(0.25));
         let guards = meta.harness.world.get::<HpGuards>(meta.avatar).unwrap();
         assert_eq!(guards.hp_threshold_ratio, 0.25);
+    }
+
+    #[test]
+    fn a_modifier_change_without_an_instance_reads_the_named_config_with_its_override_row() {
+        let mut meta = Meta::new();
+        let row = AbilityOverrideRow {
+            ability_name: "Test_Guarded".to_owned(),
+            param_name_list: vec!["LimboHPRatio".to_owned()],
+            param_value_list: vec![0.5],
+        };
+        let tables = AbilityTables {
+            special_overrides: SpecialOverrides::from_rows("test", vec![row]).unwrap(),
+            ..crate::testing::ability_tables()
+        };
+        let mut pack = crate::testing::pack();
+        pack.set_ability(tables);
+        meta.harness.world.insert_resource(GameData(Arc::new(pack)));
+
+        let change = AbilityMetaModifierChange {
+            parent_ability_name: Some(named("Test_Guarded")),
+            modifier_local_id: 2,
+            ..AbilityMetaModifierChange::default()
+        };
+        meta.run(
+            on_modifier(3),
+            AbilityData::AbilityMetaModifierChange(change),
+        )
+        .unwrap();
+
+        assert_eq!(meta.modifier(3).unwrap().hp_threshold_ratio, Some(0.75));
+    }
+
+    /// Max HP, HP and attack of a foe hurt to 400 of 1000 HP once it took the affix's modifier.
+    fn foe_after_affix(pack: &Arc<ResourcePack>, ability: &str, modifier: &str) -> [f32; 3] {
+        let mut stage = Stage::new(&[(FightProp::BaseHp, 1000.0), (FightProp::BaseAttack, 100.0)]);
+        let foe = stage.monster;
+        let ctx = stage.harness.ctx(OWNER);
+        let sender = crate::invoke::invoke_ctx(&stage.harness.world, &ctx).unwrap();
+        let entity_id = stage.harness.entity_id(foe);
+        let world = &mut stage.harness.world;
+        world.insert_resource(GameData(Arc::clone(pack)));
+        set_hp_ratio(world, foe, 0.4);
+
+        let hash = AbilityHash::of(ability);
+        let config = pack.ability().configs.by_hash(hash).unwrap();
+        let index = config.modifiers.iter().position(|it| it.name == modifier);
+        let id = add_ability(world, foe, hash, DEFAULT_OVERRIDE, Origin::Config).unwrap();
+        let change = AbilityMetaModifierChange {
+            modifier_local_id: i32::try_from(index.unwrap()).unwrap(),
+            ..AbilityMetaModifierChange::default()
+        };
+        let head = AbilityInvokeEntryHead { instanced_modifier_id: 1, ..on(id.0) };
+        let entry = AbilityInvokeEntry {
+            head: Some(head),
+            ability_data: AbilityData::AbilityMetaModifierChange(change),
+            entity_id,
+            ..AbilityInvokeEntry::default()
+        };
+        handle_state(world, &sender, foe, &entry).unwrap();
+        stage.harness.settle();
+
+        let props = stage.harness.world.get::<FightProps>(foe).unwrap();
+        [FightProp::MaxHp, FightProp::CurHp, FightProp::CurAttack]
+            .map(|prop| props.get(prop, Layer::WithAbility).round())
+    }
+
+    #[test]
+    fn the_real_affixes_change_a_foe_by_their_override_rows_and_leave_its_bar_full() {
+        let Some(path) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
+            eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
+            return;
+        };
+        let config = ResourcesConfig { path: path.into() };
+        let pack = Arc::new(ResourcePack::load(&config, &[Area::Ability]).unwrap());
+
+        // The affix of a lowered dungeon's ordinary foes, then a bounty boss's.
+        let lowered = "MonsterAffix_Property_HpDecrease_MainQuestDungeon";
+        let bounty = "MonsterAffix_PropertiesUp_ForHunting_Stage1_3";
+
+        let weaker = foe_after_affix(&pack, lowered, &format!("UNIQUE_{lowered}"));
+        assert_eq!(weaker, [700.0, 700.0, 60.0]);
+        let stronger = foe_after_affix(&pack, bounty, &format!("UNIQUE_{bounty}"));
+        assert_eq!(stronger, [2350.0, 2350.0, 100.0]);
     }
 
     #[test]

@@ -429,9 +429,9 @@ pub fn eval(world: &World, ctx: &ExecCtx, kind: &ConfigTypeName, value: &Dynamic
     let instance = world
         .get::<Abilities>(ctx.caster)
         .and_then(|abilities| abilities.get(ctx.ability));
-    let specials = instance.map(|instance| &instance.config.specials);
+    let config = instance.map(|instance| &*instance.config);
 
-    eval_with(world, ctx.caster, None, instance, specials, kind, value)
+    eval_with(world, ctx.caster, None, instance, config, kind, value)
 }
 
 /// `eval`, but `None` for a lone key nothing holds, which `eval` reads as 0.
@@ -448,24 +448,24 @@ pub fn try_eval(
     let instance = world
         .get::<Abilities>(ctx.caster)
         .and_then(|abilities| abilities.get(ctx.ability));
-    let specials = instance.map(|instance| &instance.config.specials);
+    let config = instance.map(|instance| &*instance.config);
 
-    KeySources::new(world, ctx.caster, None, instance, specials).get(*key)
+    KeySources::new(world, ctx.caster, None, instance, config).get(*key)
 }
 
-/// `eval` for `caster`: `instance` overrides, `global_source`'s global values, then `specials`.
+/// `eval` for `caster`: `instance` overrides, `global_source`'s globals, then `config`'s specials.
 pub(crate) fn eval_with(
     world: &World,
     caster: Entity,
     global_source: Option<Entity>,
     instance: Option<&AbilityInstance>,
-    specials: Option<&BTreeMap<AbilityKey, f32>>,
+    config: Option<&ConfigAbility>,
     what: impl Display,
     value: &DynamicFloat,
 ) -> f32 {
     static MALFORMED: AtomicU32 = AtomicU32::new(0);
 
-    let sources = KeySources::new(world, caster, global_source, instance, specials);
+    let sources = KeySources::new(world, caster, global_source, instance, config);
     if let Some(value) = value.eval(|key| sources.get(key).unwrap_or(0.0)) {
         return value;
     }
@@ -484,7 +484,7 @@ struct KeySources<'a> {
     caster: Entity,
     global_source: Option<Entity>,
     instance: Option<&'a AbilityInstance>,
-    specials: Option<&'a BTreeMap<AbilityKey, f32>>,
+    config: Option<&'a ConfigAbility>,
     server_dynamic: bool,
     server_first: bool,
 }
@@ -495,7 +495,7 @@ impl<'a> KeySources<'a> {
         caster: Entity,
         global_source: Option<Entity>,
         instance: Option<&'a AbilityInstance>,
-        specials: Option<&'a BTreeMap<AbilityKey, f32>>,
+        config: Option<&'a ConfigAbility>,
     ) -> Self {
         let server_dynamic = world
             .get_resource::<AbilitySwitches>()
@@ -509,7 +509,7 @@ impl<'a> KeySources<'a> {
             caster,
             global_source,
             instance,
-            specials,
+            config,
             server_dynamic,
             server_first,
         }
@@ -522,7 +522,7 @@ impl<'a> KeySources<'a> {
             caster,
             global_source,
             instance,
-            specials,
+            config,
             server_first,
             ..
         } = *self;
@@ -540,8 +540,8 @@ impl<'a> KeySources<'a> {
             return Some(value);
         }
 
-        if let Some(value) = specials.and_then(|specials| specials.get(&key)) {
-            return Some(*value);
+        if let Some(value) = config.and_then(|config| self.special(config, key)) {
+            return Some(value);
         }
 
         if let Some(value) = self.dynamic(caster, key) {
@@ -552,6 +552,15 @@ impl<'a> KeySources<'a> {
             .iter()
             .find(|fight_prop| key_hash(fight_prop.excel_name()) == key)
             .map(|fight_prop| prop(world, caster, *fight_prop))
+    }
+
+    /// The config's special plus what its `AbilityOverrideExcelConfigData` row adds.
+    fn special(&self, config: &ConfigAbility, key: AbilityKey) -> Option<f32> {
+        let special = config.specials.get(&key)?;
+        let data = &self.world.resource::<GameData>().0;
+        let added = data.ability().special_overrides.get(config.hash, key);
+
+        Some(special + added.unwrap_or(0.0))
     }
 
     fn dynamic(&self, entity: Entity, key: AbilityKey) -> Option<f32> {
@@ -816,8 +825,9 @@ mod tests {
         AbilityString, ability_scalar_value_entry, ability_string,
     };
     use open_shen_resources::{
-        AbilityConfigs, ActionParams, ActionTarget, ConfigPredicate, LocalId, LoseHpParams,
-        MixinParams, Op, PredicateParams, SetOverrideMapValueParams, Token, key_hash,
+        AbilityConfigs, AbilityOverrideRow, AbilityTables, ActionParams, ActionTarget,
+        ConfigPredicate, LocalId, LoseHpParams, MixinParams, Op, PredicateParams,
+        SetOverrideMapValueParams, SpecialOverrides, Token, key_hash,
     };
 
     use super::testing::*;
@@ -964,6 +974,42 @@ mod tests {
         let on = server_override_of(&stage, avatar, id, "Out");
 
         assert_eq!((off, on), (Some(1.0), Some(7.0)));
+    }
+
+    #[test]
+    fn a_special_the_client_sent_nothing_for_holds_its_override_row() {
+        let mut stage = Stage::new(&BASE);
+        let row = AbilityOverrideRow {
+            ability_name: "Test_Exec".to_owned(),
+            param_name_list: vec!["Weaker".to_owned()],
+            param_value_list: vec![-0.5],
+        };
+        let tables = AbilityTables {
+            special_overrides: SpecialOverrides::from_rows("test", vec![row]).unwrap(),
+            ..crate::testing::ability_tables()
+        };
+        let mut pack = crate::testing::pack();
+        pack.set_ability(tables);
+        stage
+            .harness
+            .world
+            .insert_resource(GameData(Arc::new(pack)));
+
+        let avatar = stage.avatar;
+        let read = set_value("Out", DynamicFloat::Key(key_hash("Weaker")));
+        let id = stage.ability(avatar, vec![(on_added(1), read)], &[("Weaker", 0.25)]);
+        stage.invoke(avatar, id, on_added(1), None, AbilityData::default());
+        let unsent = server_override_of(&stage, avatar, id, "Out");
+        {
+            let world = &mut stage.harness.world;
+            let mut abilities = world.get_mut::<Abilities>(avatar).unwrap();
+            let instance = abilities.get_mut(id).unwrap();
+            instance.overrides.set(key_hash("Weaker"), 1.0);
+        }
+        stage.invoke(avatar, id, on_added(1), None, AbilityData::default());
+        let sent = server_override_of(&stage, avatar, id, "Out");
+
+        assert_eq!((unsent, sent), (Some(-0.25), Some(1.0)));
     }
 
     #[test]

@@ -188,6 +188,8 @@ way, and none is before the first pick. A perfect day costs no energy, as `LHCJC
 dungeon by itself; the text says the next attempt starts lowered, for good. A fight's own entry dialog asks for
 the type first (20084). `PlayerEnterSceneNotify` names the type. (D) What it changes is in the bosses' own
 abilities: 22 read `SGV_DungeonDifficulty` on themselves, some on the team, and take a modifier at 1.
+The ordinary foes of 39 of them carry affix `1061`, whose modifier takes its ratios from two specials that
+are 0 in the ability and -0.4 (attack) and -0.3 (max HP) in `AbilityOverrideExcelConfigData` 700021.
 (I) The run goes by the player who opened it.
 
 ## 12. Travel to Target Station
@@ -265,3 +267,14 @@ toasts are in-game checks in the catalogue.
     counts; the page is an in-game check.
   - Open: 1002, 1003 and 1005 have no wingdrop in the pack, so an open one reads "all collected", 079 "Shadow
     Realm places of the Snezhnaya journal".
+- [12-30-2026] (07:35:00) Lower Difficulty left the ordinary foes as strong as before: the server read affix `1061`'s two
+  specials without their row in `AbilityOverrideExcelConfigData`, which it looked at only under
+  `use_server_override_map`. A special the client sent no value for holds its row now (world-ability
+  `exec/mod.rs`, CMB-169), for every ability with such a row, on a held instance or a config only named. Its
+  entry in 079 is gone. A fight lowered as it goes also marks the foes in sight, which kept their strength
+  while its team was already told. Tests, each seen failing first:
+  `a_special_the_client_sent_nothing_for_holds_its_override_row`,
+  `a_modifier_change_without_an_instance_reads_the_named_config_with_its_override_row`,
+  `a_fight_lowered_as_it_goes_weakens_the_foes_in_sight`; on the real pack
+  `the_real_affixes_change_a_foe_by_their_override_rows_and_leave_its_bar_full`. Not run in the game
+  (DUN-123, CMB-169).
