@@ -18,9 +18,9 @@ use crate::group::{
     PatternGroupIndex,
 };
 use crate::load::{
-    FinishUnload, UnloadReason, WillUnloadPending, block_entry, is_dead, is_group_replaceable,
-    load_group_now, load_strategy_allows, on_finish_unload, replaced_in_scene, scene_groups,
-    unload_group,
+    FinishUnload, GroupReload, UnloadReason, WillUnloadPending, block_entry, is_dead,
+    is_group_replaceable, is_valid, load_group_now, load_strategy_allows, on_finish_unload,
+    replaced_in_scene, scene_groups, unload_group,
 };
 use crate::persist::DeadGroups;
 use crate::records::{GroupRecords, record_deleted};
@@ -376,6 +376,16 @@ pub(crate) fn replaced_groups(
     replaced
 }
 
+/// Whether a group that isn't loaded loads once a player is near.
+pub fn loads_again(world: &World, scene: Entity, group: GroupId) -> bool {
+    let reloads = &world.resource::<GroupReload>().0;
+    let replaced = reloads
+        .get(&scene)
+        .is_some_and(|record| record.replaced.contains(&group));
+
+    !replaced && scene_groups(world, scene).is_some_and(|groups| is_valid(world, &groups, group))
+}
+
 /// A loaded group, else one loaded now, even while Lua runs.
 pub fn find_or_load_group(world: &mut World, scene: Entity, group: GroupId) -> Option<Entity> {
     if let Some(loaded) = find_group(world, scene, group) {
@@ -645,6 +655,26 @@ end
         assert!(find_or_load_group(&mut harness.world, scene, GroupId(7)).is_none());
         harness.world.resource_mut::<WorldState>().mode = WorldMode::Multi;
         assert!(find_or_load_group(&mut harness.world, scene, GroupId(7)).is_some());
+    }
+
+    #[test]
+    fn a_group_loads_again_unless_unregistered_dead_or_replaced() {
+        let replaceable = "is_replaceable = { value = true, version = 0, new_bin_only = false }";
+        let dynamic = "dynamic_load = true";
+        let groups = [7, 8, 10, 11].map(|id| (id, POS, PLAIN));
+        let keys = [(8, dynamic), (10, replaceable), (11, dynamic)];
+        let (mut harness, scene) = harness(&groups, &keys);
+        let again = |harness: &Harness| {
+            [7, 8, 10].map(|id| loads_again(&harness.world, scene, GroupId(id)))
+        };
+        assert_eq!(again(&harness), [true, false, true]);
+
+        for id in [8, 11] {
+            register_dynamic_group(&mut harness.world, OWNER, BIG_WORLD, GroupId(id), 0).unwrap();
+        }
+
+        set_group_dead(&mut harness.world, scene, GroupId(7));
+        assert_eq!(again(&harness), [false, true, false]);
     }
 
     #[test]

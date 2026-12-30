@@ -15,7 +15,8 @@ and the save parts.
 - `proto/save.proto`: Save parts `GroupStateCompBin`, `SceneGroupsCompBin` and
   `ChallengeRecordsCompBin`; pinned by `proto/schema.lock`.
 - `src/api.rs`: `find_group` (block groups, then pattern groups), `find_active_group` (official
-  `getActiveGroup`), `find_or_load_group` (overlay groups too, nothing in a home scene; `GROUP_LOAD` runs before it returns
+  `getActiveGroup`), `loads_again` (whether a group that isn't loaded loads once a player is near),
+  `find_or_load_group` (overlay groups too, nothing in a home scene; `GROUP_LOAD` runs before it returns
   outside a Lua call; a copy still unloading is finished, its pending will-unload first, and
   loaded afresh unless its own Lua runs), `member`, `spawn_by_config`, `spawn_by_config_with` (a
   component in the member's first appear, official's create param; refuses a held member), `refresh_all_monsters`

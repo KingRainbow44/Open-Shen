@@ -750,7 +750,7 @@ fn restore_part(
     restored
 }
 
-/// Starts a spawned member's chest, reward and save refresh, and raises its `GadgetCreate`.
+/// Starts a spawned member's chest, reward, save refresh and arc light, raising its `GadgetCreate`.
 fn start_member(world: &mut World, spec: &MemberSpec, gadget: Entity) {
     start_blossom_chest(world, gadget);
     boss::start(world, gadget);
@@ -765,6 +765,7 @@ fn start_member(world: &mut World, spec: &MemberSpec, gadget: Entity) {
     let target = GroupTarget::Group(spec.group);
     raise(world, GroupEvent::new(EventType::GadgetCreate, target, evt));
     start_save_refresh(world, spec.group, gadget);
+    crate::arc_light::open(world, gadget, spec.group_id, spec.config_id);
 }
 
 /// `MemberBuilders::remove`: a kill takes a living gadget's HP to zero.

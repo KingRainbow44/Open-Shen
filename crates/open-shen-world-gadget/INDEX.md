@@ -71,6 +71,10 @@ monster weapons and the monster death pipeline.
   pack without layouts, an
   open-world monster's own level (other open-world targets get none). `SetOvergrowDamgeToGlobalValue`
   writes a Bloom family core's reaction damage into its server dynamic values.
+- `src/arc_light.rs`: `OpenArcLights`, on a scene: the lights of `SceneTables::arc_lights` its players
+  were told are open. `open` adds one as its gadget spawns, `shut_gone` (every tick) takes out those
+  whose gadget is gone (`ArcLightStateChangeNotify`; not while the group is only out of range, for
+  whoever still flies), `on_scene_enter_done` lists them to whoever entered.
 - `src/chest/blossom.rs`: `BlossomChest` (official `BlossomChestComp`): `create` on a group
   config (every player in the world qualified, the row's `chest_gadget_id` in place of the
   script's gadget, the first appear carrying `blossom_chest`), the claim `check` (804, 815, 814,

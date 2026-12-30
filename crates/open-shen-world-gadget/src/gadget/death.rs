@@ -508,7 +508,9 @@ mod tests {
 
     #[test]
     fn a_gadget_without_hp_that_is_only_removed_is_not_shown_dead() {
-        let removals: [(fn(&mut World, Entity, Entity), VisionType); 4] = [
+        type Removal = fn(&mut World, Entity, Entity);
+
+        let removals: [(Removal, VisionType); 4] = [
             (
                 |world, _, gadget| remove_member(world, gadget, RemoveMode::Silent),
                 VisionType::MISS,

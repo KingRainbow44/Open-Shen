@@ -173,6 +173,7 @@ use crate::server::item::limit::{ItemLimits, item_limits};
 use crate::server::item::main_prop_guarantee::{MainPropGuaranteeRow, main_prop_guarantees};
 use crate::server::item::material_delete::{MaterialDeleteRow, material_deletes};
 use crate::server::item::reliquary_weight::{weigh_affixes, weigh_main_props, weigh_powerups};
+use crate::server::world::arc_light::ArcLightRow;
 use crate::server::world::death_zone::{DeathZoneConfig, check_death_zones};
 use crate::server::world::gadget_controller::GadgetControllerRow;
 use crate::server::world::gadget_curve::GadgetCurvePathRow;
@@ -533,6 +534,7 @@ const SCENE_ABILITY_GROUP_OVERLAY: &str = "Server/SceneAbilityGroup.json";
 const TEAM_ABILITY_ZONE_OVERLAY: &str = "Server/TeamAbilityZone.json";
 const GADGET_CURVE_OVERLAY: &str = "Server/GadgetCurves.json";
 const MAGLEV_LINE_OVERLAY: &str = "Server/MaglevLine.json";
+const ARC_LIGHT_OVERLAY: &str = "Server/ArcLight.json";
 const DROP_OVERLAY: &str = "Server/DropTable.json";
 const REWARD_EXCEL: &str = "ExcelBinOutput/RewardExcelConfigData.json";
 const REWARD_CONTROL_OVERLAY: &str = "Server/RewardOutputControl.json";
@@ -1087,6 +1089,8 @@ pub struct SceneTables {
     pub team_ability_zones: TeamAbilityZones,
     /// Empty when the pack has no `Server/MaglevLine.json`.
     pub maglev_lines: Table<MaglevLineRow>,
+    /// Empty when the pack has no `Server/ArcLight.json`.
+    pub arc_lights: Table<ArcLightRow>,
     /// Empty when the pack has no `ServerMessageExcelConfigData`.
     pub server_messages: ServerMessages,
 }
@@ -2532,6 +2536,12 @@ impl SceneTables {
                 load.errors.push(error);
                 Table::default()
             });
+        let arc_lights = read_rows(pack, ARC_LIGHT_OVERLAY, Presence::Optional)
+            .and_then(|rows| Table::from_rows(ARC_LIGHT_OVERLAY, rows))
+            .unwrap_or_else(|error| {
+                load.errors.push(error);
+                Table::default()
+            });
 
         let (points, fishpond_points) = scene_points(&mut load);
 
@@ -2605,6 +2615,7 @@ impl SceneTables {
             scene_ability_groups,
             team_ability_zones,
             maglev_lines,
+            arc_lights,
             server_messages,
         })
     }
@@ -2670,6 +2681,7 @@ impl SceneTables {
             self.scene_ability_groups.len(),
             self.team_ability_zones.len(),
             self.maglev_lines.len(),
+            self.arc_lights.len(),
             self.server_messages.len(),
         ]
     }

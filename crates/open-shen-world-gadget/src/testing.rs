@@ -11,17 +11,17 @@ use open_shen_lua::{LuaError, SandboxSpec, ScriptCache, Vm, VmLimits, host};
 use open_shen_proto::game::{LifeStateChangeNotify, SceneEntityDisappearNotify, VisionType};
 use open_shen_proto::{Command, MessageKind};
 use open_shen_resources::{
-    AbilityConfigs, AbilityTables, ActionKind, ActionParams, ActionTarget, AnimalEntity, Area,
-    AvatarCurveRow, BlossomChestRow, BlossomRefreshRow, BlossomRefreshType, BuffRow,
-    ChangePhlogistonActionParams, ChestDropFixRow, ChestDropFixes, ChestDropRow, ChestDrops,
-    ConfigAbility, ConfigAction, ConfigAiBeta, ConfigEntity, ConfigEntityTags, ConfigTypeName,
-    ConstValueRow, ConstValues, CountRange, CurveInfo, CustomConfigRow, CustomSlotRow,
-    DeshretObeliskRow, DropEntry, DropRow, DropTables, DungeonChallengeRow, DungeonTables,
-    DynamicFloat, EntityAbility, EntityMultiPlayerRow, EnvAnimalGatherRow, ExplorationTables,
-    FrigidCostType, GadgetCombatProperty, GadgetConfigs, GadgetCurveInfo, GadgetCurvePathRow,
-    GadgetCurveRow, GadgetInteractRow, GadgetPropRow, GadgetRow, GadgetTables, GatherRow,
-    GatherSaveType, HomeTables, HpDrop, InteractAction, InteractCond, ItemTables, ItemUse,
-    ItemUseOp, LevelBankRow, LocalId, MaglevLineRow, MaterialRow, MaterialType,
+    AbilityConfigs, AbilityTables, ActionKind, ActionParams, ActionTarget, AnimalEntity,
+    ArcLightRow, Area, AvatarCurveRow, BlossomChestRow, BlossomRefreshRow, BlossomRefreshType,
+    BuffRow, ChangePhlogistonActionParams, ChestDropFixRow, ChestDropFixes, ChestDropRow,
+    ChestDrops, ConfigAbility, ConfigAction, ConfigAiBeta, ConfigEntity, ConfigEntityTags,
+    ConfigTypeName, ConstValueRow, ConstValues, CountRange, CurveInfo, CustomConfigRow,
+    CustomSlotRow, DeshretObeliskRow, DropEntry, DropRow, DropTables, DungeonChallengeRow,
+    DungeonTables, DynamicFloat, EntityAbility, EntityMultiPlayerRow, EnvAnimalGatherRow,
+    ExplorationTables, FrigidCostType, GadgetCombatProperty, GadgetConfigs, GadgetCurveInfo,
+    GadgetCurvePathRow, GadgetCurveRow, GadgetInteractRow, GadgetPropRow, GadgetRow, GadgetTables,
+    GatherRow, GatherSaveType, HomeTables, HpDrop, InteractAction, InteractCond, ItemTables,
+    ItemUse, ItemUseOp, LevelBankRow, LocalId, MaglevLineRow, MaterialRow, MaterialType,
     MonsterDropTagLimits, MonsterRelationshipRow, MonsterRow, MonsterTables, MultiPlayerProp,
     NpcRow, NpcTables, PathHash, PathHashIndex, PathHashRow, PhlogistonTarget, PlatformPoint,
     PointArray, PropGrowCurve, RefreshCycleRow, RefreshPolicyRow, RefreshType, ReliquaryRow,
@@ -89,6 +89,10 @@ pub(crate) const OWNER: Uid = Uid(1);
 pub(crate) const GUEST: Uid = Uid(2);
 pub(crate) const BIG_WORLD: SceneId = SceneId(3);
 pub(crate) const MAGLEV_LINE: u32 = 360100018;
+pub(crate) const ARC_LIGHT: u32 = 10003;
+pub(crate) const ARC_LIGHT_START: (GroupId, ConfigId) = (DYNAMIC_GROUP, ConfigId(10002));
+/// The one `dynamic_load` group among a harness's groups.
+pub(crate) const DYNAMIC_GROUP: GroupId = GroupId(7001);
 pub(crate) const ROOM: SceneId = SceneId(1001);
 const START: UnixMillis = UnixMillis(1_700_000_000_000);
 
@@ -1265,6 +1269,12 @@ pub(crate) fn scene_tables() -> SceneTables {
     };
 
     let line = MaglevLineRow { id: MAGLEV_LINE, scene_id: BIG_WORLD };
+    let light = ArcLightRow {
+        id: ARC_LIGHT,
+        scene_id: BIG_WORLD,
+        group_id: ARC_LIGHT_START.0,
+        config_id: ARC_LIGHT_START.1,
+    };
 
     SceneTables {
         scenes: ResourceTable::from_rows("SceneExcelConfigData.json", vec![scene, room]).unwrap(),
@@ -1274,6 +1284,7 @@ pub(crate) fn scene_tables() -> SceneTables {
         refresh_policies: refresh_policies(),
         refresh_cycles: refresh_cycles(),
         maglev_lines: ResourceTable::from_rows("Server/MaglevLine.json", vec![line]).unwrap(),
+        arc_lights: ResourceTable::from_rows("Server/ArcLight.json", vec![light]).unwrap(),
         ..SceneTables::default()
     }
 }
@@ -1723,8 +1734,9 @@ fn drop_rows() -> Vec<DropRow> {
 fn sources(groups: &[(u32, Vec3, &str)]) -> Vec<(String, Vec<u8>)> {
     let mut block = String::from("groups = {\n");
     for (id, pos, _) in groups {
+        let dynamic = GroupId(*id) == DYNAMIC_GROUP;
         block.push_str(&format!(
-            "  {{ id = {id}, pos = {{ x = {}, y = {}, z = {} }} }},\n",
+            "  {{ id = {id}, dynamic_load = {dynamic}, pos = {{ x = {}, y = {}, z = {} }} }},\n",
             pos.x, pos.y, pos.z
         ));
     }

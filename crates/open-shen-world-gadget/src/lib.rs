@@ -1,6 +1,7 @@
 //! Gadgets: the entity kind, its state machine, interactions, chests, gather points, worktops.
 
 pub mod ability;
+mod arc_light;
 mod cannon;
 pub mod chest;
 pub mod client;
@@ -38,7 +39,7 @@ use open_shen_world_ability::exec::lua::LuaCallHooks;
 use open_shen_world_ability::{Executors, MixinHooks};
 use open_shen_world_combat::{CombatSet, KillHooks, Life, StaminaHooks, VehicleStaminaHooks};
 use open_shen_world_group::VmInstallers;
-use open_shen_world_group::load::GroupLoadHooks;
+use open_shen_world_group::load::{GroupLoadHooks, load_around_anchors};
 use open_shen_world_group::spawn::{
     MemberBuilders, RemoveMode, SpawnError as GroupSpawnError, SpawnSource, SpawnSpec,
 };
@@ -100,6 +101,15 @@ fn build(r: &mut Registrar) {
     r.add(open_shen_world_combat::PLUGIN);
     r.add(open_shen_world_group::PLUGIN);
     r.init_world(init);
+    r.tick(|schedule| {
+        // A group just loaded makes some gadgets in its GROUP_LOAD, which runs after the tick.
+        schedule.add_systems(
+            arc_light::shut_gone
+                .in_set(Phase::World)
+                .before(load_around_anchors),
+        );
+    });
+
     r.react(|schedule| {
         schedule.add_systems(
             weapon::sync_field_weapons
@@ -135,6 +145,7 @@ fn build(r: &mut Registrar) {
     r.on_event(monster::alert::on_left_scene);
     r.on_event(monster::alert::on_scene_init_finished);
     r.on_event(maglev::on_scene_enter_done);
+    r.on_event(arc_light::on_scene_enter_done);
     r.on_event(ability::on_creature_died);
     r.on_event(vehicle::on_creature_died);
     r.on_event(monster::death::on_creature_died);

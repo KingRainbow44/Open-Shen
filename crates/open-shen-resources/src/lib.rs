@@ -574,6 +574,7 @@ pub use server::item::material_delete::{ExpireRule, MaterialDeleteRow, RoundType
 pub use server::quest::accept::{AcceptData, OverlaySource};
 pub use server::quest::group_var_writer::{GroupVarEvent, GroupVarOp, GroupVarWriterRow};
 pub use server::reward_plan::{RewardPlan, RewardPlanOption};
+pub use server::world::arc_light::ArcLightRow;
 pub use server::world::death_zone::DeathZoneConfig;
 pub use server::world::gadget_controller::GadgetControllerRow;
 pub use server::world::gadget_curve::GadgetCurvePathRow;

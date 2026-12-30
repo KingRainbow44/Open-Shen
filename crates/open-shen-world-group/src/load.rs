@@ -137,6 +137,7 @@ pub struct SceneReload {
     pub last_pos: BTreeMap<Uid, Vec2>,
     pub requested: bool,
     pub wanted: BTreeSet<GroupId>,
+    pub replaced: BTreeSet<GroupId>,
     pub unload_at: BTreeMap<GroupId, UnixMillis>,
 }
 
@@ -408,6 +409,7 @@ fn reload_now(world: &mut World, scene: Entity) {
         .collect();
     if let Some(record) = world.resource_mut::<GroupReload>().0.get_mut(&scene) {
         record.wanted = wanted.clone();
+        record.replaced = replaced.into_keys().collect();
     }
 
     for id in wanted.difference(&loaded) {

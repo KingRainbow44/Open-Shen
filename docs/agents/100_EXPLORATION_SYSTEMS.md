@@ -151,6 +151,9 @@ client's own ability already sends. No vehicle rule was added to the stamina tim
 - What a level bank keeps is read off the abilities that fill and spend it, as no client table lists
   it: a stuff's most is where its pickup starts to refuse, its values are the `SGV_` keys named like
   it, and its ability is the one named for the bank.
+- An arc light is open while the gadget at its start stands, or will stand again once a player is near:
+  shutting it drops its riders. The client only knows the lights the server
+  names; what else official opens them by isn't known.
 - A cannon flies at 15 m/s: the client's flight state ends after 15 s.
 
 ## Progress
@@ -182,3 +185,6 @@ client's own ability already sends. No vehicle rule was added to the stamina tim
 - [12-24-2026] A tester found no prompt at five maglev points. The client boards a line only in the state
   Unlocked, which the server sends; 30 of the 85 lines start in it by their own data. Built as WLD-461, all
   lines open.
+- [12-30-2026] Arc lights are open while their gadget stands (WLD-476). A light the 7.3 client isn't told
+  about stays shut: 74 of the 76 that name a gadget. It polls that every frame of a flight and lets go of
+  whoever is on a light that shuts, so an unloading group shuts none.

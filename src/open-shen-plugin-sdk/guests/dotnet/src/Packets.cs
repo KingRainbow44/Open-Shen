@@ -116,6 +116,8 @@ public static class Packets
     public static readonly Packet AntiAddictNotify = new("anti_addict_notify", 66);
     public static readonly Packet AquariumDivingBagUpdateReq = new("aquarium_diving_bag_update_req", 2137);
     public static readonly Packet AranaraCollectionDataNotify = new("aranara_collection_data_notify", 67);
+    public static readonly Packet ArcLightStateChangeNotify = new("arc_light_state_change_notify", 2546);
+    public static readonly Packet ArcLightStateNotify = new("arc_light_state_notify", 2547);
     public static readonly Packet AreaPlayInfoNotify = new("area_play_info_notify", 68);
     public static readonly Packet ArenaChallengeFinishNotify = new("arena_challenge_finish_notify", 69);
     public static readonly Packet AskAddFriendNotify = new("ask_add_friend_notify", 70);

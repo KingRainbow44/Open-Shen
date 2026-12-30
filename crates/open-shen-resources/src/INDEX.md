@@ -832,6 +832,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `optionFlag` and `battlePassPlan`), written onto `BattlePassScheduleRow::reward_plan`; a schedule
   the excel lacks, one listed twice, a row without options, or an option value that is no level
   band fails the load.
+- `server/world/arc_light.rs`: `ArcLightRow`, the optional `Server/ArcLight.json` read as
+  `SceneTables::arc_lights`: the arc light that starts at a group's gadget, by group and config id.
 - `server/world/death_zone.rs`: `DeathZoneConfig`, the optional `Server/ConfigDeathZone.json`
   (official `death_zone/ConfigDeathZone.json` rows: `id`, `isDefaultOpen`, optional `level`,
   `groupList`, `polygonList`), read as `ExplorationTables::death_zones`; a zone listed twice, or a

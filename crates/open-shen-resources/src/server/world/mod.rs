@@ -1,3 +1,4 @@
+pub(crate) mod arc_light;
 pub(crate) mod death_zone;
 pub(crate) mod gadget_controller;
 pub(crate) mod gadget_curve;
