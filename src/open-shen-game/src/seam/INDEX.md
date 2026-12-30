@@ -158,9 +158,11 @@ and info hooks, and the moderation callout.
   quests, its roster leg from player-core's `dungeon_records::roster_dungeons`, then a named
   quest's share config enter-dungeon point as the arrival, official
   `getEnterPosFromQuestConfig`, or for a dungeon page's button (`is_continue`) the running step's
-  own point, `QuestScripts::story_point`, and from inside another dungeon world-dungeon's `enter_onward`),
+  own point, `QuestScripts::story_point`, and from inside another dungeon world-dungeon's
+  `enter_onward`; a point with `set_revive_point` then goes to world-dungeon's `set_story_revive`),
   `story_of_run` (world-dungeon's `StoryArrivalHook`: a retry's place, by the running step, else by
-  `EnteredForStep`, the step the run was entered for), `enter_by_gm`
+  `EnteredForStep`, the step the run was entered for),
+  world-dungeon's `StepReviveHook` over `QuestScripts::revive_spot`, `enter_by_gm`
   (the console's `dungeon`: the same entry without that check, point 0) and the `EnterDungeon`
   intent executor (into the dungeon the player is already in, world-dungeon's `restart` with
   `Reenter`, as a card game restart enters a fresh duel table; otherwise player-core's `dungeon_records::check_enter`, world-dungeon's `check_enter`
@@ -624,7 +626,8 @@ and info hooks, and the moderation callout.
   point or the placed `[scene_name:x,y,z,...]` form) in `scene_id` is the destination of a
   `ClientTransmit` transfer, out of a dungeon too; a point that never resolved, in the other
   world kind, in a dungeon scene the player is not in, or any refusal answers `FAIL`, a refused
-  transfer its own retcode.
+  transfer its own retcode. A point with `set_revive_point` becomes the dungeon's revive spot as
+  the transfer finishes (`ReviveOnArrival`).
 - `quest/vehicle.rs`: `ShowTrainFigure` and world-gadget's `TrainFigures` read of `ExecState`, then the
   executors of player-quest's assumed vehicle intents, with world-gadget, in
   the player's own world only: `SpawnVehicle` (world-gadget's `create_player_vehicle` on the

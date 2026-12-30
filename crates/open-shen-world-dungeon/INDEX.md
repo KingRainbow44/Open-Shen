@@ -143,12 +143,16 @@ settle and its countdown.
   slip point by activation second, the slip point on a tie, else the run's start; no prompt and
   no revive spent), `die_option` (revive at the newest way point with the hurt revive percent,
   refused after the settle on an `isBanDieOptionReviveAfterSettle` row,
+  a quest's spot before any point for both,
   replay, give up with `Departure`), `revives_used`, `revives_left`, `ReviveState`,
   `DungeonDeath`, `DieOption`.
 - `src/revive/points.rs`: `DungeonWayPointActivateReq` and `DungeonSlipRevivePointActivateReq`,
   `DungeonWayPointNotify` (an add to the instance, the whole list at each arrival's scene init),
   `activate_check_point` (Lua's scene-keyed activation, repeats made newest); way points from
-  either are held back after a reset until an arrival; each list's newest activation second.
+  either are held back after a reset until an arrival; each list's newest activation second;
+  `StepReviveHook`, the revive spot the player's running quest step names, asked from the game
+  seam; `StoryRevive` and `set_story_revive`, the spot of a quest's transmit, ended by a newer
+  point or with the visit.
 - `src/settle/mod.rs`: `settle` (a `Created` or `Running` instance once; the success revive,
   `DungeonSettled`, then `EVENT_DUNGEON_SETTLE`, then the countdown that quits everyone),
   `SettleResult`, `PlayerSettle`, `PlayerStats`, `DungeonOutcome`, `FailReason`.

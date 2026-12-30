@@ -377,14 +377,18 @@ pub struct Placement { pub pos: Vec3, pub rot: Vec3 }
 pub struct AvatarScript { pub point: ScriptPoint, pub offline_dungeon_id: DungeonId }
 pub struct NpcScript { pub id: NpcId, pub room_id: u32, pub point: ScriptPoint }
 pub struct GadgetScript { pub id: GadgetId, pub chest_drop_id: u32 }
-pub struct TransmitPointScript { pub point_id: PointId, pub point: ScriptPoint }
-pub struct EnterDungeonPointScript { pub point_id: PointId, pub dungeon_id: DungeonId, pub pos: Arc<str> }
+pub struct TransmitPointScript { pub point_id: PointId, pub point: ScriptPoint,
+                                 pub set_revive_point: bool }
+pub struct EnterDungeonPointScript { pub point_id: PointId, pub dungeon_id: DungeonId, pub pos: Arc<str>,
+                                     pub set_revive_point: bool }
 
 impl QuestScripts {
     /// Official `rewriteQuestScript`: each point placed from its scene's dummy points.
     pub fn resolve(parents, dummy_point: impl Fn(SceneId, &str) -> Option<Placement>) -> Self;
     pub fn rewind_vars(&self, main, quest) -> &[i32];               // findQuestVar
     pub fn rewind_avatar(&self, main, quest) -> Option<&AvatarScript>; // findAvatarConfig
+    /// The newest running step's rewind avatar in the dungeon, if the step marks a revive point.
+    pub fn revive_spot(&self, book, dungeon_id) -> Option<Placement>; // 050 "Way points"
     pub fn end_execs(&self, main, end: ParentQuestState) -> &[QuestExec]; // <end>_action_vec
     pub fn enter_dungeon_point(&self, main, quest, point_id) -> Option<&EnterDungeonPointScript>;
 }
@@ -393,7 +397,8 @@ impl QuestScripts {
 - Read as official: string quest keys that are not a number are skipped; `avatar` has
   `scene_id` (default 3), `pos` and `offline_dungeon_id`; npcs `id`, `scene_id` (default 3),
   `room_id` and `pos`; monsters and items `id`; gadgets `id` and `chest_drop_id`; `quest_var` an
-  int list; transmit points `point_id`, `scene_id` (default 3) and `pos`. Ids may be numbers or
+  int list; transmit points `point_id`, `scene_id` (default 3), `pos` and `set_revive_point` (false
+  when absent, on the dungeon entry points too; 050 "Way points"). Ids may be numbers or
   numeric strings (official `getNumFromLuaStrOrNum`). Other keys (`alias`, `script`,
   `data_index`, the client's) are not read.
 - Points resolve by name in the scene's dummy points; a placed name

@@ -22,27 +22,32 @@ use open_shen_player_quest::intent::{
 };
 use open_shen_player_quest::state::QuestState;
 use open_shen_player_quest::vars::set_global_var;
-use open_shen_player_quest::{Gate, QuestTrigger, force_accept, state, trigger};
+use open_shen_player_quest::{Gate, QuestTrigger, cancel_parent, force_accept, state, trigger};
 use open_shen_proto::game::{
     AbilityTpsAmmunitionChange, ActionReasonType, CreateEntityInfo, CreateGadgetInfo,
-    EnterSceneDoneReq, EnterSceneDoneRsp, EnterSceneReadyReq, EnterSceneReadyRsp, GadgetBornType,
-    GadgetInteractReq, GadgetInteractRsp, MonsterBornType, PlayerEnterDungeonReq,
-    PlayerEnterDungeonRsp, PostEnterSceneReq, PostEnterSceneRsp, QuestCreateEntityReq,
-    QuestCreateEntityRsp, QuestDestroyEntityReq, QuestDestroyEntityRsp, QuestDestroyNpcReq,
-    QuestDestroyNpcRsp, QuestTransmitReq, QuestTransmitRsp, Retcode, SceneEntityDrownReq,
-    SceneEntityDrownRsp, SceneInitFinishReq, SceneInitFinishRsp, SceneTeamUpdateNotify,
-    SceneWeaponInfo, UnlockTpsWeaponAccessoryReq, UnlockTpsWeaponAccessoryRsp, Vector, VisionType,
-    WearTpsWeaponReq, WearTpsWeaponRsp, create_entity_info, create_gadget_info, scene_entity_info,
+    DungeonEnterPosInfo, DungeonWayPointActivateReq, DungeonWayPointActivateRsp, EnterSceneDoneReq,
+    EnterSceneDoneRsp, EnterSceneReadyReq, EnterSceneReadyRsp, GadgetBornType, GadgetInteractReq,
+    GadgetInteractRsp, MonsterBornType, PlayerEnterDungeonReq, PlayerEnterDungeonRsp,
+    PostEnterSceneReq, PostEnterSceneRsp, QuestCreateEntityReq, QuestCreateEntityRsp,
+    QuestDestroyEntityReq, QuestDestroyEntityRsp, QuestDestroyNpcReq, QuestDestroyNpcRsp,
+    QuestTransmitReq, QuestTransmitRsp, Retcode, SceneEntityDrownReq, SceneEntityDrownRsp,
+    SceneInitFinishReq, SceneInitFinishRsp, SceneTeamUpdateNotify, SceneWeaponInfo,
+    UnlockTpsWeaponAccessoryReq, UnlockTpsWeaponAccessoryRsp, Vector, VisionType, WearTpsWeaponReq,
+    WearTpsWeaponRsp, create_entity_info, create_gadget_info, scene_entity_info,
 };
 use open_shen_proto::{Command, Packet};
 use open_shen_resources::{Area, PackDir, ResourcePack, ResourcesConfig};
 use open_shen_types::{
     AbilityHash, AvatarId, ClientSeq, ConfigId, EntityCategory, EntityId, FightProp, GroupId, Guid,
-    ItemCount, ItemId, LifeState, MonsterId, QuestId, SceneId, Uid, UnixMillis, Vec2, Vec3,
+    ItemCount, ItemId, LifeState, MainQuestId, MonsterId, PlayerDieType, QuestId, SceneId, Uid,
+    UnixMillis, Vec2, Vec3,
 };
 use open_shen_world_ability::{Abilities, AmmunitionChanged};
 use open_shen_world_combat::{DieInfo, FightProps, Life, set_life_state};
-use open_shen_world_dungeon::{RestartReason, restart};
+use open_shen_world_dungeon::enter::{QuitReason, quit};
+use open_shen_world_dungeon::{
+    DungeonScene, RestartReason, StoryRevive, dungeon_of, restart, revive_by_slip,
+};
 use open_shen_world_gadget::monster::{MonsterSpawn, spawn_monster};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
@@ -117,6 +122,35 @@ const PHASE_VAR: u32 = 502_801;
 const PHASE_SPOTS: [Vec3; 2] = [
     Vec3::new(164.413, 342.14, 650.31),
     Vec3::new(-3093.975, 1.791, 493.395),
+];
+/// Main 7029: 702903 enters `MIRROR_DUNGEON`, 702904 goes on inside it, 702908 enters it again.
+const MIRROR_SHARE: &str = "Quest/Share/Q7029ShareConfig.lua";
+const MIRROR_MAIN: MainQuestId = MainQuestId(7029);
+const MIRROR_DUNGEON: u32 = 1345;
+const MIRROR_SCENE: SceneId = SceneId(20374);
+/// A point of scene 3.
+const MIRROR_ENTRANCE: u32 = 2267;
+const MIRROR_ENTRY_STEP: QuestId = QuestId(702903);
+const MIRROR_ENTRY_SPOT: StoryRevive = StoryRevive {
+    pos: Vec3::new(2245.838, 235.99, -785.986),
+    rot: Vec3::new(0.0, 160.721, 0.0),
+};
+const MIRROR_NEXT_STEP: QuestId = QuestId(702904);
+const MIRROR_NEXT_SPOT: StoryRevive = StoryRevive {
+    pos: Vec3::new(1327.958, 297.43, -1013.872),
+    rot: Vec3::new(0.0, 250.62, 0.0),
+};
+const MIRROR_RETURN_STEP: QuestId = QuestId(702908);
+const MIRROR_RETURN_SPOT: Vec3 = Vec3::new(1534.174, 301.714, -1086.243);
+/// Along its later flight.
+const MIRROR_WAY_POINTS: [u32; 2] = [20374094, 20374095];
+const MIRROR_FLIGHT_MIDDLE: Vec3 = Vec3::new(1042.866, 453.023, -904.728);
+/// The steps with a rewind avatar inside, and where it stands.
+const MIRROR_FALLS: [(QuestId, Vec3); 4] = [
+    (QuestId(702905), Vec3::new(1327.958, 297.43, -1013.872)),
+    (QuestId(702917), Vec3::new(1245.859, 344.582, -1104.13)),
+    (QuestId(702918), Vec3::new(913.008, 411.191, -830.596)),
+    (QuestId(702919), Vec3::new(1010.556, 523.451, -746.927)),
 ];
 const SCENE_3_DUMMY_POINTS: &str = "Scene/3/scene3_dummy_points.lua";
 /// 38003's quest actor asks for chest 70211021 by the statue, and its drop 1010500 holds this tear.
@@ -243,6 +277,7 @@ impl Prologue {
                     STATUE_CHEST_SHARE,
                     TRAIN_SHARE,
                     PHASED_SHARE,
+                    MIRROR_SHARE,
                     SCENE_3_DUMMY_POINTS,
                 ]
                 .contains(&name.as_str())
@@ -293,6 +328,7 @@ impl Prologue {
                 (BIG_WORLD, layout),
                 (TRAIN_SCENE, train),
                 (PHASED_SCENE, layout),
+                (MIRROR_SCENE, layout),
             ];
             world.insert_resource(SceneLayouts(Arc::new(layouts.into())));
         });
@@ -992,6 +1028,201 @@ fn a_train_entry_that_does_not_go_on_with_the_story_starts_at_the_front() {
     assert_eq!(board_the_train(&mut prologue, false), TRAIN_BORN);
 }
 
+/// The mirror dungeon entered at `quest`'s point 1.
+fn enter_the_mirror(prologue: &mut Prologue, quest: QuestId) {
+    let rsp: PlayerEnterDungeonRsp = prologue.request(PlayerEnterDungeonReq {
+        point_id: MIRROR_ENTRANCE,
+        dungeon_id: MIRROR_DUNGEON,
+        entry_scene_id: BIG_WORLD.0,
+        enter_pos_info: Some(DungeonEnterPosInfo {
+            quest_id: quest.0,
+            point_id: 1,
+            ..DungeonEnterPosInfo::default()
+        }),
+        ..PlayerEnterDungeonReq::default()
+    });
+
+    assert_eq!(rsp.retcode, Retcode::SUCC.0);
+}
+
+/// The spot the story set in the dungeon the player stands in.
+fn story_revive(prologue: &Prologue) -> Option<StoryRevive> {
+    let scene = dungeon_of(&prologue.world, prologue.player()).unwrap();
+    let instance = prologue.world.get::<DungeonScene>(scene).unwrap();
+
+    instance.story_revive
+}
+
+/// 702904's transmit, as its client asks for it.
+fn transmit_on(prologue: &mut Prologue) {
+    let rsp: QuestTransmitRsp = prologue.request(QuestTransmitReq {
+        point_id: 1,
+        quest_id: MIRROR_NEXT_STEP.0,
+        ..QuestTransmitReq::default()
+    });
+
+    assert_eq!(rsp.retcode, Retcode::SUCC.0);
+}
+
+fn reach_way_point(prologue: &mut Prologue, way_point_id: u32) {
+    let rsp: DungeonWayPointActivateRsp = prologue.request(DungeonWayPointActivateReq {
+        way_point_id,
+        ..DungeonWayPointActivateReq::default()
+    });
+
+    assert_eq!(rsp.retcode, Retcode::SUCC.0);
+}
+
+/// Where a team with HP left gets up again.
+fn fall(prologue: &mut Prologue) -> Vec3 {
+    let player = prologue.player();
+    revive_by_slip(&mut prologue.world, player, PlayerDieType::Abyss).unwrap();
+    prologue.settle();
+    let entering = prologue.world.get::<Entering>(player).unwrap();
+    assert_eq!(entering.dest.scene_id, MIRROR_SCENE);
+
+    entering.dest.pos
+}
+
+/// Main 7029 run anew from `step` with the player at `pos`.
+///
+/// An accept changes nothing in a live main, and the flight fails 500 m off its middle.
+fn go_on_at(prologue: &mut Prologue, step: QuestId, pos: Vec3) {
+    let player = prologue.player();
+    cancel_parent(&mut prologue.world, player, MIRROR_MAIN).unwrap();
+    prologue.settle();
+    walk_to(prologue, pos);
+    prologue.accept(step);
+    assert_eq!(prologue.state(step), QuestState::Unfinished);
+}
+
+#[test]
+fn a_fall_gets_up_at_the_running_steps_rewind_avatar_with_no_transmit_taken() {
+    let Some(pack) = pack_dir() else { return };
+    let mut prologue = Prologue::new(&pack);
+    prologue.accept(MIRROR_RETURN_STEP);
+    enter_the_mirror(&mut prologue, MIRROR_RETURN_STEP);
+    finish_the_load(&mut prologue);
+    assert_eq!(fall(&mut prologue), MIRROR_RETURN_SPOT);
+    finish_the_load(&mut prologue);
+
+    for (step, spot) in MIRROR_FALLS {
+        go_on_at(&mut prologue, step, MIRROR_FLIGHT_MIDDLE);
+        assert_eq!(fall(&mut prologue), spot, "step {step}");
+        finish_the_load(&mut prologue);
+        let state = prologue.state(step);
+        assert_eq!(state, QuestState::Unfinished, "step {step}");
+    }
+}
+
+#[test]
+fn on_a_second_flight_over_known_way_points_the_running_step_still_says_where_to_get_up() {
+    let Some(pack) = pack_dir() else { return };
+    let mut prologue = Prologue::new(&pack);
+    prologue.accept(MIRROR_ENTRY_STEP);
+    enter_the_mirror(&mut prologue, MIRROR_ENTRY_STEP);
+    finish_the_load(&mut prologue);
+    for way_point in MIRROR_WAY_POINTS {
+        reach_way_point(&mut prologue, way_point);
+    }
+
+    let player = prologue.player();
+    quit(&mut prologue.world, player, QuitReason::Client).unwrap();
+    prologue.settle();
+    finish_the_load(&mut prologue);
+    go_on_at(&mut prologue, MIRROR_RETURN_STEP, MIRROR_RETURN_SPOT);
+    enter_the_mirror(&mut prologue, MIRROR_RETURN_STEP);
+    finish_the_load(&mut prologue);
+    assert_eq!(fall(&mut prologue), MIRROR_RETURN_SPOT);
+    finish_the_load(&mut prologue);
+
+    let (step, spot) = MIRROR_FALLS[2];
+    go_on_at(&mut prologue, step, MIRROR_FLIGHT_MIDDLE);
+    assert_eq!(fall(&mut prologue), spot);
+}
+
+#[test]
+fn back_to_story_at_a_marked_point_sets_the_revive_spot_too() {
+    let Some(pack) = pack_dir() else { return };
+    let mut prologue = Prologue::new(&pack);
+    prologue.accept(MIRROR_ENTRY_STEP);
+    let rsp: PlayerEnterDungeonRsp = prologue.request(PlayerEnterDungeonReq {
+        point_id: MIRROR_ENTRANCE,
+        dungeon_id: MIRROR_DUNGEON,
+        is_continue: true,
+        ..PlayerEnterDungeonReq::default()
+    });
+    assert_eq!(rsp.retcode, Retcode::SUCC.0);
+    finish_the_load(&mut prologue);
+
+    assert_eq!(story_revive(&prologue), Some(MIRROR_ENTRY_SPOT));
+}
+
+/// 702904's transmit asked for between the done and the post of the entry, which holds it.
+fn transmit_held_by_the_entry(pack: &PackDir) -> Prologue {
+    let mut prologue = Prologue::new(pack);
+    prologue.accept(MIRROR_ENTRY_STEP);
+    enter_the_mirror(&mut prologue, MIRROR_ENTRY_STEP);
+    load_until_done(&mut prologue);
+    transmit_on(&mut prologue);
+
+    prologue
+}
+
+#[test]
+fn a_held_transmit_dropped_before_it_runs_leaves_the_revive_spot() {
+    let Some(pack) = pack_dir() else { return };
+    let mut prologue = transmit_held_by_the_entry(&pack);
+    let player = prologue.player();
+    cancel_parent(&mut prologue.world, player, MIRROR_MAIN).unwrap();
+    prologue.settle();
+    post_the_entry(&mut prologue);
+    prologue.advance(Duration::ZERO);
+
+    assert!(prologue.world.get::<Entering>(player).is_none());
+    assert_eq!(story_revive(&prologue), Some(MIRROR_ENTRY_SPOT));
+}
+
+#[test]
+fn a_way_point_reached_while_a_transmit_is_held_does_not_outlast_it() {
+    let Some(pack) = pack_dir() else { return };
+    let mut prologue = transmit_held_by_the_entry(&pack);
+    reach_way_point(&mut prologue, MIRROR_WAY_POINTS[0]);
+    post_the_entry(&mut prologue);
+    prologue.advance(Duration::ZERO);
+    finish_the_load(&mut prologue);
+
+    assert_eq!(story_revive(&prologue), Some(MIRROR_NEXT_SPOT));
+}
+
+#[test]
+fn a_quests_entry_and_its_next_transmit_each_move_the_revive_spot() {
+    let Some(pack) = pack_dir() else { return };
+    let mut prologue = Prologue::new(&pack);
+    prologue.accept(MIRROR_ENTRY_STEP);
+    enter_the_mirror(&mut prologue, MIRROR_ENTRY_STEP);
+    finish_the_load(&mut prologue);
+    assert_eq!(story_revive(&prologue), Some(MIRROR_ENTRY_SPOT));
+
+    transmit_on(&mut prologue);
+    finish_the_load(&mut prologue);
+    assert_eq!(story_revive(&prologue), Some(MIRROR_NEXT_SPOT));
+
+    // Already inside, so it moves nobody.
+    enter_the_mirror(&mut prologue, MIRROR_ENTRY_STEP);
+    assert_eq!(story_revive(&prologue), Some(MIRROR_NEXT_SPOT));
+}
+
+#[test]
+fn an_entry_whose_point_marks_no_revive_sets_no_story_spot() {
+    let Some(pack) = pack_dir() else { return };
+    let mut prologue = Prologue::new(&pack);
+    prologue.accept(TRAIN_SPOTS[0].0);
+    board_the_train(&mut prologue, true);
+    finish_the_load(&mut prologue);
+    assert_eq!(story_revive(&prologue), None);
+}
+
 #[test]
 fn a_retry_in_the_second_phase_of_a_fight_starts_over_in_that_phase() {
     let Some(pack) = pack_dir() else { return };
@@ -1620,6 +1851,11 @@ fn enter_token(prologue: &Prologue) -> u32 {
 
 /// The client's part of a transfer, a game hour passing while it loads.
 fn finish_the_load(prologue: &mut Prologue) {
+    load_until_done(prologue);
+    post_the_entry(prologue);
+}
+
+fn load_until_done(prologue: &mut Prologue) {
     let enter_scene_token = enter_token(prologue);
     let ready = EnterSceneReadyReq { enter_scene_token, ..Default::default() };
     let _: EnterSceneReadyRsp = prologue.request(ready);
@@ -1634,6 +1870,10 @@ fn finish_the_load(prologue: &mut Prologue) {
     let _: SceneInitFinishRsp = prologue.request(init);
     let done = EnterSceneDoneReq { enter_scene_token, ..Default::default() };
     let _: EnterSceneDoneRsp = prologue.request(done);
+}
+
+fn post_the_entry(prologue: &mut Prologue) {
+    let enter_scene_token = enter_token(prologue);
     let post = PostEnterSceneReq { enter_scene_token, ..Default::default() };
     let _: PostEnterSceneRsp = prologue.request(post);
 }

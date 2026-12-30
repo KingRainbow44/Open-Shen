@@ -324,8 +324,9 @@ mod tests {
 
     use super::*;
     use crate::instance::reset;
+    use crate::revive::points::set_story_revive;
     use crate::testing::{
-        BIG_WORLD, DUNGEON_SCENE, FIGHT, GUEST, Harness, OWNER, SETTLE_GROUP_ID, WAY_POINT,
+        BIG_WORLD, DUNGEON_SCENE, FIGHT, GUEST, Harness, OWNER, SETTLE_GROUP_ID, STORY, WAY_POINT,
     };
 
     fn state() -> PersistentState {
@@ -440,6 +441,22 @@ mod tests {
         let owner = harness.player(OWNER);
         let held = harness.world.get::<PersistentDungeons>(owner).unwrap();
         assert!(held.0.contains_key(&FIGHT));
+    }
+
+    #[test]
+    fn a_persistent_dungeon_keeps_its_way_points_but_forgets_the_storys_revive_spot() {
+        let mut harness = Harness::persistent();
+        inside(&mut harness);
+        set_story_revive(&mut harness.world, DUNGEON_SCENE, STORY);
+        let player = harness.player(OWNER);
+        quit(&mut harness.world, player, QuitReason::Client).unwrap();
+        harness.settle();
+        harness.arrive(OWNER);
+
+        harness.enter(OWNER, FIGHT);
+
+        assert_eq!(harness.instance().way_points, [WAY_POINT]);
+        assert_eq!(harness.instance().story_revive, None);
     }
 
     #[test]

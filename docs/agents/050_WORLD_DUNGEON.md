@@ -496,6 +496,20 @@ dungeon way point, and none is taken while `reset_ban` is set (`FAIL`); append i
 sends the whole list (`is_add` false) between the end time and the data notify (`data.rs`).
 Persistent dungeons keep the list per owner (below).
 
+A quest can name the spot instead, which `revive_dest` puts before any point for the die option's
+revive and the slip; then no group is refreshed and the slip event's `param2` is 0. Two sources, the
+first that answers wins:
+
+1. `StepReviveHook(Option<fn(&World, player, DungeonId) -> Option<StoryRevive>>)`, set by the game
+   seam over `QuestScripts::revive_spot`: the rewind avatar of the running step (058). It is asked at
+   the fall, so it needs no transmit and no point reached since changes it.
+2. `DungeonScene::story_revive`, the last point with `set_revive_point` the player was sent to.
+   `set_story_revive(world, scene_id, story)` is called by the game seam after a
+   `PlayerEnterDungeonReq` that moved the player onto such a point, and as the transfer of a
+   `QuestTransmitReq` to one finishes; a scene with no instance ignores it. A point newly reached, or
+   activated again by a script, clears it, so the later of the two always wins. It is not saved: the
+   exit ends it, a persistent dungeon's too, and a reset drops it with the way points.
+
 `activate_check_point(world, scene, point_id) -> Result<(), DungeonError>` is the scene-keyed
 activation Lua `ActivateDungeonCheckPoint` runs (official `activateWayPoint` and
 `activateSlipRevivePoint` with repeats allowed): a `DungeonWayPoint` of the scene is refused while
@@ -2791,3 +2805,11 @@ In-game checks live in `docs/CATALOGUE.md` (8, the DUN features) under the featu
   `a_quit_that_comes_after_the_chosen_point_changes_nothing`,
   `a_quit_asked_again_sends_the_unanswered_way_back_once_more`,
   `a_point_chosen_on_the_way_deeper_does_not_drop_the_next_run`. Not run in the game (DUN-125).
+- [12-30-2026] (06:45:00) Revive spots of the quests (DUN-126): the 7.3 mains in scene 20374 mark their spots with
+  `set_revive_point`, which nothing read, so whoever fell there got up at the born point kilometres away, or at a way
+  point outside the 500 m a flight step of main 7029 allows, which rolled the story back. `StepReviveHook` and
+  `StoryRevive` hold the two sources ("Way points" above). The spot ends with the visit, as a fall after an entry
+  without a quest would else lead to a main long over. The hook asks only steps that mark a point themselves, so the
+  steps of other dungeons with a rewind avatar keep their way points. For the marked points of the five dungeons
+  besides 1345 the rule is an assumption. Tests in `revive/mod.rs`, `persistent.rs`, player-quest's `scripts/mod.rs` and the game's pack tests, those of
+  the behaviour seen failing first. Not run in the game.

@@ -1,4 +1,4 @@
-//! Dungeon way points and slip revive points the client activates as players pass them.
+//! Way points and slip revive points players pass, and the spot a quest's transmit sets.
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
@@ -6,10 +6,36 @@ use open_shen_proto::game::{
     DungeonWayPointActivateReq, DungeonWayPointActivateRsp, DungeonWayPointNotify,
 };
 use open_shen_resources::ScenePointKind;
-use open_shen_types::{PointId, Retcode, SceneId, Uid};
+use open_shen_types::{DungeonId, PointId, Retcode, SceneId, Uid, Vec3};
+use open_shen_world_scene::scene::scene_entity;
 
 use crate::error::DungeonError;
 use crate::instance::{DungeonScene, dungeon_of};
+
+/// Where a quest wants the fallen back up, instead of at a point.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct StoryRevive {
+    pub pos: Vec3,
+    pub rot: Vec3,
+}
+
+/// The spot a player's running quest step names in the dungeon.
+pub type StepRevive = fn(&World, Entity, DungeonId) -> Option<StoryRevive>;
+
+/// Set by the game seam, which alone reaches the quests.
+#[derive(Resource, Clone, Copy, Debug, Default)]
+pub struct StepReviveHook(pub Option<StepRevive>);
+
+/// Remembers the spot on the scene's running dungeon, for a quest that sent the player there.
+///
+/// It ends at the next new point, or with the visit.
+pub fn set_story_revive(world: &mut World, scene_id: SceneId, story: StoryRevive) {
+    let instance =
+        scene_entity(world, scene_id).and_then(|scene| world.get_mut::<DungeonScene>(scene));
+    if let Some(mut instance) = instance {
+        instance.story_revive = Some(story);
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum PointList {
@@ -25,7 +51,9 @@ impl PointList {
         }
     }
 
+    /// Marks the list's newest point as reached, which ends the story's spot.
     fn stamp(self, instance: &mut DungeonScene, now_s: u64) {
+        instance.story_revive = None;
         match self {
             Self::Way => instance.way_stamp = now_s,
             Self::SlipRevive => instance.slip_stamp = now_s,

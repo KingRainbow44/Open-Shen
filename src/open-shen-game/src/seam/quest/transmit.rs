@@ -6,16 +6,25 @@ use open_shen_player_quest::state::ParentQuestState;
 use open_shen_player_quest::{QuestScripts, parent_state};
 use open_shen_proto::game::{QuestTransmitReq, QuestTransmitRsp, Retcode};
 use open_shen_types::{MainQuestId, PointId, QuestId, SceneId};
-use open_shen_world_dungeon::replace_rule;
+use open_shen_world_dungeon::{StoryRevive, replace_rule, set_story_revive};
 use open_shen_world_scene::enter::{
     Destination, Resolved, ScenePresence, TransferDest, TransferReason, begin_transfer_or_queue,
     resolve,
 };
+use open_shen_world_scene::events::TransferFinished;
 use open_shen_world_scene::kind::SceneKind;
 use tracing::debug;
 
 pub(in crate::seam) fn register(r: &mut Registrar) {
     r.on_request(quest_transmit);
+    r.on_event(transmit_arrived);
+}
+
+/// The revive spot of the last transmit asked for, set once the player arrives.
+#[derive(Component)]
+struct ReviveOnArrival {
+    scene_id: SceneId,
+    spot: StoryRevive,
 }
 
 fn quest_transmit(world: &mut World, ctx: &HandlerCtx, req: QuestTransmitReq) -> QuestTransmitRsp {
@@ -59,11 +68,10 @@ fn transmit(
     let scripts = world
         .get_resource::<QuestScripts>()
         .ok_or(Refusal::Fail("no quest scripts loaded"))?;
-    let point = transmit_point(scripts, main, quest, PointId(point_id))
-        .map_err(Refusal::Fail)?
-        .point
-        .clone();
-    let dest = destination(&point).ok_or(Refusal::Fail("transmit point never placed"))?;
+    let transmit =
+        transmit_point(scripts, main, quest, PointId(point_id)).map_err(Refusal::Fail)?;
+    let set_revive_point = transmit.set_revive_point;
+    let dest = destination(&transmit.point).ok_or(Refusal::Fail("transmit point never placed"))?;
 
     let Resolved::Here(at) = resolve(world, player, &dest).map_err(Refusal::Transfer)? else {
         return Err(Refusal::Fail("the point is in another world"));
@@ -82,7 +90,31 @@ fn transmit(
     let replace = replace_rule(world);
     let reason = TransferReason::ClientTransmit;
     begin_transfer_or_queue(world, player, dest, reason, replace, still_wanted)
-        .map_err(Refusal::Transfer)
+        .map_err(Refusal::Transfer)?;
+
+    let mut player = world.entity_mut(player);
+    player.remove::<ReviveOnArrival>();
+    if set_revive_point {
+        let spot = StoryRevive { pos: at.pos, rot: at.rot };
+        player.insert(ReviveOnArrival { scene_id: at.scene_id, spot });
+    }
+
+    Ok(())
+}
+
+/// A held transmit may never run, so its spot waits for the arrival.
+fn transmit_arrived(world: &mut World, finished: &TransferFinished) {
+    if finished.reason != TransferReason::ClientTransmit {
+        return;
+    }
+
+    let player = world.resource::<PlayerIndex>().get(finished.uid);
+    let arrived = player.and_then(|player| world.entity_mut(player).take::<ReviveOnArrival>());
+    if let Some(ReviveOnArrival { scene_id, spot }) = arrived
+        && scene_id == finished.scene_id
+    {
+        set_story_revive(world, scene_id, spot);
+    }
 }
 
 /// The parent of a quest with a row, refused unless it is running.
@@ -164,6 +196,7 @@ mod tests {
                 name: name.into(),
                 placed: None,
             },
+            set_revive_point: false,
         }
     }
 

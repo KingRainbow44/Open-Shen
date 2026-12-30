@@ -28,6 +28,7 @@ use crate::events::DungeonStarted;
 use crate::instance::data::{notify_kills, notify_revise_level};
 use crate::instance::level_config::init_level_configs;
 use crate::instance::pass::{PassInput, PassState, PassTracker};
+use crate::revive::points::StoryRevive;
 use crate::revive::{ReviveState, revive_dead_avatars};
 use crate::settle::{DungeonOutcome, settle, settle_with};
 
@@ -62,6 +63,7 @@ pub struct DungeonScene {
     /// A save keeps neither.
     pub way_stamp: u64,
     pub slip_stamp: u64,
+    pub story_revive: Option<StoryRevive>,
     pub kills: u32,
     pub timers: InstanceTimers,
     /// The creating candidate team chose avatars for more than one.
@@ -132,6 +134,7 @@ impl DungeonScene {
             slip_points: Vec::new(),
             way_stamp: 0,
             slip_stamp: 0,
+            story_revive: None,
             kills: 0,
             timers: InstanceTimers::default(),
             multi_player: false,

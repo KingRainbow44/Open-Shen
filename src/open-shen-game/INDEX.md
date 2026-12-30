@@ -258,8 +258,9 @@ The game server: world tasks, login and save, offline operations.
   destroy (Paimon with none created answers `FAIL`), `SceneEntityDrownReq` killing a
   hilichurl but not a `MONSTER_BOSS` through the seam's `KillHooks::monster_is_boss`, 35404's
   quest start creating gadget 3834 of group 133003439 after its `born` timer (the notify
-  loading the group), quest suite refreshes of 133003435 (unloaded) and 133003136 (loaded), and
-  the shooter fielded with its gun's entity and abilities.
+  loading the group), quest suite refreshes of 133003435 (unloaded) and 133003136 (loaded), main
+  7029's entry, transmit and running step each moving dungeon 1345's revive spot, and the
+  shooter fielded with its gun's entity and abilities.
 - `tests/seam.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: the seam's equip, item use
   and gadget interact handlers on world state, with fixture drop rows: a weapon swap between two avatars,
   a refused item use, costed chests refused (a failed roll, a full store) before paying, a

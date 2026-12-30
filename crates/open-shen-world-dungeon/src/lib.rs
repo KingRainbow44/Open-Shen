@@ -41,7 +41,7 @@ pub use instance::{
     ChallengeLeftTimes, DungeonPhase, DungeonScene, StoryArrivalHook, TowerTime, apply_input,
     dungeon_of, pass_input,
 };
-pub use revive::points::activate_check_point;
+pub use revive::points::{StepReviveHook, StoryRevive, activate_check_point, set_story_revive};
 pub use revive::{
     DieOption, DungeonDeath, Killer, ReviveState, die_option, on_all_dead, revive_by_slip,
     revives_left, revives_used,

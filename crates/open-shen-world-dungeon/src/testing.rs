@@ -42,6 +42,7 @@ use open_shen_world_scene::ids::SceneTagId;
 use open_shen_world_scene::scene::{SceneLayout, SceneLayouts, scene_entity};
 use open_shen_world_scene::team::entities::TeamEntity;
 
+use crate::revive::points::StoryRevive;
 use crate::{
     CandidateTeamChanged, DungeonLeft, DungeonScene, DungeonSettled, DungeonStarted,
     DungeonStatueClaimed, EnterPlan, TowerEnterFailed, TowerTeamSetUp,
@@ -114,6 +115,11 @@ pub(crate) const WAY_POINT: PointId = PointId(1);
 pub(crate) const SLIP_POINT: PointId = PointId(2);
 pub(crate) const SLIP_TRAN_POS: Vec3 = Vec3::new(20.0, 0.0, 20.0);
 pub(crate) const LATER_WAY_POINT: PointId = PointId(3);
+/// Where a quest's transmit set the revive, far off every point of the scene.
+pub(crate) const STORY: StoryRevive = StoryRevive {
+    pos: Vec3::new(600.0, 5.0, 600.0),
+    rot: Vec3::new(0.0, 230.0, 0.0),
+};
 pub(crate) const SETTLE_GROUP_ID: GroupId = GroupId(7);
 /// Out of view at arrival, and listed by `WAY_POINT` and `SLIP_POINT`.
 pub(crate) const REFRESH_GROUP_ID: GroupId = GroupId(9);

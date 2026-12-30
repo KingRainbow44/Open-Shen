@@ -12,7 +12,7 @@ use open_shen_types::{
 };
 
 use crate::content::world::scene::placed_point;
-use crate::state::{ParentQuestState, QuestBook, QuestState};
+use crate::state::{ParentQuestState, QuestBook, QuestState, SubQuest};
 
 /// Filled once by the game, shared by every world.
 #[derive(Resource, Clone, Debug, Default)]
@@ -84,6 +84,8 @@ pub struct GadgetScript {
 pub struct TransmitPointScript {
     pub point_id: PointId,
     pub point: ScriptPoint,
+    /// Do the fallen of its dungeon get up here once it is taken?
+    pub set_revive_point: bool,
 }
 
 /// `pos` is placed in the dungeon's scene.
@@ -92,6 +94,7 @@ pub struct EnterDungeonPointScript {
     pub point_id: PointId,
     pub dungeon_id: DungeonId,
     pub pos: Arc<str>,
+    pub set_revive_point: bool,
 }
 
 impl EnterDungeonPointScript {
@@ -204,6 +207,27 @@ impl QuestScripts {
         newest.map(|((_, step), point)| (step, point))
     }
 
+    /// Where the fallen of a dungeon get up while a step that marks a revive point runs.
+    ///
+    /// That is its rewind avatar, which may stand away from the marked point.
+    pub fn revive_spot(&self, book: &QuestBook, dungeon_id: DungeonId) -> Option<Placement> {
+        let spot = |step: &SubQuest| {
+            let script = self.0.get(&step.main)?.quest.get(&step.id)?;
+            let mut points = script.transmit_points.iter();
+            let avatar = self.rewind_avatar(step.main, step.id)?;
+            let is_here = avatar.offline_dungeon_id == dungeon_id;
+            let has_spot = is_here && points.any(|point| point.set_revive_point);
+
+            avatar.point.placed.filter(|_| has_spot)
+        };
+
+        book.quests()
+            .filter(|step| step.state == QuestState::Unfinished)
+            .filter_map(|step| Some(((step.start_time_secs, step.id), spot(step)?)))
+            .max_by_key(|(started, _)| *started)
+            .map(|(_, placed)| placed)
+    }
+
     /// `quest_data` only: the furthest point into the dungeon the main reached, else the first.
     pub fn point_into(
         &self,
@@ -264,8 +288,6 @@ fn place(
 
 #[cfg(test)]
 mod tests {
-    use crate::state::SubQuest;
-
     use super::*;
 
     const MAIN: MainQuestId = MainQuestId(381);
@@ -313,6 +335,7 @@ mod tests {
             transmit_points: vec![TransmitPointScript {
                 point_id: PointId(1),
                 point: point(3, "[3_7940:-379.5,241.5,2698.5,0.000,181.0,0.000]"),
+                set_revive_point: false,
             }],
             npcs: vec![NpcScript {
                 id: NpcId(1009),
@@ -403,6 +426,7 @@ mod tests {
             point_id: PointId(point_id),
             dungeon_id: DungeonId(dungeon_id),
             pos: pos.into(),
+            set_revive_point: false,
         };
 
         let quest = QuestScript {
@@ -437,6 +461,7 @@ mod tests {
             point_id: PointId(point_id),
             dungeon_id,
             pos: pos.into(),
+            set_revive_point: false,
         }
     }
 
@@ -473,6 +498,72 @@ mod tests {
             start_time_secs,
             ..SubQuest::default()
         }
+    }
+
+    const FLIGHT_SPOT: &str = "[20374_5:1.0,2.0,3.0,0.0,90.0,0.0]";
+    const LATER_SPOT: &str = "[20374_87:7.0,8.0,9.0]";
+
+    /// A rewind script with an avatar in the cave.
+    fn rewound_to(name: &str) -> QuestScript {
+        let offline_dungeon_id = CAVE;
+        let avatar = AvatarScript { point: point(20374, name), offline_dungeon_id };
+
+        QuestScript { avatar: Some(avatar), ..QuestScript::default() }
+    }
+
+    /// Both steps rewind into the cave, `NEXT_STEP` marking a revive point only if asked.
+    fn flight_spot(
+        steps: Vec<SubQuest>,
+        dungeon_id: DungeonId,
+        next_marks: bool,
+    ) -> Option<Placement> {
+        let marked = |set_revive_point| QuestScript {
+            transmit_points: vec![TransmitPointScript {
+                point_id: PointId(1),
+                point: point(20374, "[20374_445:4.0,5.0,6.0]"),
+                set_revive_point,
+            }],
+            ..QuestScript::default()
+        };
+        let parent = ParentQuestScript {
+            rewind: BTreeMap::from([
+                (STEP, rewound_to(FLIGHT_SPOT)),
+                (NEXT_STEP, rewound_to(LATER_SPOT)),
+            ]),
+            quest: BTreeMap::from([(STEP, marked(true)), (NEXT_STEP, marked(next_marks))]),
+            ..ParentQuestScript::default()
+        };
+        let (scripts, _) = QuestScripts::resolve(HashMap::from([(MAIN, parent)]), known);
+
+        scripts.revive_spot(&QuestBook::default().with_live(steps, []), dungeon_id)
+    }
+
+    #[test]
+    fn the_fallen_get_up_at_the_rewind_avatar_of_a_running_step_that_marks_a_revive_point() {
+        let spot = Placement {
+            pos: Vec3::new(1.0, 2.0, 3.0),
+            rot: Vec3::new(0.0, 90.0, 0.0),
+        };
+        let running = || vec![step(STEP, QuestState::Unfinished, 10)];
+
+        assert_eq!(flight_spot(running(), CAVE, true), Some(spot));
+        assert_eq!(flight_spot(running(), TRAIN, true), None);
+        let ended = vec![step(STEP, QuestState::Finished, 10)];
+        assert_eq!(flight_spot(ended, CAVE, true), None);
+    }
+
+    #[test]
+    fn a_later_step_moves_the_revive_only_when_it_marks_a_point_itself() {
+        let both = || {
+            vec![
+                step(STEP, QuestState::Unfinished, 10),
+                step(NEXT_STEP, QuestState::Unfinished, 20),
+            ]
+        };
+        let east_m = |spot: Option<Placement>| spot.map(|placed| placed.pos.x);
+
+        assert_eq!(east_m(flight_spot(both(), CAVE, true)), Some(7.0));
+        assert_eq!(east_m(flight_spot(both(), CAVE, false)), Some(1.0));
     }
 
     fn story_spot(steps: Vec<SubQuest>, dungeon_id: DungeonId) -> Option<String> {

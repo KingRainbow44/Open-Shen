@@ -187,6 +187,7 @@ fn transmit_point(row: &TableReader) -> Result<TransmitPointScript, LuaError> {
     Ok(TransmitPointScript {
         point_id: PointId(row.req("point_id")?),
         point: point(row)?,
+        set_revive_point: row.opt("set_revive_point")?.unwrap_or(false),
     })
 }
 
@@ -196,6 +197,7 @@ fn enter_dungeon_point(row: &TableReader) -> Result<EnterDungeonPointScript, Lua
         point_id: PointId(row.req("point_id")?),
         dungeon_id: DungeonId(row.req("dungeon_id")?),
         pos: pos.into(),
+        set_revive_point: row.opt("set_revive_point")?.unwrap_or(false),
     })
 }
 
@@ -249,10 +251,10 @@ mod tests {
             monsters = { { id = 20010801 } },
             items = { { id = 100004, pos = "Q404Pos2" } },
             gadgets = { { id = 70300004 }, { id = 70210101, chest_drop_id = 4001 } },
-            transmit_points = { { point_id = 1, pos = "[3_7940:1.5,2.5,3.5]" } },
+            transmit_points = { { point_id = 1, pos = "[3_7940:1.5,2.5,3.5]", set_revive_point = true } },
             transmit_points_enter_dungeon = {
                 { point_id = 1, dungeon_id = 1188, pos = "[20201_6:-6.4,-2.9,51.2]" },
-                { point_id = "2", dungeon_id = "1216", pos = "Q381Gate" },
+                { point_id = "2", dungeon_id = "1216", pos = "Q381Gate", set_revive_point = true },
             },
         }
     "#;
@@ -329,15 +331,17 @@ mod tests {
         assert_eq!(transmit.point.scene_id, SceneId(3));
         let inline = Placement { pos: Vec3::new(1.5, 2.5, 3.5), rot: Vec3::ZERO };
         assert_eq!(transmit.point.placed, Some(inline));
-        let enter = |point_id, dungeon_id, pos: &str| EnterDungeonPointScript {
+        assert!(transmit.set_revive_point);
+        let enter = |point_id, dungeon_id, pos: &str, set_revive_point| EnterDungeonPointScript {
             point_id: PointId(point_id),
             dungeon_id: DungeonId(dungeon_id),
             pos: pos.into(),
+            set_revive_point,
         };
 
         let enters = [
-            enter(1, 1188, "[20201_6:-6.4,-2.9,51.2]"),
-            enter(2, 1216, "Q381Gate"),
+            enter(1, 1188, "[20201_6:-6.4,-2.9,51.2]", false),
+            enter(2, 1216, "Q381Gate", true),
         ];
         assert_eq!(quest.enter_dungeon_points, enters);
 
