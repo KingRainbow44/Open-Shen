@@ -462,11 +462,13 @@ Consumers, each official 3.4:
   `enter_pos_info.point_id`, its dungeon must be the requested one and its pose must place; any
   miss refuses the entry with `FAIL` (official's -1). The pose is `EnterPlan.arrival`, so the
   player lands there instead of the scene's born point; the entrance (`point_id`) stays the return.
-  Tests: `scripts.rs` `an_enter_dungeon_point_is_found_in_quest_data_only`; game
+  A step that leads on from one dungeon into the next (601511 of 6015) sends its own point as `point_id`
+  too, which no scene has: a live quest point into that dungeon stands in for the entrance, and the
+  first dungeon's entrance stays the return. Tests: `scripts.rs` `an_enter_dungeon_point_is_found_in_quest_data_only`; game
   `a_share_config_reads_every_list_under_its_quest`; seam
   `a_quest_entry_lands_at_the_quest_point_of_its_live_parent`,
-  `a_quest_entry_is_refused_unless_the_live_parent_names_the_point_for_that_dungeon`. In-game:
-  QST-18.
+  `a_quest_entry_is_refused_unless_the_live_parent_names_the_point_for_that_dungeon`,
+  `a_quest_leads_into_its_dungeon_by_a_point_no_scene_has`. In-game: QST-18.
 - Back to Story (game seam, newer than 3.4): a request with `is_continue` and no quest enters at the
   first enter-dungeon point into that dungeon of the player's running step
   (`QuestScripts::story_point`). The 7.3 client sets the flag on the start button of every dungeon

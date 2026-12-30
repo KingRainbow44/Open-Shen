@@ -22,7 +22,7 @@ use open_shen_types::{ItemId, MainQuestId, PointId, QuestId, SceneId, TalkId};
 
 use crate::gate::handler::{
     ACHIEVEMENT, ACTIVITY, CRAFT, EXPLORATION, GCG, Handlers, Needs, Provenance, SHOP, TOWER,
-    UNBUILT_TRAIN_CALL_GADGET, WIDGET,
+    WIDGET,
 };
 use crate::lifecycle::check_state;
 use crate::notify::audience;
@@ -722,8 +722,7 @@ pub(crate) static CONTENTS: &[ContentHandler] = &[
         items::specific_widget_attached,
         Some(items::specific_widget_attached_now),
     ),
-    recovered_on(
-        UNBUILT_TRAIN_CALL_GADGET,
+    recovered(
         QuestContentType::CallPlayerTrainInRange,
         scene::call_player_train_in_range,
         None,

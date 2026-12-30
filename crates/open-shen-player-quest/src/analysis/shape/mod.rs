@@ -269,6 +269,9 @@ enum Met {
     Only(usize),
 }
 
+/// Nobody can finish this step, so the rows park whatever must never start behind it.
+const NEVER_FINISHED: QuestId = QuestId(99902);
+
 /// One main's steps in data order, with what each needs finished first.
 struct MainShape<'a> {
     tables: &'a QuestTables,
@@ -305,6 +308,7 @@ impl<'a> MainShape<'a> {
         found.extend(self.var_branches());
         let co_accepted = self.fails_on_co_accepted(&found);
         found.extend(co_accepted);
+        found.retain(|finding| !self.ordered(NEVER_FINISHED, finding.quest));
 
         found
     }
@@ -1433,6 +1437,19 @@ mod tests {
             found,
             [finding(90103, ShapeKind::TalkGate, Some(90102), true)]
         );
+    }
+
+    #[test]
+    fn a_step_parked_behind_one_nobody_finishes_has_no_finding() {
+        let mut tables = talk_gate_main(Rows::Chain);
+        let parked = |row: SubQuestRow| match row.id.0 {
+            90103 => reshaped(row, &[90102, NEVER_FINISHED.0]),
+            _ => row,
+        };
+        let subs = tables.subs.iter().cloned().map(parked).collect();
+        tables.subs = Table::from_rows("subs", subs).unwrap();
+
+        assert_eq!(shape(&tables), []);
     }
 
     #[test]

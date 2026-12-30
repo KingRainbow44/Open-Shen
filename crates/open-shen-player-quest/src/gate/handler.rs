@@ -29,10 +29,8 @@ pub(crate) const TOWER: &str = "feature-tower";
 /// The plugin whose seam settles an avatar's own catch.
 pub(crate) const WIDGET: &str = "feature-widget";
 
-// No plugin has these names: each is a producer not built yet, so its mains stay refused.
+// No plugin has this name: its producer is not built yet, so its main stays refused.
 pub(crate) const UNBUILT_SCENERY_END: &str = "unbuilt-scenery-end";
-/// Train call trigger gadget 73154028 has no known source, so no player can press it.
-pub(crate) const UNBUILT_TRAIN_CALL_GADGET: &str = "unbuilt-train-call-gadget";
 
 /// What a handler needs beyond this crate.
 ///

@@ -937,8 +937,10 @@ first:
   `a_fail_on_a_step_the_rows_co_accept_fails_at_once`,
   `a_fail_on_a_live_step_nothing_co_accepts_is_not_flagged`; D9's quiet fixture joins
   `each_kind_s_co_accepted_fixture_is_quiet`. Real pack:
-  `the_b6_fail_content_mains_report_the_fail_kinds` (7401414 and 7401417 `FailPastRowless` on
-  7401401, 7424602 `FailOnCoAccepted` on 7424603).
+  `the_b6_fail_content_mains_report_no_fail_kind` (7401414 and 7401417 were `FailPastRowless` on
+  7401401, 7424602 `FailOnCoAccepted` on 7424603, until their rows were put right).
+- `a_step_parked_behind_one_nobody_finishes_has_no_finding`: a row waiting on 99902 never starts, so
+  its shape says nothing.
 - `a_never_finishing_side_step_off_the_finish_parent_path_is_not_blocking`.
 - `a_co_accepted_row_clears_its_finding`: the R1 fix of a fixture main leaves no finding.
 - Talk rows: `talk_begin_conds_drop_blank_padding` in `open-shen-resources`.
@@ -1729,7 +1731,7 @@ tests, the in-game checks and a Progress line here, and a dated line under 079's
   | `AVATAR_CAPTURE_ANIMAL` | 0 | 3 | the `CaptureAnimalByAvatar` ability invoke of Linnea's aimed shot | `content/items.rs` on `QuestTrigger::AvatarCaptureAnimal`, raised by the game seam's settle of Linnea's own net (072, FEA-385) and the GM `widget catch`; needs feature-widget at accept | assumed: `param_str` the avatar, then the animal it catches, adding 1 |
   | `AVATAR_RENAME_COMPLETE` | 1 | 0 | `QuestRenameAvatarReq` | `rename::on_rename_avatar` | matches (`params[0]` the rename id) |
   | `BARGAIN_SUCC` | 6 | 4 | `BargainOfferPriceReq` | `bargain::on_offer_price` | matches (`params[0]` the bargain, set 1) |
-  | `CALL_PLAYER_TRAIN_IN_RANGE` | 0 | 2 | - | `content/scene.rs` on `QuestTrigger::PlayerTrainCalled`, raised by the game seam on world-ability's `PlayerTrainCalled` (the ability action `CallPlayerSnezhnayaTrain`) and the GM `train call`; `UNBUILT_TRAIN_CALL_GADGET` keeps 7013 and 7016 refused at accept, since the trigger gadget 73154028 has no known source and 701326 also waits on `LUA_NOTIFY` `Q70132601` | assumed: `LEAVE_SCENE_RANGE`'s range, adding 1 on a call made inside it |
+  | `CALL_PLAYER_TRAIN_IN_RANGE` | 0 | 2 | - | `content/scene.rs` on `QuestTrigger::PlayerTrainCalled`, raised by the game seam on world-ability's `PlayerTrainCalled` (the ability action `CallPlayerSnezhnayaTrain`) the call menu's `SnezhnayaTrainCallReq` and the GM `train call`; 7013 and 7016 start since 12-30 | assumed: `LEAVE_SCENE_RANGE`'s range, adding 1 on a call made inside it |
   | `CAPTURE_USE_MATERIAL_LIST` | 1 | 0 | `WidgetCaptureAnimalReq` | seam `widget/capture.rs`, `CaptureSucc` | matches (any listed param) |
   | `CITY_LEVEL_UP` | 1 | 0 | `LevelupCityReq` | feature-exploration's `CityLevelChanged`, `CityLevelUp` | matches (city, the level crossed) |
   | `CLEAR_GROUP_MONSTER` | 18 | 17 | the kills (combat invocations) that empty the group | world-group's `GroupMonstersCleared`, to the owner | matches `onClearGroupMonster` |

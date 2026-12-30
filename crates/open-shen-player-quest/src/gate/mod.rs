@@ -551,6 +551,11 @@ mod tests {
         assert_eq!(stranded(vec![lend()]), [Hold::Team]);
         let unlock = exec(QuestExecType::UnlockAvatarTeam, &[]);
         assert_eq!(stranded(vec![lend(), unlock]), []);
+        let lock = |params| exec(QuestExecType::LockMirrorAvatarTeam, params);
+        let dungeon_team = lock(&["10036;10037", "1", "1", "1", "1256"]);
+        assert_eq!(stranded(vec![dungeon_team]), [Hold::Team]);
+        let shooter_place = lock(&["shooter", "1", "1", "3", "9628,-328,4314,150"]);
+        assert_eq!(stranded(vec![shooter_place]), []);
         assert_eq!(stranded(vec![hide(), show("1988")]), [Hold::HiddenWaypoint]);
         assert_eq!(stranded(vec![hide(), show("1988,1989")]), []);
     }

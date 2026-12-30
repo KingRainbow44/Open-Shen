@@ -5,6 +5,8 @@ use std::collections::BTreeSet;
 use open_shen_resources::{QuestExec, QuestExecType, QuestTables, SubQuestRow};
 use open_shen_types::{MainQuestId, QuestId};
 
+use crate::exec::is_place_lock;
+
 /// Something a quest exec takes and only a later exec of the same main gives back.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Hold {
@@ -60,6 +62,7 @@ impl Held {
             QuestExecType::SetIsGameTimeLocked | QuestExecType::SetIsGameTimeLockedV2 => {
                 self.game_time = numbers(exec, 0) == [1];
             }
+            QuestExecType::LockMirrorAvatarTeam if is_place_lock(exec) => {}
             QuestExecType::LockAvatarTeam
             | QuestExecType::LockAvatarTeamV2
             | QuestExecType::LockMirrorAvatarTeam

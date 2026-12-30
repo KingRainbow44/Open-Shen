@@ -3541,8 +3541,7 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
     `exhibition_accumulable` read. 13502001 to 13505001 are in no exhibition row the pack carries,
     so their writes are refused and 74025 stalls there: server data (079 "Post-3.4 quest, talk and
     watcher server types").
-  - `CALL_PLAYER_TRAIN_IN_RANGE` (`content/scene.rs`, `Recovered`, refused by
-    `UNBUILT_TRAIN_CALL_GADGET`), a documented guess: `LEAVE_SCENE_RANGE`'s shape (`[3, 9]` and
+  - `CALL_PLAYER_TRAIN_IN_RANGE` (`content/scene.rs`, `Recovered`), a documented guess: `LEAVE_SCENE_RANGE`'s shape (`[3, 9]` and
     `"[3_16407:x,y,z,rx,ry,rz]"`), adding 1 on `QuestTrigger::PlayerTrainCalled` when the player
     calls the train inside the range. The game seam raises it on world-ability's
     `PlayerTrainCalled` (045, the ability action `CallPlayerSnezhnayaTrain`) and on the GM
@@ -4093,3 +4092,7 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
     2049 and 2029 are over and nothing here runs their dungeons, farm or shop.
   - "Open Door" (option 944 in scene 20180) needs no script function: its group raises the key `220180009` or
     `220180010`, which fails 801401 or 801501, and the client's script of that step asks for the dungeon itself.
+- [12-30-2026] 7013 and 7016 start: `CALL_PLAYER_TRAIN_IN_RANGE` needs no producer beyond the call menu. (D) Steps
+  701608 and 701326 end by `SnezhnayaTrainCallReq` (24039) inside their range, which world-gadget answers and
+  raises `PlayerTrainCalled` for; the trigger gadget 73154028 is not part of either step. `UNBUILT_TRAIN_CALL_GADGET`
+  is gone. In-game check under QST-286, not run.
