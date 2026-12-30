@@ -88,7 +88,7 @@ drops those replies for a 7.2 client until the protocol names them.
   runtime read of quest 7030's talk action 535 left to confirm it (WLD-434); its only sender is a
   talk's change scene tag action. `AddQuestContentProgressBatchRsp` is 24279 (7500 is
   `SceneCreateEntityRsp`, which 24279 was wrongly pinned as) and `IntelligenceScanRsp` 27508;
-  `IntelligenceScanReq` is refused `FEATURE_CLOSED` (FEA-431), and so is the new base
+  `IntelligenceScanReq` is refused `FEATURE_CLOSED` (built 12-30, FEA-431, 069), and so is the new base
   `GCGAutoBattleCardChooseReq` (7097, feature-gcg, PRO-319). The 7.2 `SceneChangeTagRsp` stays
   unplaced: six retcode-only replies of the quest module share its shape. Recount: 35 unanswered,
   12 with a 7.2 cmd id.

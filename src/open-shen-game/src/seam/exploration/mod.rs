@@ -33,10 +33,12 @@ use open_shen_feature_exploration::city::reputation::request;
 use open_shen_feature_exploration::events::groups::GroupRequest;
 use open_shen_feature_exploration::events::{
     AbilityChange, AranaraStateChanged, CityActionRequested, CityLevelChanged, DropBundleReward,
-    GrantBlossomBagReward, NotifyOfferingGroup, NotifyTransPointGroup, RegionSearchAbilityGroup,
+    GrantBlossomBagReward, IntelligenceChanged, NotifyOfferingGroup, NotifyTransPointGroup,
+    RegionSearchAbilityGroup,
 };
 #[cfg(feature = "feature-activity")]
 use open_shen_feature_exploration::events::{GroupBundleFinished, RegionSearchFinished};
+use open_shen_feature_exploration::intelligence;
 use open_shen_feature_exploration::investigation::{self, MonsterListing, TrackedMonster};
 use open_shen_feature_exploration::open_world::blossom::{self, BagReward, BlossomReads};
 use open_shen_feature_exploration::open_world::group_link::{self, GroupLinkReads};
@@ -220,6 +222,7 @@ pub(super) fn register(r: &mut Registrar) {
 pub(super) fn register_quest(r: &mut Registrar) {
     r.on_event(city_level_changed);
     r.on_event(aranara_state_changed);
+    r.on_event(intelligence_changed);
     r.on_intent(set_aranara_collection);
     r.init_world(|world, _| install_quest_reads(world));
 }
@@ -232,6 +235,9 @@ fn install_quest_reads(world: &mut World) {
     reads.aranara_state = |world, player, kind, id| {
         aranara::is_valid(world, kind, id).then(|| aranara::state(world, player, kind, id))
     };
+
+    reads.intelligence_bought = intelligence::has_bought;
+    reads.intelligence_scanned_by = intelligence::scanned_by;
 
     world.insert_resource(reads);
 }
@@ -257,6 +263,13 @@ fn aranara_state_changed(world: &mut World, event: &AranaraStateChanged) {
         return;
     };
     trigger(world, player, QuestTrigger::AranaraState);
+}
+
+fn intelligence_changed(world: &mut World, event: &IntelligenceChanged) {
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+    trigger(world, player, QuestTrigger::Intelligence);
 }
 
 /// A refused collection state change only logs.

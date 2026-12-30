@@ -1,4 +1,4 @@
-//! Accept conds on feature-exploration's records: city levels, requests and Aranara states.
+//! Accept conds on feature-exploration's records: cities, requests, Aranara states and intel.
 
 use open_shen_resources::QuestCond;
 
@@ -42,11 +42,31 @@ pub(super) fn aranara_collection_state_eq(cx: &CondCx, cond: &QuestCond) -> bool
     read.is_some_and(|read| i64::from(read) == state)
 }
 
+/// Recovered: the piece of intel `params[0]` was bought.
+pub(super) fn intelligence_shop_item_has_bought(cx: &CondCx, cond: &QuestCond) -> bool {
+    let Some(goods) = cond.params.first().and_then(|&id| u32::try_from(id).ok()) else {
+        return false;
+    };
+    (WorldReads::of(cx.world).intelligence_bought)(cx.world, cx.player, goods)
+}
+
+/// Recovered: NPC `params[0]` was scanned, by the avatar `params[1]` unless that is 0.
+pub(super) fn curatorium_intelligence_finish_scan(cx: &CondCx, cond: &QuestCond) -> bool {
+    let Some(npc) = cond.params.first().and_then(|&id| u32::try_from(id).ok()) else {
+        return false;
+    };
+
+    let wanted = cond.params.get(1).copied().unwrap_or(0);
+    let scanned_by = (WorldReads::of(cx.world).intelligence_scanned_by)(cx.world, cx.player, npc);
+
+    scanned_by.is_some_and(|avatar_id| wanted == 0 || wanted == i64::from(avatar_id.0))
+}
+
 #[cfg(test)]
 mod tests {
     use open_shen_ecs::prelude::*;
     use open_shen_resources::{QuestCondType, TypeName};
-    use open_shen_types::QuestId;
+    use open_shen_types::{AvatarId, QuestId};
 
     use super::*;
     use crate::testing::{Harness, MAIN, QUEST};
@@ -95,6 +115,26 @@ mod tests {
         assert!(!holds(&harness, eval, &at(2, 0)));
         let short = cond(QuestCondType::CityLevelEqualGreater, &[1]);
         assert!(!holds(&harness, eval, &short));
+    }
+
+    #[test]
+    fn a_scan_cond_takes_any_avatar_for_0_and_else_only_the_one_named() {
+        let harness = with_reads(WorldReads {
+            intelligence_scanned_by: |_, _, npc| (npc == 670_005).then_some(AvatarId(10000122)),
+            ..WorldReads::default()
+        });
+        let by = |npc, avatar| {
+            cond(
+                QuestCondType::CuratoriumIntelligenceFinishScan,
+                &[npc, avatar],
+            )
+        };
+        let eval = curatorium_intelligence_finish_scan;
+
+        assert!(holds(&harness, eval, &by(670_005, 0)));
+        assert!(holds(&harness, eval, &by(670_005, 10000122)));
+        assert!(!holds(&harness, eval, &by(670_005, 10000124)));
+        assert!(!holds(&harness, eval, &by(670_001, 0)));
     }
 
     #[test]

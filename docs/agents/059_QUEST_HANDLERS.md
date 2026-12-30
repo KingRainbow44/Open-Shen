@@ -4096,3 +4096,18 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
   701608 and 701326 end by `SnezhnayaTrainCallReq` (24039) inside their range, which world-gadget answers and
   raises `PlayerTrainCalled` for; the trigger gadget 73154028 is not part of either step. `UNBUILT_TRAIN_CALL_GADGET`
   is gone. In-game check under QST-286, not run.
+- [12-30-2026] (02:40:00) What blocked quest lines still waited for. Addresses are the 7.3 client's.
+  - `EXHIBITION_ACCUMULATE_GT_EQ` of 74025 (Game of the Rich; 74026, 74030 to 74033, 74062, 74063, 74167 and
+    74168 follow): the four steps count the Credit Coupons got since the step began. Design: a
+    `Server/PlayerExhibition.json` row with the server key `ITEM_GAIN` names the item, and the content adds each gain
+    to the step's own counter. That counter starts at 0 with the step, is saved with it and hears neither a payment
+    nor another player's bag, so no exhibition value and no reset are needed. All four are rewind steps, which a
+    login accepts again: `KeepGain` puts the count back, as the jobs that pay the coupons can't be played twice.
+    A rollback in play starts it over. Limit: what comes in while a guest in another world isn't counted, as a guest's
+    quests stand still.
+  - `AVATAR_FETTER_EQUAL_GREATER` [avatar, level] (76189 to 76192 and 76194 to 76197, Linnea's research): (D)
+    `NaturalistHandBookExcelConfigData` names friendship 1, 3 and 5 for her three pages. Checked on `FetterLevelUp` and
+    on `AvatarObtained`, which now also checks `PLAYER_HAVE_AVATAR`: until now her first page waited for a relog.
+  - `INTELLIGENCE_SHOP_ITEM_HAS_BOUGHT` [goods] and `CURATORIUM_INTELLIGENCE_FINISH_SCAN` [NPC, avatar or 0]: (C) the
+    client's own evaluator (0xE3CB1E0) reads the scan's avatar only when the second param isn't 0. The shop and the
+    scan are feature-exploration's (069, FEA-431).

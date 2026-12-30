@@ -306,6 +306,10 @@ pub use excel::exploration::hunting::{
     HuntingGroupRow, HuntingMonsterRow, HuntingPointType, HuntingPosType, HuntingRefreshCond,
     HuntingRefreshCondType, HuntingRefreshRow, HuntingRegionRow,
 };
+pub use excel::exploration::intelligence::{
+    IntelligenceCondType, IntelligenceGoodsCond, IntelligenceGoodsRow, IntelligenceRules,
+    NpcIntelligenceRow,
+};
 pub use excel::exploration::region_search::{
     RegionSearchCond, RegionSearchCondRow, RegionSearchCondType, RegionSearchRecycleType,
     RegionSearchRegionRow, RegionSearchRow,

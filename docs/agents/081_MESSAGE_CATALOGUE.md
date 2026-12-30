@@ -3562,6 +3562,7 @@ Message, then every component that has it (row, or "(named)" only).
     needs base fields the protocol lacks (`Reliquary.is_relic_starred`,
     `AllWidgetDataNotify.widget_setting_list`; `FoodStarNotify` exists).
   - Left: `IntelligenceScanReq` (its reply has no 7.2 id), `GetBeyondGachaInfoReq`,
-    `ExchangeItemReq` and `IntelligenceBuyGoodsReq` (no 7.2 id).
+    `ExchangeItemReq` and `IntelligenceBuyGoodsReq` (no 7.2 id). Both intelligence requests are
+    built since 12-30 (FEA-431, 069), the purchase on 7.3 only.
   - In-game: one check per catalogue feature (8 checks over the 11 requests); refusals are
     not unit-tested.

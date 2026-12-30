@@ -256,6 +256,10 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `HuntingRefreshCond`, `HuntingRefreshCondType` and `HuntingFinishType`), `HuntingRegionRow`,
   `HuntingGroupRow`, the clue spawns' `HuntingClueMonsterRow` and `HuntingClueGatherRow`, and
   their `HuntingDifficulty` (with its 3.4 code), `HuntingPointType` and `HuntingPosType`.
+- `excel/exploration/intelligence.rs`: 069's intelligence rows, each file optional:
+  `NpcIntelligenceRow` (an NPC's scan reward), `IntelligenceGoodsRow` (cost and
+  `IntelligenceGoodsCond`s under their scrambled keys) and `IntelligenceRules` (scans per week,
+  the item, who may scan) from the const rows.
 - `excel/exploration/mod.rs`: 069's rows: `BlossomRefreshRow` (`refreshTime` as seconds,
   `BlossomRefreshCond`s without padding, `BlossomRefreshType` with its 3.4 code and table name,
   `BlossomRewardType`), `BlossomCampRow`, `BlossomOpenRow`, `BlossomSectionOrderRow`,
@@ -644,7 +648,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `ExhibitionExcelConfig`), with the Lua key, series and storage key lookups, the
   `checkLuaWriteExhibition` writer check and the mist trial server keys
   (`ExhibitionServerTrigger`: ids by dungeon and trigger, a reaction count id's reactions; a row
-  without its dungeon or reactions fails the load); read as `ActivityTables::exhibition`.
+  without its dungeon or reactions fails the load) and `gained_item`, the item an `ITEM_GAIN`
+  row counts the gains of; read as `ActivityTables::exhibition`.
 - `server/activity/item_limit.rs`: `ActivityItemLimits`, official `NewActivityItemLimitExcelConfig`'s
   reward, drop and avatar limit types by activity type (`reward` and `drop_limit`, official
   `getRewardItemLimitType` and `getDropItemLimitType`, `NONE` for a type without a row, and

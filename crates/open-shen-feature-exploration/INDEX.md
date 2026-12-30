@@ -14,8 +14,8 @@ list).
 - `proto/save.proto`: Save messages `BlossomsCompBin`, `CitiesCompBin`, `OfferingsCompBin`, `ExploreCompBin`,
   `ReputationCompBin`, `InvestigationCompBin`, `TribesCompBin`, `HuntingCompBin`,
   `NatlanBountyCompBin`, `NatlanDonationCompBin`, `AranaraCompBin`,
-  `FishingCompBin`, `RoutineCompBin`, `GroupLinkCompBin`, `DeathZoneCompBin` and
-  `RegionalPlayCompBin`; pinned by `proto/schema.lock`.
+  `FishingCompBin`, `RoutineCompBin`, `GroupLinkCompBin`, `DeathZoneCompBin`,
+  `RegionalPlayCompBin` and `IntelligenceCompBin`; pinned by `proto/schema.lock`.
 - `src/aranara.rs`: `AranaraCollections` (official `PlayerAranaraCollectionComp`): `set_state`,
   `state` and `is_valid` (the seam's quest reads), the script count and receive-all calls,
   `AranaraCollectionDataNotify` (rank 6700).
@@ -52,7 +52,7 @@ list).
   for the owner.
 - `src/events/mod.rs`: `CityLevelChanged`, `OfferingLevelChanged`, `BlossomProgressFinished`,
   `AranaraStateChanged`, `RoutineFinished`, `HuntingSettled`, `GroupBundleFinished`,
-  `RegionSearchFinished`, `ReputationRequestFinished`, and the intents `CityActionRequested` (the gadget swap, run by the
+  `RegionSearchFinished`, `ReputationRequestFinished`, `IntelligenceChanged`, and the intents `CityActionRequested` (the gadget swap, run by the
   game seam), `NotifyOfferingGroup`, `NotifyTransPointGroup`, `HuntingAbilityGroup`,
   `RegionSearchAbilityGroup`,
   `NotifyHuntingFinal`, `NatlanBountyMonster`, `DropBundleReward` and `GrantBlossomBagReward`.
@@ -62,8 +62,10 @@ list).
 - `src/ice_creature/mod.rs`: `IceMaterial`, what Snezhnaya's ice creatures are built from, saved with
   the player: `add_material` up to `CONST_VALUE_SNEZHNAYA_ICE_CREATURE_MATERIAL_LIMIT` (400) emits
   `IceMaterialChanged`, and an item with `ITEM_USE_ADD_SNEZHNAYA_ICE_CREATURE_MATERIAL` adds its param.
-- `src/intelligence_scan.rs`: `IntelligenceScanReq`, not built: answered `FEATURE_CLOSED`, no
-  scan counted.
+- `src/intelligence.rs`: `Intelligence`, Nefer's intelligence shop: `IntelligenceScanReq` (an NPC
+  scanned once for good by a listed avatar on the team, so many a week, pays its reward),
+  `IntelligenceBuyGoodsReq` (cost, conds, once), `IntelligenceScanInfoNotify` (rank 6960, after
+  each change and as the week turns), `scanned_by` and `has_bought` (the seam's quest reads).
 - `src/investigation.rs`: `Investigations` (handbook chapters, targets, watchers),
   `monster_listing`, the tracked enemy and `retrack`, `PlayerInvestigationAllInfoNotify` (rank
   2200), the take reward requests.
@@ -174,7 +176,7 @@ list).
 - `src/persist.rs`: Save parts `feature-exploration/blossom`, `/explore`, `/group-link`,
   `/region-search` and `/death-zone` (world owner), `/city`,
   `/offering`, `/reputation`, `/investigation`, `/tribal`, `/hunting`, `/natlan-bounty`,
-  `/natlan-donation`, `/aranara`, `/fishing`, `/routine`, `/regional-play` and
+  `/natlan-donation`, `/aranara`, `/fishing`, `/routine`, `/regional-play`, `/intelligence` and
   `/region-search-pending`.
 - `src/proto.rs`: The generated save messages and the schema lock test.
 - `src/reward.rs`: `check`, `pay` and the unchecked `grant`: a reward's city and tribe exp lines

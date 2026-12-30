@@ -37,20 +37,21 @@ use open_shen_resources::{
     HuntingFinishType, HuntingGroupRow, HuntingMonsterRow, HuntingPointType, HuntingRefreshCond,
     HuntingRefreshCondType, HuntingRefreshRow, HuntingRegionRow, IceCreatureAreaRow,
     IceCreatureGadgetRow, IceCreatureMiscRow, IceCreatureRow, IceCreatureTables,
-    IceCreatureUnlockRow, InvestigationMonsterRow, InvestigationRow, InvestigationTargetRow,
+    IceCreatureUnlockRow, IntelligenceCondType, IntelligenceGoodsCond, IntelligenceGoodsRow,
+    IntelligenceRules, InvestigationMonsterRow, InvestigationRow, InvestigationTargetRow,
     ItemLimitKey, ItemLimits, ItemTables, ItemUse, ItemUseOp, LogicType, MapMarkConditionType,
     MapMarkCreateCondition, MapMarkCreateType, MaterialRow, MichiaeAntiErosionRow,
     MichiaeErosionAreaRow, NatlanBountyBundleRow, NatlanBountyMonsterRow, NatlanBountyRegionRow,
-    NewActivityRow, NewActivityType, OfferingAction, OfferingActionType, OfferingLevelRow,
-    OfferingMaxLevelLimit, OfferingOpenStateRow, OfferingPariRow, OfferingVersionRow, OpenStateRow,
-    OutputLimit, PlaySgvNames, ProudSkillRow, QuestTables, RefreshPolicyRow, RefreshType,
-    RegionSearchCond, RegionSearchCondRow, RegionSearchCondType, RegionSearchRecycleType,
-    RegionSearchRegionRow, RegionSearchRow, RegionalPlayConfig, RegionalPlayConfigs,
-    RegionalPlayType, RegionalPlayVar, RegionalPlayVarType, ReputationCityRow, ReputationEntrance,
-    ReputationEntranceRow, ReputationExploreRow, ReputationLevelRow, ReputationQuestRow,
-    ReputationRequestRow, ResourcePack, ReviseLevelGrowRow, RewardRow, RoutineDetailRow,
-    RoutineFinishContent, RoutineFinishType, RoutineType, RoutineTypeRow, ScenePoint,
-    ScenePointKind, ScenePoints, SceneTables, SubQuestRow, Table, TransPointRewardRow,
+    NewActivityRow, NewActivityType, NpcIntelligenceRow, OfferingAction, OfferingActionType,
+    OfferingLevelRow, OfferingMaxLevelLimit, OfferingOpenStateRow, OfferingPariRow,
+    OfferingVersionRow, OpenStateRow, OutputLimit, PlaySgvNames, ProudSkillRow, QuestTables,
+    RefreshPolicyRow, RefreshType, RegionSearchCond, RegionSearchCondRow, RegionSearchCondType,
+    RegionSearchRecycleType, RegionSearchRegionRow, RegionSearchRow, RegionalPlayConfig,
+    RegionalPlayConfigs, RegionalPlayType, RegionalPlayVar, RegionalPlayVarType, ReputationCityRow,
+    ReputationEntrance, ReputationEntranceRow, ReputationExploreRow, ReputationLevelRow,
+    ReputationQuestRow, ReputationRequestRow, ResourcePack, ReviseLevelGrowRow, RewardRow,
+    RoutineDetailRow, RoutineFinishContent, RoutineFinishType, RoutineType, RoutineTypeRow,
+    ScenePoint, ScenePointKind, ScenePoints, SceneTables, SubQuestRow, Table, TransPointRewardRow,
     TribeEntranceRow, TribeExploreRow, TribeLevelRow, TribeQuestRow, TribeRow, TriggerConfig,
     TypeName, WatcherTables, WatcherTriggerType, WeaponRow, WeaponTables, WorldAreaAction,
     WorldAreaRow, WorldAreaType,
@@ -64,9 +65,9 @@ use crate::events::groups::GroupRequest;
 use crate::events::{
     AranaraStateChanged, BlossomProgressFinished, CityActionRequested, CityLevelChanged,
     DropBundleReward, GrantBlossomBagReward, GroupBundleFinished, HuntingAbilityGroup,
-    HuntingSettled, NatlanBountyMonster, NotifyHuntingFinal, NotifyOfferingGroup,
-    NotifyTransPointGroup, OfferingLevelChanged, RegionSearchAbilityGroup, RegionSearchFinished,
-    ReputationRequestFinished, RoutineFinished,
+    HuntingSettled, IntelligenceChanged, NatlanBountyMonster, NotifyHuntingFinal,
+    NotifyOfferingGroup, NotifyTransPointGroup, OfferingLevelChanged, RegionSearchAbilityGroup,
+    RegionSearchFinished, ReputationRequestFinished, RoutineFinished,
 };
 use crate::ice_creature::IceMaterialChanged;
 use crate::offering::{OfferingRecord, Offerings};
@@ -109,7 +110,15 @@ pub(crate) const GEM: ItemId = ItemId(9001);
 pub(crate) const FISH_TALENT: u32 = 501;
 pub(crate) const FISH_TALENT_TWO: u32 = 502;
 pub(crate) const FISH_TALENT_NEVER: u32 = 503;
-const FISHER: AvatarId = AvatarId(10000021);
+pub(crate) const FISHER: AvatarId = AvatarId(10000021);
+/// Each pays `OFFERING_GEMS` once `FISHER` scanned it.
+pub(crate) const INTEL_NPCS: [u32; 3] = [670001, 670002, 670003];
+pub(crate) const INTEL_PER_WEEK: u32 = 2;
+/// Costs `INTEL_COST` of `FRUIT`.
+pub(crate) const INTEL_PAID: u32 = 1;
+pub(crate) const INTEL_COST: u32 = 5;
+/// Free to who bought `INTEL_PAID` and holds `FISHER`.
+pub(crate) const INTEL_FREE: u32 = 5;
 const FISHER_WEAPON: ItemId = ItemId(11101);
 /// Sorts before `GEM`, so a reward lists it first.
 pub(crate) const CITY_EXP_ITEM: ItemId = ItemId(315);
@@ -961,6 +970,32 @@ fn tribal_tables(tables: &mut ExplorationTables, entrances_closed: bool) {
     tables.city_total_rewards = Table::from_rows("city total rewards", totals).unwrap();
 }
 
+fn intelligence_tables(tables: &mut ExplorationTables) {
+    let npcs = INTEL_NPCS.map(|id| NpcIntelligenceRow { id, reward_id: OFFERING_REWARD });
+    let paid = IntelligenceGoodsRow {
+        id: INTEL_PAID,
+        cost: INTEL_COST,
+        conds: Vec::new(),
+    };
+    let cond = |kind, id| IntelligenceGoodsCond { kind, ids: vec![id] };
+    let free = IntelligenceGoodsRow {
+        id: INTEL_FREE,
+        cost: 0,
+        conds: vec![
+            cond(IntelligenceCondType::HasBought, INTEL_PAID),
+            cond(IntelligenceCondType::HasFormalAvatar, FISHER.0),
+        ],
+    };
+
+    tables.npc_intelligence = Table::from_rows("npc intelligence", npcs.into()).unwrap();
+    tables.intelligence_goods = Table::from_rows("intel goods", vec![paid, free]).unwrap();
+    tables.intelligence_rules = IntelligenceRules {
+        scans_per_week: INTEL_PER_WEEK,
+        item: FRUIT,
+        avatars: vec![FISHER],
+    };
+}
+
 /// Draws `ROUTINE_SPECIAL_NUM` of the two tagged, then the normal one, then the backup.
 pub(crate) const ROUTINE_SPECIAL: [u32; 2] = [10001, 10002];
 pub(crate) const ROUTINE_NORMAL: u32 = 10003;
@@ -1713,6 +1748,7 @@ fn exploration_tables(entrances_closed: bool) -> ExplorationTables {
     death_zone_tables(&mut tables);
     regional_play_tables(&mut tables);
     region_search_tables(&mut tables);
+    intelligence_tables(&mut tables);
 
     tables
 }
@@ -2019,6 +2055,7 @@ const TEST_PLUGIN: Plugin = Plugin {
         registrar.on_event(record_event::<ReputationRequestFinished>);
         registrar.on_event(record_event::<AranaraStateChanged>);
         registrar.on_event(record_event::<IceMaterialChanged>);
+        registrar.on_event(record_event::<IntelligenceChanged>);
         registrar.on_event(record_event::<RoutineFinished>);
         registrar.on_event(record_event::<HuntingSettled>);
         registrar.on_intent(record_intent::<HuntingAbilityGroup>);

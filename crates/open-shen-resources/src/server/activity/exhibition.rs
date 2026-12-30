@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeSet, HashMap};
 
-use open_shen_types::{GroupId, SceneId};
+use open_shen_types::{GroupId, ItemId, SceneId};
 use serde::{Deserialize, Deserializer};
 
 use crate::error::PackError;
@@ -14,6 +14,9 @@ const EXHIBITION_OVERLAY: &str = "Server/PlayerExhibition.json";
 const SERIES_OVERLAY: &str = "Server/ExhibitionSeries.json";
 const LUA_STORAGE_OVERLAY: &str = "Server/ExhibitionLuaStorage.json";
 const DISPLAY_OVERLAY: &str = "Server/ExhibitionDisplay.json";
+
+/// The server key whose rows count the gains of the item in `param[1]`: `["", "120400"]`.
+const ITEM_GAIN_KEY: &str = "ITEM_GAIN";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 pub enum ExhibitionKeyType {
@@ -227,6 +230,8 @@ pub struct ExhibitionTables {
     server_keys: ServerKeys,
     /// The reaction codes a reaction count id sums.
     reaction_sets: ReactionSets,
+    /// Exhibition id to the item whose gains it counts.
+    gained_items: HashMap<u32, ItemId>,
 }
 
 impl ExhibitionTables {
@@ -239,6 +244,7 @@ impl ExhibitionTables {
         check_initial_values(&exhibitions)?;
 
         let (server_keys, reaction_sets) = server_keys(&exhibitions)?;
+        let gained_items = gained_items(&exhibitions)?;
         let exhibitions = Table::from_rows(EXHIBITION_OVERLAY, exhibitions)?;
         let storage_keys = storage_keys(&lua_storage)?;
 
@@ -265,6 +271,7 @@ impl ExhibitionTables {
             storage_keys,
             server_keys,
             reaction_sets,
+            gained_items,
         })
     }
 
@@ -303,6 +310,11 @@ impl ExhibitionTables {
     /// The reaction set of an exhibition.
     pub fn reaction_set(&self, id: u32) -> Option<&BTreeSet<u32>> {
         self.reaction_sets.get(&id)
+    }
+
+    /// The item whose gains the exhibition counts, none for one a play writes.
+    pub fn gained_item(&self, id: u32) -> Option<ItemId> {
+        self.gained_items.get(&id).copied()
     }
 
     /// Every Lua-keyed id carrying `key`, none for a server key.
@@ -402,6 +414,29 @@ fn server_keys(rows: &[PlayerExhibitionRow]) -> Result<(ServerKeys, ReactionSets
     }
 
     Ok((keys, reactions))
+}
+
+fn gained_items(rows: &[PlayerExhibitionRow]) -> Result<HashMap<u32, ItemId>, PackError> {
+    let mut items = HashMap::new();
+    for (row, exhibition) in rows.iter().enumerate() {
+        if exhibition.key_type != ExhibitionKeyType::Server
+            || exhibition.trigger_key.trim() != ITEM_GAIN_KEY
+        {
+            continue;
+        }
+
+        let item = exhibition.trigger_params().first();
+        let Some(item) = item.and_then(|item| item.trim().parse().ok()) else {
+            let message = format!("exhibition {} names no item", exhibition.id);
+            let path = EXHIBITION_OVERLAY.to_owned();
+
+            return Err(PackError::Invalid { path, row, message });
+        };
+
+        items.insert(exhibition.id, ItemId(item));
+    }
+
+    Ok(items)
 }
 
 /// The row's dungeon, and a reaction count row's codes.
@@ -694,6 +729,39 @@ mod tests {
         );
         assert_eq!(tables.reaction_set(10_701_004), Some(&BTreeSet::from([8])));
         assert_eq!(tables.reaction_set(10_701_001), None);
+    }
+
+    #[test]
+    fn an_item_gain_key_names_the_item_its_exhibition_counts() {
+        let mut lua = exhibition(13_503_001, 13503, ITEM_GAIN_KEY);
+        lua.param = vec![String::new(), "120400".to_owned()];
+
+        let tables = tables(vec![
+            server(13_502_001, ITEM_GAIN_KEY, &["", "120400"]),
+            server(10_701_001, SHORTEST, &["", "7106"]),
+            lua,
+        ]);
+
+        assert_eq!(tables.gained_item(13_502_001), Some(ItemId(120_400)));
+        assert_eq!(tables.gained_item(10_701_001), None);
+        assert_eq!(tables.gained_item(13_503_001), None);
+    }
+
+    #[test]
+    fn an_item_gain_key_without_a_numeric_item_fails_the_load() {
+        let load = |param: &[&str]| {
+            let row = server(13_502_001, ITEM_GAIN_KEY, param);
+            ExhibitionTables::new(vec![row], vec![], vec![], vec![]).unwrap_err()
+        };
+
+        assert_eq!(
+            load(&[""]).to_string(),
+            "Server/PlayerExhibition.json: row 0: exhibition 13502001 names no item"
+        );
+        assert_eq!(
+            load(&["", "x"]).to_string(),
+            "Server/PlayerExhibition.json: row 0: exhibition 13502001 names no item"
+        );
     }
 
     #[test]

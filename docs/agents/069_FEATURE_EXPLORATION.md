@@ -3840,3 +3840,21 @@ None.
   the entry, cleared on leaving), which stops the game clock timer as official's `PlayerTimer`.
   The missing crystal meter is gadget 220049's, not the HUD's (design above), and the tip's empty
   text is client-side. FEA-176's first and third checks reworded; not run.
+- [12-30-2026] (02:40:00) Nefer's intelligence shop (FEA-431), read off the 7.3 client and its data.
+  - The purchase: (C) `IntelligenceBuyGoodsReq` is 21045 with the goods at 5. Its one sender (0xA639D50) is the
+    exchange button of the shop page, on `MonoInLevelClueShopPage`. The reply is 24063 with its
+    retcode at 10: its handler (0xEE95D50) raises the one event that page answers with "exchanged".
+  - `IntelligenceScanInfo`: (C) the page's "{0}/{1}" line (0xA6399B0) shows 8, then 4, so 8 is
+    `current_scans` and 4 `max_scans`. An NPC can be scanned while 8 is below 4 (0x78F5AB0) and never
+    again once its id is listed. The page drops the refresh line once the list is as long as
+    `NPCIntelligenceExcelConfigData`, so the list is kept for good.
+  - Rules by `IntelligenceConstExcelConfigData`: 6 scans per refresh, item 121330, avatars 10000122 and
+    10000124. (I) The refresh is weekly (079), and a scan needs its avatar on the team. A purchase with too few
+    Recorded Intel answers `ITEM_COUNT_NOT_ENOUGH`, a scan whose reward doesn't fit the bag's own code, and
+    every other refusal `FAIL`, as no client text names a retcode of the shop.
+  - The sixth piece is sold, but its main 76117 has to stay without an accept row: 7611703 waits for
+    `Q7611703`, which falls to group 133607366 (7611702 registers it, 7611703 takes it away), and the
+    pack has no script of it (079 "Server group, block and scene Lua"). Started, it would lend and
+    take back avatar 164 for ever.
+  - Not built: the 7.2 purchase (no 7.2 id) and the 7.2 names of `max_scans` and `current_scans`, so a 7.2
+    client can't scan.

@@ -67,6 +67,9 @@ use crate::excel::exploration::hunting::{
     HuntingClueGatherRow, HuntingClueMonsterRow, HuntingGroupRow, HuntingMonsterRow,
     HuntingRefreshRow, HuntingRegionRow,
 };
+use crate::excel::exploration::intelligence::{
+    IntelligenceConstRow, IntelligenceGoodsRow, IntelligenceRules, NpcIntelligenceRow,
+};
 use crate::excel::exploration::region_search::{
     RegionSearchCondRow, RegionSearchRegionRow, RegionSearchRow,
 };
@@ -337,6 +340,9 @@ const NATLAN_BOUNTY_BUNDLE_EXCEL: &str =
 const DONATION_EXCEL: &str = "ExcelBinOutput/ReputationDonationExcelConfigData.json";
 const CITY_TOTAL_REWARD_EXCEL: &str =
     "ExcelBinOutput/ReputationCityTotalRewardExcelConfigData.json";
+const NPC_INTELLIGENCE_EXCEL: &str = "ExcelBinOutput/NPCIntelligenceExcelConfigData.json";
+const INTELLIGENCE_GOODS_EXCEL: &str = "ExcelBinOutput/IntelligenceShopExcelConfigData.json";
+const INTELLIGENCE_CONST_EXCEL: &str = "ExcelBinOutput/IntelligenceConstExcelConfigData.json";
 const REVISE_LEVEL_GROW_EXCEL: &str = "ExcelBinOutput/ReviseLevelGrowExcelConfigData.json";
 const INVESTIGATION_EXCEL: &str = "ExcelBinOutput/InvestigationConfigData.json";
 const INVESTIGATION_TARGET_EXCEL: &str = "ExcelBinOutput/InvestigationTargetConfigData.json";
@@ -1003,6 +1009,12 @@ pub struct ExplorationTables {
     pub donations: Table<DonationRow>,
     /// Optional, as no other table needs it.
     pub city_total_rewards: Table<CityTotalRewardRow>,
+    /// Optional, as no other table needs it.
+    pub npc_intelligence: Table<NpcIntelligenceRow>,
+    /// Optional, as no other table needs it.
+    pub intelligence_goods: Table<IntelligenceGoodsRow>,
+    /// Allows no scan without its rows.
+    pub intelligence_rules: IntelligenceRules,
 }
 
 #[derive(Debug, Default)]
@@ -2224,6 +2236,11 @@ impl ExplorationTables {
             natlan_bounty_bundles: load.optional_table(NATLAN_BOUNTY_BUNDLE_EXCEL),
             donations: load.optional_table(DONATION_EXCEL),
             city_total_rewards: load.optional_table(CITY_TOTAL_REWARD_EXCEL),
+            npc_intelligence: load.optional_table(NPC_INTELLIGENCE_EXCEL),
+            intelligence_goods: load.optional_table(INTELLIGENCE_GOODS_EXCEL),
+            intelligence_rules: IntelligenceRules::of(
+                &load.optional_rows::<IntelligenceConstRow>(INTELLIGENCE_CONST_EXCEL),
+            ),
         };
 
         load.finish(tables)
@@ -2283,6 +2300,8 @@ impl ExplorationTables {
             self.natlan_bounty_bundles.len(),
             self.donations.len(),
             self.city_total_rewards.len(),
+            self.npc_intelligence.len(),
+            self.intelligence_goods.len(),
         ]
     }
 

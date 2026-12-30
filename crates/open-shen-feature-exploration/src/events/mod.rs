@@ -21,6 +21,14 @@ pub struct CityLevelChanged {
 
 impl Event for CityLevelChanged {}
 
+/// The player scanned an NPC or bought intel.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct IntelligenceChanged {
+    pub uid: Uid,
+}
+
+impl Event for IntelligenceChanged {}
+
 /// Asks the owner's scene to swap the statue gadget `old_gadget_id` for its upgraded one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CityActionRequested {

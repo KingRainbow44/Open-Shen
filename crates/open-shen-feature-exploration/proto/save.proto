@@ -331,3 +331,16 @@ message IceCreaturePickBin {
   // The client's `IceCreatureAutoReplaceType`.
   uint32 auto_replace = 3;
 }
+
+// The `feature-exploration/intelligence` part.
+message IntelligenceCompBin {
+  repeated ScannedNpcBin scanned = 1;
+  repeated uint32 bought = 2;
+  uint32 week_scans = 3;
+  uint64 last_refresh_ms = 4;
+}
+
+message ScannedNpcBin {
+  uint32 id = 1;
+  uint32 avatar_id = 2;
+}

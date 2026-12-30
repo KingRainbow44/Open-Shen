@@ -3,7 +3,7 @@
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::avatar::mirror::{self, MirrorAvatar};
 use open_shen_player_core::avatar::trial::trial_avatars;
-use open_shen_player_core::avatar::{self, AvatarDepots, TrialAvatar};
+use open_shen_player_core::avatar::{self, AvatarDepots, AvatarFetter, TrialAvatar};
 use open_shen_player_core::basic::open_state::OpenStateId;
 use open_shen_player_core::basic::props::{self, PlayerProp};
 use open_shen_resources::{QuestCond, ResourcePack};
@@ -308,6 +308,21 @@ pub(super) fn player_have_avatar(cx: &CondCx, cond: &QuestCond) -> bool {
         .filter_map(|(_, avatar)| member(cx.world, avatar));
 
     formal.chain(lent).any(|held| wanted.matches(&data, held))
+}
+
+/// Recovered: the held avatar `params[0]` has reached friendship level `params[1]`.
+pub(super) fn avatar_fetter_equal_greater(cx: &CondCx, cond: &QuestCond) -> bool {
+    let [avatar_id, level, ..] = cond.params[..] else {
+        return false;
+    };
+
+    let Ok(avatar_id) = u32::try_from(avatar_id) else {
+        return false;
+    };
+
+    avatar::by_id(cx.world, cx.player, AvatarId(avatar_id))
+        .and_then(|avatar| cx.world.get::<AvatarFetter>(avatar))
+        .is_some_and(|fetter| level <= i64::from(fetter.level))
 }
 
 /// Recovered kind, false with no current avatar.

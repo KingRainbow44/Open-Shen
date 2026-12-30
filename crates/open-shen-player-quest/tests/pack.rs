@@ -925,22 +925,74 @@ fn main_7011_needs_feature_widget_and_no_other_plugin() {
     }
 }
 
-/// Waits at 7402526 on exhibition 13502001's accumulable value.
+/// Its 7402526 waits on exhibition `COUPON_EXHIBITION`.
 const EXHIBITION_MAIN: MainQuestId = MainQuestId(74025);
+/// Counts the Credit Coupons got, in a pack that has its row.
+const COUPON_EXHIBITION: u32 = 13502001;
+const COUPON_STEP: QuestId = QuestId(7402526);
 
 #[test]
-fn main_74025_stays_refused_while_its_exhibitions_have_no_row() {
+fn main_74025_opens_once_its_exhibitions_have_rows() {
     let Some(data) = real_pack_with(&[Area::Activity]) else {
         return;
     };
 
     let found = startability(&data, EXHIBITION_MAIN, &["feature-activity"]);
 
+    let exhibitions = &data.activity().exhibition;
+    if exhibitions.gained_item(COUPON_EXHIBITION).is_some() {
+        assert_eq!(found, Startability::Startable);
+        return;
+    }
+
     let Startability::Blocked(reasons) = found else {
         panic!("74025 opens with no exhibition row to move it");
     };
+    assert!(reasons.contains(&BlockReason::NoExhibitionData(COUPON_EXHIBITION)));
+}
 
-    assert!(reasons.contains(&BlockReason::NoExhibitionData(13502001)));
+fn coupon_step(world: &World, player: Entity) -> Option<(QuestState, u32)> {
+    let step = world.get::<QuestBook>(player)?.quest(COUPON_STEP)?;
+
+    Some((step.state, step.finish_progress[0]))
+}
+
+#[test]
+fn the_coupon_steps_of_main_74025_count_what_comes_in_while_they_run() {
+    let Some(data) = real_pack_with(&[Area::Activity]) else {
+        return;
+    };
+    let Some(coupon) = data.activity().exhibition.gained_item(COUPON_EXHIBITION) else {
+        eprintln!("skipped: the pack has no row for exhibition {COUPON_EXHIBITION}");
+        return;
+    };
+
+    let (registry, mut world, mut react) = server(data);
+    let player = registry
+        .restore_player(&mut world, UID, &SaveEnvelope::default(), WorldRole::Owner)
+        .unwrap();
+    let mut gain = |world: &mut World, count| {
+        let line = ItemCount { item: coupon, count };
+        grant(
+            world,
+            player,
+            &[line],
+            ActionReason::new(ActionReasonType::GM),
+        );
+        settled(world, &registry, &mut react);
+        coupon_step(world, player)
+    };
+
+    assert_eq!(gain(&mut world, 500), None);
+    force_accept(&mut world, player, COUPON_STEP, Gate::Skip).unwrap();
+
+    assert_eq!(gain(&mut world, 280), Some((QuestState::Unfinished, 280)));
+    registry.run_player_hooks(&mut world, PlayerPhase::Login, player);
+    let relogged = coupon_step(&world, player);
+    assert_eq!(relogged, Some((QuestState::Unfinished, 280)));
+
+    let state = gain(&mut world, 30).map(|(state, _)| state);
+    assert_eq!(state, Some(QuestState::Finished));
 }
 
 #[test]
@@ -2066,6 +2118,40 @@ fn talk_2402102_alone_finishes_a_forced_2402101() {
     let book = world.get::<QuestBook>(player).unwrap();
     let state = book.quest(BACK_PAIN_STEP).map(|quest| quest.state);
     assert_eq!(state, Some(QuestState::Finished));
+}
+
+/// The first step of the third piece of intel, behind one of two talks.
+const INTEL_STEP: QuestId = QuestId(7604401);
+/// Begins only before 7603704 is finished, `INTEL_LATE_TALK` only after.
+const INTEL_EARLY_TALK: TalkId = TalkId(7604401);
+const INTEL_LATE_TALK: TalkId = TalkId(7604403);
+
+#[test]
+fn either_talk_alone_finishes_a_forced_7604401() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+    let row = data.quest().subs.get(INTEL_STEP);
+    if row.is_none_or(|row| row.accept.is_none()) {
+        eprintln!("skipped: the pack has no accept row for {INTEL_STEP}");
+        return;
+    }
+
+    for talk in [INTEL_EARLY_TALK, INTEL_LATE_TALK] {
+        let (registry, mut world, mut react) = server(data.clone());
+        let player = registry
+            .restore_player(&mut world, UID, &SaveEnvelope::default(), WorldRole::Owner)
+            .unwrap();
+
+        force_accept(&mut world, player, INTEL_STEP, Gate::Skip).unwrap();
+        settled(&mut world, &registry, &mut react);
+        on_talk(&mut world, player, NPC, talk).unwrap();
+        settled(&mut world, &registry, &mut react);
+
+        let book = world.get::<QuestBook>(player).unwrap();
+        let state = book.quest(INTEL_STEP).map(|quest| quest.state);
+        assert_eq!(state, Some(QuestState::Finished), "talk {talk}");
+    }
 }
 
 /// Steps finishing on the talks one dialog branches into, `LOGIC_OR` by assumption.

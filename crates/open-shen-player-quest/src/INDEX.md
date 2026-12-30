@@ -58,7 +58,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `cond/exploration.rs`: Through `WorldReads`, each needing feature-exploration:
   `CITY_LEVEL_EQUAL_GREATER` (a city with no record fails), `CITY_REPUTATION_REQUEST` (the
   accepting quest is on an accepted city request), `ARANARA_COLLECTION_STATE_EQ` (type, id and
-  state; an invalid pair fails).
+  state; an invalid pair fails) and the recovered `INTELLIGENCE_SHOP_ITEM_HAS_BOUGHT` (a piece of
+  intel) and `CURATORIUM_INTELLIGENCE_FINISH_SCAN` (a scanned NPC, by a certain avatar unless 0).
 - `cond/gcg.rs`: `GCG_EXP_OVERFLOW` through `WorldReads` (official `isExpOverflow` of the
   level in `params[0]`), needing feature-gcg.
 - `cond/items.rs`: `PACK_HAVE_ITEM`, `ITEM_NUM_LESS_THAN`, `HISTORY_GOT_ANY_ITEM`, and the
@@ -83,7 +84,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `IN_VEHICLE_BY_FEATURETAG` (the ridden vehicle's gadget or tag, 0 riding none),
   `GROUP_GADGET_STATE_EQUALS` (through `WorldReads::gadget_state`) and the five recovered
   `PLAYER_*_AVATAR` kinds (an avatar id or a feature tag of the avatar row's tag group; trial and
-  mirror avatars count when `params[2]` is positive, fallen team members when `params[3]` is).
+  mirror avatars count when `params[2]` is positive, fallen team members when `params[3]` is) and
+  the recovered `AVATAR_FETTER_EQUAL_GREATER` (a held avatar's friendship level).
 - `cond/state.rs`: `STATE_EQUAL`, `STATE_NOT_EQUAL` (a quest never accepted reads `None`; the
   recovered `QUEST_STATE_NOT_EQUAL` runs it too), the recovered `STATE_INTERVAL` (`params[0]`
   started or finished, `params[1]` not finished or failed) and the assumed
@@ -98,7 +100,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   the three `IRODORI_*` contents (set to 1 on their own event's theme id) and the recovered
   `ACTIVITY_END` (the schedule `params[0]` has ended, at the refresh or on an activity settle)
   and the assumed `EXHIBITION_ACCUMULATE_GT_EQ` (progress set to the exhibition's accumulable
-  value, on its write or at the refresh; the gate refuses its main while the id has no row).
+  value, on its write or at the refresh; one that counts an item's gains instead adds each gain
+  while the step runs; the gate refuses its main while the id has no row); `gained_counts`, what
+  such contents of a step counted so far.
 - `content/client.rs`: `FINISH_PLOT`, `NOT_FINISH_PLOT`.
 - `content/craft.rs`: `UNLOCKED_RECIPE` and `NOT_UNLOCKED_RECIPE` (the recipes in `param_str`,
   feature-craft's learned recipes through `WorldReads`; 1 once every listed one is learned, or
@@ -405,7 +409,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   that finds the main running doesn't ask, nor a failed step going back to one with no begin exec),
   `settle` (official `checkAndUpdateState`), every state change as a content event, and the
   `Login` refresh that refreshes contents, clears the last dungeon settles, rolls each main back
-  to its last live rewind step, accepts entrances and children whose conds hold, and
+  to its last live rewind step (its item gain counts kept by `QuestOp::KeepGain`), accepts entrances
+  and children whose conds hold, and
   `start_all` (official `tryStartAllQuest`, at login and on every level-up), and
   `retry_start_rollbacks` (a step refused for its start rollback accepted again once its start
   would hold).
@@ -519,7 +524,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `Payee` picking the host or guest reason) and `RandTaskHooks` (the seam's encounter finish).
 - `reads.rs`: `WorldReads`, the location, level tag, gadget state, game clock, group scene, group
   position, current avatar on scene, current avatar dead, group reach, current dungeon, dummy point,
-  own world, city level, reputation request, Aranara state, activity cond, activity schedule,
+  own world, city level, reputation request, Aranara state, bought intel, scanned NPC, activity cond, activity schedule,
   activity open, activity quest content, exhibition accumulable value, learned recipe, achievement
   status, shop sell-out, widget slot, quick-use widget, current vehicle, Invokation exp overflow, group region and
   talked-to gadget reads the seam installs.
@@ -612,7 +617,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   transfer; a region enter only
   `PLAYER_ENTER_REGION` accepts, for a region an accept cond names; a city level re-checks
   `CITY_LEVEL_EQUAL_GREATER` accepts before its content update, an Aranara state only
-  `ARANARA_COLLECTION_STATE_EQ` accepts, a climate area change only `CUR_CLIMATE` accepts, an
+  `ARANARA_COLLECTION_STATE_EQ` accepts, an intel purchase or an NPC scan only the two
+  intelligence accepts, a climate area change only `CUR_CLIMATE` accepts, an
   activity open only `PERSONAL_LINE_UNLOCK` accepts (official
   `refreshActivity`), an activity settle only `ACTIVITY_END` accepts, an exp overflow only
   `GCG_EXP_OVERFLOW` accepts), `lua_notify` (official `onLuaNotifyQuest`: the content update, then

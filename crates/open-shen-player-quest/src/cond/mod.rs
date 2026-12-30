@@ -95,6 +95,18 @@ const fn recovered(kind: QuestCondType, eval: fn(&CondCx, &QuestCond) -> bool) -
     }
 }
 
+const fn recovered_exploration(
+    kind: QuestCondType,
+    eval: fn(&CondCx, &QuestCond) -> bool,
+) -> CondHandler {
+    CondHandler {
+        kind,
+        needs: Needs::Plugin(EXPLORATION),
+        provenance: Provenance::Recovered,
+        eval,
+    }
+}
+
 /// Sorted by kind, the enum's declaration order, which a test keeps.
 pub(crate) static CONDS: &[CondHandler] = &[
     official(QuestCondType::StateEqual, state::state_equal),
@@ -238,6 +250,18 @@ pub(crate) static CONDS: &[CondHandler] = &[
     recovered(
         QuestCondType::PlayerTeamNotContainsAvatar,
         player::player_team_not_contains_avatar,
+    ),
+    recovered_exploration(
+        QuestCondType::IntelligenceShopItemHasBought,
+        exploration::intelligence_shop_item_has_bought,
+    ),
+    recovered_exploration(
+        QuestCondType::CuratoriumIntelligenceFinishScan,
+        exploration::curatorium_intelligence_finish_scan,
+    ),
+    recovered(
+        QuestCondType::AvatarFetterEqualGreater,
+        player::avatar_fetter_equal_greater,
     ),
     recovered(
         QuestCondType::ReputationSnezTaskActive,
@@ -450,7 +474,7 @@ mod tests {
     ];
 
     /// Post-3.4 rows recovered from the client's talk cond evaluator, or from their content sibling.
-    const RECOVERED_CONDS: [QuestCondType; 21] = [
+    const RECOVERED_CONDS: [QuestCondType; 22] = [
         QuestCondType::PackHaveAnyItem,
         QuestCondType::StateInterval,
         QuestCondType::ItemNumEqual,
@@ -471,6 +495,7 @@ mod tests {
         QuestCondType::PlayerCurrentNotAvatar,
         QuestCondType::PlayerTeamContainsAvatar,
         QuestCondType::PlayerTeamNotContainsAvatar,
+        QuestCondType::AvatarFetterEqualGreater,
         QuestCondType::ReputationSnezTaskActive,
     ];
 
@@ -479,6 +504,12 @@ mod tests {
         QuestCondType::CityLevelEqualGreater,
         QuestCondType::CityReputationRequest,
         QuestCondType::AranaraCollectionStateEq,
+    ];
+
+    /// Rows over feature-exploration's intelligence shop.
+    const INTELLIGENCE_CONDS: [QuestCondType; 2] = [
+        QuestCondType::IntelligenceShopItemHasBought,
+        QuestCondType::CuratoriumIntelligenceFinishScan,
     ];
 
     const EXPLORATION_CONTENTS: [QuestContentType; 1] = [QuestContentType::CityLevelUp];
@@ -743,6 +774,7 @@ mod tests {
                 + TASK_CONDS.len()
                 + RECOVERED_CONDS.len()
                 + EXPLORATION_CONDS.len()
+                + INTELLIGENCE_CONDS.len()
                 + ACTIVITY_CONDS.len()
                 + GCG_CONDS.len()
         );
@@ -841,6 +873,18 @@ mod tests {
         for kind in TOWER_CONTENTS {
             let entry = Handlers::BUILT
                 .content(kind)
+                .map(|handler| (handler.needs, handler.provenance));
+            assert_eq!(entry, wanted, "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn the_intelligence_conds_are_recovered_and_need_feature_exploration() {
+        let wanted = Some((Needs::Plugin("feature-exploration"), Provenance::Recovered));
+
+        for kind in INTELLIGENCE_CONDS {
+            let entry = Handlers::BUILT
+                .cond(kind)
                 .map(|handler| (handler.needs, handler.provenance));
             assert_eq!(entry, wanted, "{kind:?}");
         }

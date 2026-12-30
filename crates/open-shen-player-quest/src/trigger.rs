@@ -125,6 +125,8 @@ pub enum QuestTrigger {
     },
     /// Only accept checks hear it.
     AranaraState,
+    /// An NPC scanned or intel bought, heard only by accept checks.
+    Intelligence,
     /// On a new climate area id, heard only by accept checks.
     ClimateArea,
     /// A region entered, to the avatar's player.
@@ -254,6 +256,15 @@ pub fn trigger(world: &mut World, player: Entity, trigger: QuestTrigger) {
         }
         QuestTrigger::AranaraState => {
             accept_by_cond(world, player, QuestCondType::AranaraCollectionStateEq, None);
+            return;
+        }
+        QuestTrigger::Intelligence => {
+            for kind in [
+                QuestCondType::IntelligenceShopItemHasBought,
+                QuestCondType::CuratoriumIntelligenceFinishScan,
+            ] {
+                accept_by_cond(world, player, kind, None);
+            }
             return;
         }
         QuestTrigger::ClimateArea => {
@@ -480,6 +491,13 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
         PlayerEventKind::PropChanged { prop: PlayerProp::WorldLevelLimit, .. } => {
             accept_by_cond(world, player, QuestCondType::WorldLevelReach, None);
         }
+        PlayerEventKind::AvatarObtained { .. } => {
+            accept_by_cond(world, player, QuestCondType::PlayerHaveAvatar, None);
+            accept_by_cond(world, player, QuestCondType::AvatarFetterEqualGreater, None);
+        }
+        PlayerEventKind::FetterLevelUp { .. } => {
+            accept_by_cond(world, player, QuestCondType::AvatarFetterEqualGreater, None);
+        }
         PlayerEventKind::ElementChanged { .. } => {
             accept_by_cond(world, player, QuestCondType::AvatarElementEqual, None);
             accept_by_cond(world, player, QuestCondType::AvatarElementNotEqual, None);
@@ -513,7 +531,7 @@ fn item_changed(world: &mut World, player: Entity, item: ItemId, change: ItemCha
 mod tests {
     use std::collections::BTreeMap;
 
-    use open_shen_player_core::avatar::AvatarDepots;
+    use open_shen_player_core::avatar::{self, AddNotify, AvatarDepots, AvatarFetter};
     use open_shen_player_core::basic::set_prop;
     use open_shen_player_core::item::{Cost, check_cost, grant, pay};
     use open_shen_player_core::team::facts::WorldFacts;
@@ -529,12 +547,13 @@ mod tests {
     use crate::reads::WorldReads;
     use crate::state::QuestState;
     use crate::testing::{
-        ACTIVITY_END_QUEST, ARANARA_QUEST, CAN_CHANGE_QUEST, CITY_QUEST, CLIMATE_QUEST,
+        ACTIVITY_END_QUEST, AMBER, ARANARA_QUEST, CAN_CHANGE_QUEST, CITY_QUEST, CLIMATE_QUEST,
         COMMON_DEPOT, CRICKET, CRICKET_OR_QUEST, CRICKET_QUEST, ELEMENT_QUEST, ENDED_SCHEDULE,
-        FAN_FOLLOW, FAN_GATE, FAN_STEPS, GCG_LOCK_LEVEL, GCG_QUEST, GLOBAL_NOT_QUEST,
-        HISTORY_QUEST, Harness, INTERVAL_QUEST, ITEM_COUNT_QUEST, LUA_QUEST, MAIN, MATERIAL,
-        PRESENT_QUEST, PRESENT_STEP, QUEST, REGION, REGION_GROUP, REGION_QUEST, ROOM_QUEST,
-        TAG_QUEST, TRAVELER, UID, VAR_READER_QUEST, WIND_DEPOT, WORLD_LEVEL_QUEST, fan_step, plot,
+        FAN_FOLLOW, FAN_GATE, FAN_STEPS, FETTER_QUEST, GAIN_COUNT_QUEST, GCG_LOCK_LEVEL, GCG_QUEST,
+        GLOBAL_NOT_QUEST, HAVE_AVATAR_QUEST, HISTORY_QUEST, Harness, INTEL_QUEST, INTERVAL_QUEST,
+        ITEM_COUNT_QUEST, LUA_QUEST, MAIN, MATERIAL, PRESENT_QUEST, PRESENT_STEP, QUEST, REGION,
+        REGION_GROUP, REGION_QUEST, ROOM_QUEST, SCANNED_QUEST, TAG_QUEST, TRAVELER, UID,
+        VAR_READER_QUEST, WIND_DEPOT, WORLD_LEVEL_QUEST, fan_step, plot,
     };
     use crate::vars::{VarOp, VarWrite, set_global_var, write_quest_vars};
 
@@ -635,6 +654,31 @@ mod tests {
             state(&harness.world, harness.player, ARANARA_QUEST),
             QuestState::Unfinished
         );
+    }
+
+    #[test]
+    fn a_purchase_or_a_scan_accepts_quests_waiting_on_it() {
+        let mut harness = with_built_conds();
+        let player = harness.player;
+        let told = |harness: &mut Harness| {
+            trigger(&mut harness.world, player, QuestTrigger::Intelligence);
+            harness.settle();
+            [INTEL_QUEST, SCANNED_QUEST].map(|quest| harness.book().quest(quest).is_some())
+        };
+
+        assert_eq!(told(&mut harness), [false, false]);
+
+        harness.world.insert_resource(WorldReads {
+            intelligence_bought: |_, _, goods| goods == 4,
+            ..WorldReads::default()
+        });
+        assert_eq!(told(&mut harness), [true, false]);
+
+        harness.world.insert_resource(WorldReads {
+            intelligence_scanned_by: |_, _, npc| (npc == 670_005).then_some(AMBER),
+            ..WorldReads::default()
+        });
+        assert_eq!(told(&mut harness), [true, true]);
     }
 
     #[test]
@@ -1033,6 +1077,108 @@ mod tests {
 
         assert_eq!(
             state(&harness.world, harness.player, HISTORY_QUEST),
+            QuestState::Unfinished
+        );
+    }
+
+    fn gain(harness: &mut Harness, count: u32) {
+        let line = ItemCount { item: MATERIAL, count };
+        let reason = ActionReasonType::GM.into();
+        grant(&mut harness.world, harness.player, &[line], reason);
+        harness.settle();
+    }
+
+    fn accept_gain_count(harness: &mut Harness) {
+        harness.push(QuestOp::Accept {
+            quest: GAIN_COUNT_QUEST,
+            source: AcceptSource::Gm,
+            gate: Gate::Skip,
+        });
+    }
+
+    fn gained(harness: &Harness) -> (QuestState, u32) {
+        let quest = harness.book().quest(GAIN_COUNT_QUEST).unwrap();
+        (quest.state, quest.finish_progress[0])
+    }
+
+    #[test]
+    fn an_item_gain_exhibition_counts_only_what_came_in_since_the_step_began() {
+        let mut harness = Harness::new();
+        gain(&mut harness, 2);
+
+        accept_gain_count(&mut harness);
+        assert_eq!(gained(&harness), (QuestState::Unfinished, 0));
+        gain(&mut harness, 2);
+        assert_eq!(gained(&harness), (QuestState::Unfinished, 2));
+
+        let cost = Cost(vec![ItemCount { item: MATERIAL, count: 3 }]);
+        let reason = ActionReasonType::QUEST_ITEM;
+        let token = check_cost(&harness.world, harness.player, &cost, reason).unwrap();
+        pay(&mut harness.world, token);
+        harness.settle();
+        harness.login();
+        assert_eq!(gained(&harness), (QuestState::Unfinished, 2));
+
+        gain(&mut harness, 1);
+        assert_eq!(gained(&harness).0, QuestState::Finished);
+    }
+
+    #[test]
+    fn an_item_gain_exhibition_starts_over_with_its_step() {
+        let mut harness = Harness::new();
+        accept_gain_count(&mut harness);
+        gain(&mut harness, 2);
+
+        harness.push(QuestOp::Remove {
+            quest: GAIN_COUNT_QUEST,
+            tell: Tell::Client,
+            kind: RemoveKind::Rollback,
+        });
+        accept_gain_count(&mut harness);
+
+        assert_eq!(gained(&harness), (QuestState::Unfinished, 0));
+    }
+
+    fn obtain_amber(harness: &mut Harness) -> Entity {
+        let (world, player) = (&mut harness.world, harness.player);
+        avatar::obtain(
+            world,
+            player,
+            AMBER,
+            ActionReasonType::NONE,
+            AddNotify::Skip,
+        );
+        harness.settle();
+
+        avatar::by_id(&harness.world, harness.player, AMBER).unwrap()
+    }
+
+    #[test]
+    fn a_rising_friendship_accepts_quests_waiting_on_that_level() {
+        let mut harness = with_built_conds();
+        let amber = obtain_amber(&mut harness);
+        let player = harness.player;
+        let mut befriend = |level| {
+            let fetter = AvatarFetter { level, ..AvatarFetter::default() };
+            harness.world.entity_mut(amber).insert(fetter);
+            let kind = PlayerEventKind::FetterLevelUp { guid: Guid(1), level };
+            on_player_event(&mut harness.world, &PlayerEvent { uid: UID, player, kind });
+            harness.settle();
+            harness.book().quest(FETTER_QUEST).map(|quest| quest.state)
+        };
+
+        assert_eq!(befriend(2), None);
+        assert_eq!(befriend(4), Some(QuestState::Unfinished));
+    }
+
+    #[test]
+    fn a_new_avatar_accepts_quests_waiting_on_it() {
+        let mut harness = with_built_conds();
+
+        obtain_amber(&mut harness);
+
+        assert_eq!(
+            state(&harness.world, harness.player, HAVE_AVATAR_QUEST),
             QuestState::Unfinished
         );
     }

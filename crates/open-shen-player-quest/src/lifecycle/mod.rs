@@ -20,8 +20,9 @@ use tracing::{debug, warn};
 
 use crate::chapter;
 use crate::cond::{CondCx, eval_conds};
+use crate::content::activity::gained_counts;
 use crate::content::world::scene::{arrival_range, room_range, scene_range};
-use crate::content::{self, ContentEvent};
+use crate::content::{self, ContentEvent, ContentList};
 use crate::error::QuestError;
 use crate::event::{ParentQuestStateChanged, QuestStateChanged};
 use crate::exec::{ExecParams, drop_held, run_execs, unlock_quest_team};
@@ -86,6 +87,11 @@ pub(crate) fn run(world: &mut World, player: Entity, op: QuestOp) {
         QuestOp::LoginRollback { main, to } => {
             let mode = RewindMove::Deferred;
             rollback_parent(world, player, main, to, mode, Rollback::Login)
+        }
+        QuestOp::KeepGain { quest, index, count } => {
+            content::set_progress(world, player, quest, ContentList::Finish, index, count);
+            check_state(world, player, quest);
+            Ok(())
         }
         QuestOp::CondMeet => {
             crate::cond::meet::flush(world, player);
@@ -1053,7 +1059,18 @@ fn rollback_parent(
     // At login a done step with nothing live after it stays done, so it isn't offered again.
     let done = target == Some(QuestState::Finished) && !has_begin_exec(world, to);
     if !(rollback == Rollback::Login && nothing_after && done) {
+        // What a one-time reward paid can't come in again, so a login keeps it counted.
+        let gains = match rollback {
+            Rollback::Login => gained_counts(world, player, to),
+            Rollback::InPlay => Vec::new(),
+        };
+        let keeps =
+            gains
+                .into_iter()
+                .map(|(index, count)| QuestOp::KeepGain { quest: to, index, count });
+
         accept_again(world, player, to, forced);
+        push_all(world, player, keeps);
     }
 
     rewind::restore_vars(world, player, main, to);

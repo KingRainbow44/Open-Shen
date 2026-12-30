@@ -102,6 +102,12 @@ pub(crate) enum QuestOp {
         main: MainQuestId,
         to: QuestId,
     },
+    /// Puts back what a finish content counted before the login's rollback started its step over.
+    KeepGain {
+        quest: QuestId,
+        index: usize,
+        count: u32,
+    },
     /// Updates the cond meet status over the quests checked since the last one.
     CondMeet,
     /// Accepts a random parent quest that `random::accept` registered.

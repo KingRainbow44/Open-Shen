@@ -110,6 +110,11 @@ message IceCreaturePickBin
   field 1 creature_id uint32 implicit
   field 2 gadget_id uint32 implicit
   field 3 auto_replace uint32 implicit
+message IntelligenceCompBin
+  field 1 scanned ScannedNpcBin repeated
+  field 2 bought uint32 repeated
+  field 3 week_scans uint32 implicit
+  field 4 last_refresh_ms uint64 implicit
 message InvestigationBin
   field 1 id uint32 implicit
   field 2 progress uint32 implicit
@@ -190,6 +195,9 @@ message RoutineTypeBin
   field 2 finished_num uint32 implicit
   field 3 last_refresh_time uint32 implicit
   field 4 routines RoutineBin repeated
+message ScannedNpcBin
+  field 1 id uint32 implicit
+  field 2 avatar_id uint32 implicit
 message TribeBin
   field 1 tribe_id uint32 implicit
   field 2 level uint32 implicit

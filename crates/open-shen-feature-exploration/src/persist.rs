@@ -7,8 +7,8 @@ use open_shen_proto::game::{IceCreatureAutoReplaceType, RegionSearchState};
 use open_shen_protobuf::Message;
 use open_shen_resources::{HuntingDifficulty, RegionalPlayVarType};
 use open_shen_types::{
-    ConfigId, GadgetId, GroupId, Guid, ItemId, MainQuestId, PointId, QuestId, SceneId, UnixMillis,
-    Vec3,
+    AvatarId, ConfigId, GadgetId, GroupId, Guid, ItemId, MainQuestId, PointId, QuestId, SceneId,
+    UnixMillis, Vec3,
 };
 
 use crate::CityId;
@@ -19,6 +19,7 @@ use crate::city::reputation::{CityReputation, Reputation};
 use crate::city::{Cities, CityRecord};
 use crate::ice_creature::IceMaterial;
 use crate::ice_creature::build::{BuiltCreature, IceCreatures, Pick};
+use crate::intelligence::Intelligence;
 use crate::investigation::{ChapterRecord, Investigations};
 use crate::natlan::bounty::{NatlanBounties, TakenBounty};
 use crate::natlan::donation::{DonationSlot, NatlanDonations};
@@ -40,12 +41,12 @@ use crate::proto::{
     CitiesCompBin, CityBin, CityReputationBin, CityReputationRequestBin, DeathZoneBin,
     DeathZoneCompBin, ExploreCompBin, FishingCompBin, GroupLinkBundleBin, GroupLinkCompBin,
     GroupLinkFinishBin, HuntingCompBin, HuntingOfferBin, HuntingPairBin, IceCreatureCompBin,
-    IceCreaturePickBin, InvestigationBin, InvestigationCompBin, NatlanBountyCompBin,
-    NatlanDonationCompBin, NatlanDonationSlotBin, OfferingBin, OfferingsCompBin, PariPointBin,
-    RegionSearchBin, RegionSearchChangeBin, RegionSearchCompBin, RegionSearchPendingBin,
-    RegionSearchPlayBin, RegionSearchRegionBin, RegionalPlayCompBin, RegionalPlayVarBin,
-    ReputationCompBin, RoutineBin, RoutineCompBin, RoutineTypeBin, TribeBin, TribesCompBin,
-    VectorBin,
+    IceCreaturePickBin, IntelligenceCompBin, InvestigationBin, InvestigationCompBin,
+    NatlanBountyCompBin, NatlanDonationCompBin, NatlanDonationSlotBin, OfferingBin,
+    OfferingsCompBin, PariPointBin, RegionSearchBin, RegionSearchChangeBin, RegionSearchCompBin,
+    RegionSearchPendingBin, RegionSearchPlayBin, RegionSearchRegionBin, RegionalPlayCompBin,
+    RegionalPlayVarBin, ReputationCompBin, RoutineBin, RoutineCompBin, RoutineTypeBin,
+    ScannedNpcBin, TribeBin, TribesCompBin, VectorBin,
 };
 
 /// The owner's camps, so a guest neither loads nor overwrites them.
@@ -286,6 +287,52 @@ pub const ICE_CREATURE: PersistEntry = PersistEntry {
         Ok(())
     },
 };
+
+pub const INTELLIGENCE: PersistEntry = PersistEntry {
+    tag: "feature-exploration/intelligence",
+    scope: PersistScope::Player,
+    schema: SchemaVersion(1),
+    steps: &[],
+    changed: |cx| changed_on_root::<Intelligence>(cx),
+    save: |cx, out| {
+        let intelligence = cx.root().get::<Intelligence>().cloned().unwrap_or_default();
+        intelligence_to_bin(&intelligence).encode(out);
+        Ok(())
+    },
+    load: |cx, bytes| {
+        let root = cx.root();
+        let loaded = intelligence_from_bin(IntelligenceCompBin::decode(bytes)?);
+        cx.world().entity_mut(root).insert(loaded);
+        Ok(())
+    },
+};
+
+fn intelligence_to_bin(record: &Intelligence) -> IntelligenceCompBin {
+    let scanned = record.scanned.iter().map(|(&id, avatar)| ScannedNpcBin {
+        id,
+        avatar_id: avatar.0,
+        ..ScannedNpcBin::default()
+    });
+    IntelligenceCompBin {
+        scanned: scanned.collect(),
+        bought: record.bought.iter().copied().collect(),
+        week_scans: record.week_scans,
+        last_refresh_ms: record.last_refresh.0,
+        ..IntelligenceCompBin::default()
+    }
+}
+
+fn intelligence_from_bin(bin: IntelligenceCompBin) -> Intelligence {
+    let scanned = bin.scanned.into_iter();
+    Intelligence {
+        scanned: scanned
+            .map(|npc| (npc.id, AvatarId(npc.avatar_id)))
+            .collect(),
+        bought: bin.bought.into_iter().collect(),
+        week_scans: bin.week_scans,
+        last_refresh: UnixMillis(bin.last_refresh_ms),
+    }
+}
 
 /// The ones that go with their builder stay out of the save.
 fn ice_creatures_to_bin(held: IceMaterial, creatures: &IceCreatures) -> IceCreatureCompBin {
@@ -1428,6 +1475,20 @@ mod tests {
 
         assert_eq!(loaded, bounties);
         assert_eq!(loaded_empty, empty);
+    }
+
+    #[test]
+    fn intelligence_round_trips() {
+        let record = Intelligence {
+            scanned: BTreeMap::from([(670001, AvatarId(10000122)), (670005, AvatarId(10000124))]),
+            bought: BTreeSet::from([1, 4]),
+            week_scans: 2,
+            last_refresh: UnixMillis(1_795_003_200_000),
+        };
+
+        let loaded = intelligence_from_bin(decode(intelligence_to_bin(&record)));
+
+        assert_eq!(loaded, record);
     }
 
     #[test]

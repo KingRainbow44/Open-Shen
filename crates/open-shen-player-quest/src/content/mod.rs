@@ -1,6 +1,6 @@
 //! Finish and fail content handlers, keyed by `QuestContentType`, and the progress they move.
 
-mod activity;
+pub(crate) mod activity;
 mod client;
 mod craft;
 mod gcg;

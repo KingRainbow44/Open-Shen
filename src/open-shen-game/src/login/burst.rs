@@ -54,6 +54,8 @@ pub const RANK_GCG: LoginRank = LoginRank(6800);
 pub const RANK_TRIBE: LoginRank = LoginRank(6900);
 /// No 3.4 component: the ice creatures came with Snezhnaya.
 pub const RANK_ICE_CREATURE: LoginRank = LoginRank(6950);
+/// No 3.4 component: the intel came with Nefer.
+pub const RANK_INTELLIGENCE: LoginRank = LoginRank(6960);
 /// No 3.4 component: the Theater came later still.
 pub const RANK_ROLE_COMBAT: LoginRank = LoginRank(7000);
 /// No 3.4 component: Envisaged Echoes came with the Theater's later seasons.
@@ -65,7 +67,7 @@ mod tests {
 
     use super::*;
 
-    const ALL: [LoginRank; 48] = [
+    const ALL: [LoginRank; 49] = [
         RANK_BASIC,
         RANK_ITEM,
         RANK_AVATAR,
@@ -112,6 +114,7 @@ mod tests {
         RANK_GCG,
         RANK_TRIBE,
         RANK_ICE_CREATURE,
+        RANK_INTELLIGENCE,
         RANK_ROLE_COMBAT,
         RANK_CHAR_MASTER,
     ];

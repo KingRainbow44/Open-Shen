@@ -246,8 +246,9 @@ and info hooks, and the moderation callout.
   `BlossomChestOpened` to its claimer's watchers) and the `GrantBlossomBagReward` executor (one
   roll to each player whose current avatar stands within `CONST_VALUE_BLOSSOM_BAG_REWARD_RADIUS`
   of the group, granted with the stack limit);
-  with player-quest, `CityLevelChanged` and `AranaraStateChanged` as quest triggers, the
-  `SetAranaraCollection` executor and the city, request and Aranara `WorldReads`; the
+  with player-quest, `CityLevelChanged`, `AranaraStateChanged` and `IntelligenceChanged` as quest
+  triggers, the `SetAranaraCollection` executor and the city, request, Aranara and intelligence
+  `WorldReads`; the
   `GroupLinkReads` (with feature-activity, the schedule of a record inside its window) and `ActivitySettled`
   unregistering the settled activity's group link bundles; with feature-activity also the
   blossom activity cond read (official `isActivityCondMeet`) and 062's `ActivityCondChanged` to

@@ -1,9 +1,13 @@
 //! Activity contents over feature-activity's per-record counters, read through `WorldReads`.
 
-use open_shen_resources::QuestContent;
+use open_shen_ecs::prelude::*;
+use open_shen_resources::{QuestContent, QuestContentType};
+use open_shen_types::{ItemId, QuestId};
 
-use super::{ContentCx, ContentEvent, Step, first_is};
+use super::{ContentCx, ContentEvent, ItemChange, Step, first_is};
 use crate::reads::WorldReads;
+use crate::state::QuestBook;
+use crate::tables;
 use crate::trigger::{IrodoriKind, QuestTrigger};
 
 /// `params` is exactly the activity and the key, and the counter adds 1.
@@ -66,23 +70,64 @@ fn schedule_ended(cx: &ContentCx, content: &QuestContent) -> bool {
 }
 
 /// Assumed: `params[0]` an exhibition, progress its accumulable value, so `count` is the bar.
+///
+/// One that counts an item's gains does so in the step itself, from the step's start on.
 pub(super) fn exhibition_accumulate_gt_eq(
-    _: &ContentCx,
+    cx: &ContentCx,
     content: &QuestContent,
     event: &ContentEvent,
 ) -> Option<Step> {
-    let ContentEvent::World(QuestTrigger::ExhibitionAccumulated { exhibition_id, accumulable }) =
-        *event
-    else {
-        return None;
+    match *event {
+        ContentEvent::World(QuestTrigger::ExhibitionAccumulated { exhibition_id, accumulable }) => {
+            first_is(content, exhibition_id).then_some(Step::Set(accumulable))
+        }
+        ContentEvent::Item { item, change: ItemChange::Obtained(count), .. } => {
+            (gained_item(cx.world, content) == Some(item)).then_some(Step::Add(count))
+        }
+        _ => None,
+    }
+}
+
+fn gained_item(world: &World, content: &QuestContent) -> Option<ItemId> {
+    let exhibition_id = u32::try_from(*content.params.first()?).ok()?;
+    let data = tables(world);
+
+    data.try_activity()?.exhibition.gained_item(exhibition_id)
+}
+
+/// What the item gain contents of a step in the book counted, each with its place in the list.
+pub(crate) fn gained_counts(world: &World, player: Entity, quest: QuestId) -> Vec<(usize, u32)> {
+    let data = tables(world);
+    let row = data.quest().subs.get(quest);
+    let live = world
+        .get::<QuestBook>(player)
+        .and_then(|book| book.quest(quest));
+    let (Some(row), Some(live)) = (row, live) else {
+        return Vec::new();
     };
-    first_is(content, exhibition_id).then_some(Step::Set(accumulable))
+
+    let mut counts = Vec::new();
+    let counters = row.finish_cond.iter().zip(&live.finish_progress);
+    for (index, (content, &count)) in counters.enumerate() {
+        let is_exhibition =
+            content.kind.known() == Some(QuestContentType::ExhibitionAccumulateGtEq);
+        if is_exhibition && gained_item(world, content).is_some() {
+            counts.push((index, count));
+        }
+    }
+
+    counts
 }
 
 pub(super) fn exhibition_accumulate_gt_eq_now(
     cx: &ContentCx,
     content: &QuestContent,
 ) -> Option<u32> {
+    // A login must not write over what the step counted.
+    if gained_item(cx.world, content).is_some() {
+        return None;
+    }
+
     let exhibition_id = u32::try_from(*content.params.first()?).ok()?;
     (WorldReads::of(cx.world).exhibition_accumulable)(cx.world, cx.player, exhibition_id)
 }
@@ -143,16 +188,13 @@ fn activity_and_key(content: &QuestContent) -> Option<(u32, u32)> {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_ecs::prelude::*;
-    use open_shen_resources::QuestContentType;
-
     use super::*;
     use crate::testing::{Harness, MAIN, QUEST, content};
 
     #[test]
     fn an_exhibition_content_follows_its_accumulable_value() {
         let mut harness = Harness::new();
-        let gallery = content(QuestContentType::ExhibitionAccumulateGtEq, &[13502001, 0]);
+        let gallery = content(QuestContentType::ExhibitionAccumulateGtEq, &[11601001, 0]);
         let accumulated = |exhibition_id, accumulable| {
             ContentEvent::World(QuestTrigger::ExhibitionAccumulated { exhibition_id, accumulable })
         };
@@ -160,15 +202,15 @@ mod tests {
         let unread = exhibition_accumulate_gt_eq_now(&cx(&harness), &gallery);
 
         harness.world.insert_resource(WorldReads {
-            exhibition_accumulable: |_, _, id| (id == 13502001).then_some(120),
+            exhibition_accumulable: |_, _, id| (id == 11601001).then_some(120),
             ..WorldReads::default()
         });
 
         assert_eq!(unread, None);
         let got = |event| exhibition_accumulate_gt_eq(&cx(&harness), &gallery, &event);
-        assert_eq!(got(accumulated(13502001, 300)), Some(Step::Set(300)));
-        assert_eq!(got(accumulated(13503001, 300)), None);
-        let other = content(QuestContentType::ExhibitionAccumulateGtEq, &[13503001, 0]);
+        assert_eq!(got(accumulated(11601001, 300)), Some(Step::Set(300)));
+        assert_eq!(got(accumulated(11601002, 300)), None);
+        let other = content(QuestContentType::ExhibitionAccumulateGtEq, &[11601002, 0]);
         let now = |content| exhibition_accumulate_gt_eq_now(&cx(&harness), content);
         assert_eq!(now(&gallery), Some(120));
         assert_eq!(now(&other), None);

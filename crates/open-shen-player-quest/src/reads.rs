@@ -3,7 +3,7 @@
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::achievement::Status as AchievementStatus;
 use open_shen_types::{
-    ConfigId, DungeonId, EntityId, GadgetId, GroupId, ItemId, QuestId, SceneId, Uid, Vec3,
+    AvatarId, ConfigId, DungeonId, EntityId, GadgetId, GroupId, ItemId, QuestId, SceneId, Uid, Vec3,
 };
 
 /// Wire `Achievement.Status` codes, as `WorldReads::achievement_status` returns them.
@@ -45,6 +45,10 @@ pub struct WorldReads {
     pub reputation_request: fn(&World, Entity, QuestId) -> bool,
     /// The collection state by type and id. `None` for an invalid pair.
     pub aranara_state: fn(&World, Entity, u32, u32) -> Option<u32>,
+    /// The piece of intel was bought in Nefer's shop.
+    pub intelligence_bought: fn(&World, Entity, u32) -> bool,
+    /// The avatar that scanned the NPC, by its intelligence id.
+    pub intelligence_scanned_by: fn(&World, Entity, u32) -> Option<AvatarId>,
     /// Whether any opening activity listing the cond has it met.
     pub activity_cond_met: fn(&World, Entity, u32) -> bool,
     /// Whether any opening activity listing the cond has it expired.
@@ -102,6 +106,8 @@ impl Default for WorldReads {
             city_level: |_, _, _| None,
             reputation_request: |_, _, _| false,
             aranara_state: |_, _, _, _| None,
+            intelligence_bought: |_, _, _| false,
+            intelligence_scanned_by: |_, _, _| None,
             activity_cond_met: |_, _, _| false,
             activity_cond_expired: |_, _, _| false,
             activity_schedule_cond_met: |_, _, _, _| false,

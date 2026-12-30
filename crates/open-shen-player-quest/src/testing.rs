@@ -73,11 +73,12 @@ use crate::{
     state::{ParentQuest, ParentQuestState, QuestBook, QuestState},
 };
 use open_shen_resources::{
-    AbilityTables, AssignmentRow, AssignmentRules, AssignmentStageRow, AssignmentTables,
-    BargainRow, FeatureTagGroupRow, FeatureTagGroups, GivingMethod, GivingRow, GivingTables,
-    GivingType, GlassesChatTables, GlassesMessageRow, GlassesOptionRow, HolySoilRegionRow,
-    ItemLimitKey, ItemLimits, NpcRow, NpcTables, OutputLimit, QuestPlaceRow, RefreshPolicyRow,
-    RefreshType, ScheduleBuffRow, ScheduleCond, ScheduleCondType, ScheduleDayKind, ScheduleDayRow,
+    AbilityTables, ActivityTables, AssignmentRow, AssignmentRules, AssignmentStageRow,
+    AssignmentTables, BargainRow, ExhibitionKeyType, ExhibitionTables, FeatureTagGroupRow,
+    FeatureTagGroups, GivingMethod, GivingRow, GivingTables, GivingType, GlassesChatTables,
+    GlassesMessageRow, GlassesOptionRow, HolySoilRegionRow, ItemLimitKey, ItemLimits, NpcRow,
+    NpcTables, OutputLimit, PlayerExhibitionRow, QuestPlaceRow, RefreshPolicyRow, RefreshType,
+    ScheduleBuffRow, ScheduleCond, ScheduleCondType, ScheduleDayKind, ScheduleDayRow,
     ScheduleEffect, ScheduleEndingRow, ScheduleEventRow, ScheduleOperationRow, ScheduleOption,
     ScheduleOverallRow, ScheduleStoryRow, ScheduleTables, SubSceneryRow, TalkExec, TalkExecType,
     TalkRow, TalkTables, TeaPartyOverallRow, TeaPartyRow, TrialAvatarRow, TrialAvatarTemplateRow,
@@ -358,6 +359,24 @@ const CLIMATE_MAIN: MainQuestId = MainQuestId(952);
 /// Accepted once the world level limit reaches 1.
 pub(crate) const WORLD_LEVEL_QUEST: QuestId = QuestId(97801);
 const WORLD_LEVEL_MAIN: MainQuestId = MainQuestId(978);
+/// Accepted only by a GM: 7402526's shape, finished once 3 `MATERIAL` came in since its start.
+pub(crate) const GAIN_COUNT_QUEST: QuestId = QuestId(199_401);
+const GAIN_COUNT_MAIN: MainQuestId = MainQuestId(1994);
+/// The exhibition `GAIN_COUNT_QUEST` waits on.
+const GAIN_EXHIBITION: u32 = 13_502_001;
+/// Accepted once Amber's friendship reaches level 3.
+pub(crate) const FETTER_QUEST: QuestId = QuestId(199_501);
+const FETTER_MAIN: MainQuestId = MainQuestId(1995);
+/// Accepted once the player holds Amber.
+pub(crate) const HAVE_AVATAR_QUEST: QuestId = QuestId(199_601);
+const HAVE_AVATAR_MAIN: MainQuestId = MainQuestId(1996);
+/// Accepted once the intel goods 4 were bought.
+pub(crate) const INTEL_QUEST: QuestId = QuestId(199_701);
+const INTEL_MAIN: MainQuestId = MainQuestId(1997);
+/// Accepted once Amber scanned NPC 670005.
+pub(crate) const SCANNED_QUEST: QuestId = QuestId(199_801);
+const SCANNED_MAIN: MainQuestId = MainQuestId(1998);
+pub(crate) const AMBER: AvatarId = AvatarId(10000021);
 /// Accepted while exactly one `MATERIAL` is held, and only the built conds accept it.
 pub(crate) const ITEM_COUNT_QUEST: QuestId = QuestId(97101);
 const ITEM_COUNT_MAIN: MainQuestId = MainQuestId(971);
@@ -977,6 +996,18 @@ pub(crate) fn test_tables() -> QuestTables {
     subs.push(sub(CLIMATE_QUEST, CLIMATE_MAIN, 1, in_climate));
     let limit_reached = vec![cond(QuestCondType::WorldLevelReach, &[1])];
     subs.push(sub(WORLD_LEVEL_QUEST, WORLD_LEVEL_MAIN, 1, limit_reached));
+    let amber = i64::from(AMBER.0);
+    let close_friend = vec![cond(QuestCondType::AvatarFetterEqualGreater, &[amber, 3])];
+    subs.push(sub(FETTER_QUEST, FETTER_MAIN, 1, close_friend));
+    let bought = vec![cond(QuestCondType::IntelligenceShopItemHasBought, &[4])];
+    subs.push(sub(INTEL_QUEST, INTEL_MAIN, 1, bought));
+    let scanned = vec![cond(
+        QuestCondType::CuratoriumIntelligenceFinishScan,
+        &[670_005, amber],
+    )];
+    subs.push(sub(SCANNED_QUEST, SCANNED_MAIN, 1, scanned));
+    let holds_amber = vec![cond(QuestCondType::PlayerHaveAvatar, &[amber])];
+    subs.push(sub(HAVE_AVATAR_QUEST, HAVE_AVATAR_MAIN, 1, holds_amber));
     let in_region = vec![cond(
         QuestCondType::PlayerEnterRegion,
         &[i64::from(REGION_GROUP.0), i64::from(REGION.0), 0, 0, 0],
@@ -1051,6 +1082,17 @@ pub(crate) fn test_tables() -> QuestTables {
     subs.push(counted(ROWLESS_STEP, 1));
     subs.push(SubQuestRow { is_rewind: true, ..counted(ROWLESS_REWIND, 2) });
     let gm_only = state(QuestId(4242), QuestState::Finished);
+    let mut gain_count = sub(GAIN_COUNT_QUEST, GAIN_COUNT_MAIN, 1, gm_only.clone());
+    gain_count.is_rewind = true;
+    gain_count.finish_cond = vec![QuestContent {
+        count: 3,
+        ..content(
+            QuestContentType::ExhibitionAccumulateGtEq,
+            &[i64::from(GAIN_EXHIBITION)],
+        )
+    }];
+    subs.push(gain_count);
+
     let mut parent_wait = sub(PARENT_WAIT_QUEST, PARENT_WAIT_MAIN, 1, gm_only);
     parent_wait.finish_cond = vec![content(
         QuestContentType::ParentQuestStateEqual,
@@ -1233,6 +1275,11 @@ pub(crate) fn test_tables() -> QuestTables {
         main_row(GCG_MAIN, PlayMode::All),
         main_row(CLIMATE_MAIN, PlayMode::All),
         main_row(WORLD_LEVEL_MAIN, PlayMode::All),
+        main_row(GAIN_COUNT_MAIN, PlayMode::All),
+        main_row(FETTER_MAIN, PlayMode::All),
+        main_row(HAVE_AVATAR_MAIN, PlayMode::All),
+        main_row(INTEL_MAIN, PlayMode::All),
+        main_row(SCANNED_MAIN, PlayMode::All),
         main_row(ITEM_COUNT_MAIN, PlayMode::All),
         main_row(GLOBAL_NOT_MAIN, PlayMode::All),
         main_row(INTERVAL_MAIN, PlayMode::All),
@@ -2257,6 +2304,10 @@ pub(crate) fn test_pack() -> ResourcePack {
 
     pack.set_scene(scene_tables());
     pack.set_quest(test_tables());
+    pack.set_activity(ActivityTables {
+        exhibition: gain_exhibition(),
+        ..ActivityTables::default()
+    });
     let (gadget, ability) = vehicle_tables();
     pack.set_gadget(gadget);
     pack.set_ability(ability);
@@ -2276,6 +2327,22 @@ pub(crate) fn test_pack() -> ResourcePack {
     pack.set_npc(NpcTables { npcs: Table::from_rows("npcs", npcs).unwrap() });
 
     pack
+}
+
+/// `GAIN_EXHIBITION`, counting the gains of `MATERIAL`.
+fn gain_exhibition() -> ExhibitionTables {
+    let row = PlayerExhibitionRow {
+        id: GAIN_EXHIBITION,
+        series_id: 13_502,
+        key_type: ExhibitionKeyType::Server,
+        trigger_key: "ITEM_GAIN".into(),
+        replaceable: 0,
+        accumulable: 0,
+        is_disuse: false,
+        param: vec![String::new(), MATERIAL.0.to_string()],
+    };
+
+    ExhibitionTables::new(vec![row], vec![], vec![], vec![]).unwrap()
 }
 
 /// 45003011 a Drillhead (tags 30010, 30011), 45003021 a Hookwalker (30010, 30012), 45001001 bare.

@@ -1,6 +1,7 @@
 pub(crate) mod aranara;
 pub(crate) mod group_link;
 pub(crate) mod hunting;
+pub(crate) mod intelligence;
 pub(crate) mod region_search;
 pub(crate) mod routine;
 pub(crate) mod tribal;
