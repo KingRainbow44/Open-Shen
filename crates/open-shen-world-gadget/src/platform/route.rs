@@ -12,8 +12,8 @@ use crate::platform::{Platform, PlatformRun};
 const MIN_VELOCITY: f32 = f32::EPSILON;
 /// The simulation gives up after this many points.
 const MAX_STEPS: usize = 1000;
-/// The next reach check never waits longer.
-const MAX_CHECK_MS: u32 = 10_000;
+/// The next look never waits longer, or a rider on a long leg drives out of our sight of the platform.
+const MAX_CHECK_MS: u32 = 1_000;
 
 /// A position and euler degrees.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -100,7 +100,6 @@ pub(crate) struct SimRoute {
     kind: SceneRouteType,
     total_ms: u32,
     by_time: bool,
-    reach_trigger: bool,
     rot_type: RotType,
     /// The axis of the route's `rotAngleType`.
     angle_axis: Vec3,
@@ -142,15 +141,11 @@ impl SimRoute {
         let mut points: Vec<(SimPoint, &RouteWaypoint)> = kept
             .map(|point| (scene_point(point, route.rot_type, init_rot), point))
             .collect();
-        let reach_trigger = points
-            .iter()
-            .any(|(point, _)| point.reach_event || point.reach_stop);
         let mut built = Self {
             points: Vec::new(),
             kind: route.route_type,
             total_ms: 0,
             by_time: route.is_simulate_temp_route_by_time,
-            reach_trigger,
             rot_type: route.rot_type,
             angle_axis: angle_axis(route.rot_angle_type),
             half_built: true,
@@ -301,7 +296,6 @@ impl SimRoute {
             total_ms: route
                 .iter()
                 .fold(0u32, |total, point| total.saturating_add(point.to_next_ms)),
-            reach_trigger: route.iter().any(|point| point.reach_event),
             points: route,
             kind,
             by_time,
@@ -700,12 +694,8 @@ pub(crate) fn temp_delay_ms(route: &SimRoute, index: i32, at: Pose) -> u32 {
     }
 }
 
-/// When to look for the next reach, if ever.
+/// When to look where it is next, never again at the end of its way.
 pub(crate) fn next_check_ms(route: &SimRoute, simulated: &Simulated) -> Option<u32> {
-    if !route.reach_trigger {
-        return None;
-    }
-
     let left = if simulated.left_temp_ms != 0 {
         simulated.left_temp_ms
     } else {
@@ -1241,19 +1231,20 @@ mod tests {
         assert_eq!(next_check_ms(&route, &at(0, 0, 700)), Some(700));
         assert_eq!(next_check_ms(&route, &at(0, 400, 0)), Some(600));
         // The current point's wait is added, not the next one's.
-        assert_eq!(next_check_ms(&route, &at(1, 0, 0)), Some(4000));
+        assert_eq!(next_check_ms(&route, &at(1, 0, 0)), Some(1000));
         assert_eq!(next_check_ms(&route, &at(0, 1000, 0)), Some(1));
-        assert_eq!(next_check_ms(&route, &at(0, 1500, 0)), Some(10_000));
+        assert_eq!(next_check_ms(&route, &at(0, 1500, 0)), Some(1000));
         // Past the leg, so it looks again at once.
         assert_eq!(next_check_ms(&route, &at(1, 5000, 0)), Some(1));
         assert_eq!(next_check_ms(&route, &at(3, 0, 0)), None);
 
         let plain = sim(&scene_route(SceneRouteType::OneWay, line()));
-        assert_eq!(next_check_ms(&plain, &at(0, 0, 0)), None);
+        assert_eq!(next_check_ms(&plain, &at(0, 400, 0)), Some(600));
+        assert_eq!(next_check_ms(&plain, &at(3, 0, 0)), None);
     }
 
     #[test]
-    fn the_next_check_waits_at_most_ten_seconds() {
+    fn the_next_check_waits_at_most_a_second() {
         let mut points = line();
         points[1].target_velocity = 0.5;
         points[1].has_reach_event = true;
@@ -1273,6 +1264,6 @@ mod tests {
             ignore_reach: false,
         };
 
-        assert_eq!(next_check_ms(&route, &start), Some(10_000));
+        assert_eq!(next_check_ms(&route, &start), Some(1000));
     }
 }

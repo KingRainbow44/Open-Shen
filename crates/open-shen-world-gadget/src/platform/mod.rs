@@ -1475,6 +1475,23 @@ mod tests {
     }
 
     #[test]
+    fn a_platform_without_a_reach_event_is_followed_on_its_way() {
+        let (mut harness, gadget) = watched(&config_platform(false));
+        start(&mut harness.world, gadget).unwrap();
+
+        harness.advance(Duration::from_secs(5));
+        let halfway = pos(&harness, gadget).x;
+        harness.advance(Duration::from_secs(10));
+
+        assert!(
+            (158.0..=160.0).contains(&halfway),
+            "at {halfway}, 5 s at 2 m/s from 150"
+        );
+        assert_eq!(pos(&harness, gadget).x, 170.0);
+        assert!(platform(&harness, gadget).reach_timer.is_none());
+    }
+
+    #[test]
     fn a_platform_with_start_route_off_waits_for_a_start() {
         let (mut harness, gadget) = watched(&config_platform(false));
         harness.tick();
@@ -2215,15 +2232,11 @@ mod tests {
     fn leaving_a_view_brings_a_running_platform_up_to_date() {
         let (mut harness, gadget) = watched(&config_platform(false));
         start(&mut harness.world, gadget).unwrap();
-        harness.advance(Duration::from_secs(3));
-        assert_eq!(
-            pos(&harness, gadget),
-            AT,
-            "no reach point, so no update yet"
-        );
+        harness.advance(Duration::from_millis(3_500));
+        assert_eq!(pos(&harness, gadget), Vec3::new(156.0, 0.0, 150.0));
 
         on_exited_view(&mut harness.world, OWNER, &[gadget]);
-        assert_eq!(pos(&harness, gadget), Vec3::new(156.0, 0.0, 150.0));
+        assert_eq!(pos(&harness, gadget), Vec3::new(157.0, 0.0, 150.0));
     }
 
     #[test]

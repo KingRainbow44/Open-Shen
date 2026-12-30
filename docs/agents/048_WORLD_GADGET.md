@@ -1153,10 +1153,12 @@ pub(crate) fn next_check_ms(route: &SimRoute, simulated: &Simulated) -> Option<u
   rotation to the gadget.
 - Update (official `update`): simulate to the scene clock, store index, time and `from`, move the
   gadget's `Transform` to the simulated position, then arm the reach timer (official
-  `checkNextReachTriggerPoint`) on the scene clock when the route has a reach point
-  (`hasReachEvent` or `reachStop`) and the platform is not at a `OneWay` end: in the temp route
-  its remaining time, else `wait + to_next` of the current point minus `route_time_ms`, as official
-  (the next point's wait is not used), 1 when 0, at most 10,000 ms, an underflow giving 10,000. The
+  `checkNextReachTriggerPoint`) on the scene clock when the platform is not at a `OneWay` end: in
+  the temp route its remaining time, else `wait + to_next` of the current point minus
+  `route_time_ms`, as official (the next point's wait is not used), 1 when 0, at most 1,000 ms, an
+  underflow giving 1,000. Ours, not official's: that waits up to 10 s, and never looks on a route
+  without a reach point (`hasReachEvent` or `reachStop`), so the server keeps such a platform at
+  its start and takes it away from a rider who drives out of sight of that (6017's moon ship). The
   timer updates, raises `PLATFORM_REACH_POINT` then `PLATFORM_ARRIVAL` for each recorded index
   (official `checkReachTriggerAndCheckStop`), then stops the platform when a `reachStop` point was
   reached; `first_trigger_remains` clears once anything was recorded or stopped. Both events go to
