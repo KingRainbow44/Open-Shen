@@ -89,6 +89,7 @@ pub use platform::{
     start as start_platform, stop as stop_platform,
 };
 pub use snezhnaya_train::curve::send_along_curve;
+pub use snezhnaya_train::{place_player_train, set_player_train_state};
 pub use vehicle::{Vehicle, VehicleSpawn, create_player_vehicle};
 pub use weapon::WeaponGadget;
 
@@ -160,6 +161,7 @@ fn build(r: &mut Registrar) {
     r.on_event(interact::deshret_obelisk::on_scene_init_finished);
     r.on_event(loot::cycle::on_scene_init_finished);
     r.on_event(snezhnaya_train::station::on_scene_init_finished);
+    r.on_event(snezhnaya_train::on_scene_init_finished);
     r.persist(persist::GADGET_PARTS);
     r.persist(persist::MONSTER_PARTS);
     r.persist(env_animal::zones::ENV_ANIMAL_ZONES);

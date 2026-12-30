@@ -34,7 +34,7 @@ pub(crate) struct CurveRide {
     run_to_ms: u64,
 }
 
-/// Starts the gadget at the curve's first point, off whatever curve it was on.
+/// Starts the gadget at point `start` of the curve, off whatever curve it was on.
 ///
 /// The client has the curve and moves the gadget itself. One the pack lacks never ends here.
 pub fn send_along_curve(
@@ -42,6 +42,7 @@ pub fn send_along_curve(
     gadget: Entity,
     curve_id: u32,
     speed: f32,
+    start: u32,
 ) -> Result<(), GadgetError> {
     let is_on_curves = world
         .get::<Gadget>(gadget)
@@ -55,6 +56,7 @@ pub fn send_along_curve(
     let state = SnezhnayaTrainState {
         start_time: scene_time_ms(world, scene),
         route_id: curve_id,
+        point_index: start,
         speed,
         is_started: true,
         route_line_list: vec![SnezhnayaTrainRouteLine {
@@ -70,10 +72,11 @@ pub fn send_along_curve(
         .insert((SnezhnayaTrain { state, caller: None }, ride));
     notify_state(world, gadget);
 
-    // Its client takes it to the first point too.
+    // Its client takes it to that point too.
     let data = world.resource::<GameData>().0.clone();
-    if let Some(curve) = curve_under(world, gadget, &data, curve_id) {
-        put_at(world, gadget, curve.points[0]);
+    let curve = curve_under(world, gadget, &data, curve_id);
+    if let Some(at) = curve.and_then(|curve| curve.points.get(start as usize)) {
+        put_at(world, gadget, *at);
     }
 
     Ok(())
@@ -260,7 +263,7 @@ mod tests {
     fn a_curve_gadget_starts_on_the_named_curve_for_who_sees_it() {
         let (mut harness, gadget) = spawned(QUEST_TRAIN);
 
-        send_along_curve(&mut harness.world, gadget, CURVE, 12.0).expect("a curve gadget");
+        send_along_curve(&mut harness.world, gadget, CURVE, 12.0, 0).expect("a curve gadget");
         harness.settle();
 
         let sent = harness.sent::<SnezhnayaTrainStateNotify>();
@@ -280,6 +283,17 @@ mod tests {
             (CURVE, 0, 12.0, true)
         );
         assert_eq!(state.route_line_list[0].route_id_list, [CURVE]);
+    }
+
+    #[test]
+    fn a_curve_gadget_can_start_on_its_way_along_the_curve() {
+        let (mut harness, gadget) = spawned(QUEST_TRAIN);
+
+        send_along_curve(&mut harness.world, gadget, GADGET_CURVE, 10.0, 1).unwrap();
+
+        let held = harness.world.get::<SnezhnayaTrain>(gadget).unwrap();
+        assert_eq!(held.state.point_index, 1);
+        assert_eq!(pos(&harness, gadget), Vec3::new(150.0, 0.0, 170.0));
     }
 
     /// A curve gadget in group 7, which records what it hears of a reached point.
@@ -319,7 +333,7 @@ mod tests {
         let gadget = harness.gadget(group, 1).unwrap();
 
         // 40 m of curve at 10 m/s.
-        send_along_curve(&mut harness.world, gadget, GADGET_CURVE, 10.0).unwrap();
+        send_along_curve(&mut harness.world, gadget, GADGET_CURVE, 10.0, 0).unwrap();
         run_for(&mut harness, 3);
         let under_way = (pos(&harness, gadget), harness.log());
         run_for(&mut harness, 2);
@@ -338,7 +352,7 @@ mod tests {
         let scene = harness.big_world();
         let group = harness.load(scene, 7);
         let gadget = harness.gadget(group, 1).unwrap();
-        send_along_curve(&mut harness.world, gadget, GADGET_CURVE, 10.0).unwrap();
+        send_along_curve(&mut harness.world, gadget, GADGET_CURVE, 10.0, 0).unwrap();
 
         run_for(&mut harness, 3);
         let shown = shown_state(&harness.world, gadget).unwrap();
@@ -356,7 +370,7 @@ mod tests {
         let group = harness.group(scene, 7).unwrap();
         let gadget = harness.gadget(group, 1).unwrap();
 
-        send_along_curve(&mut harness.world, gadget, GADGET_CURVE, 10.0).unwrap();
+        send_along_curve(&mut harness.world, gadget, GADGET_CURVE, 10.0, 0).unwrap();
         run_for(&mut harness, 9);
         let waits = (pos(&harness, gadget), harness.log());
         let brought = Vec3::new(168.5, 0.0, 170.0);
@@ -374,7 +388,7 @@ mod tests {
         let scene = harness.big_world();
         let group = harness.load(scene, 7);
         let gadget = harness.gadget(group, 1).unwrap();
-        send_along_curve(&mut harness.world, gadget, GADGET_CURVE, 10.0).unwrap();
+        send_along_curve(&mut harness.world, gadget, GADGET_CURVE, 10.0, 0).unwrap();
         run_for(&mut harness, 1);
 
         crate::platform::stop(&mut harness.world, gadget).unwrap();
@@ -390,7 +404,7 @@ mod tests {
     #[test]
     fn a_ride_along_a_curve_the_pack_lacks_is_left_to_the_client() {
         let (mut harness, gadget) = spawned(QUEST_TRAIN);
-        send_along_curve(&mut harness.world, gadget, CURVE, 12.0).unwrap();
+        send_along_curve(&mut harness.world, gadget, CURVE, 12.0, 0).unwrap();
 
         run_for(&mut harness, 30);
 
@@ -437,7 +451,7 @@ mod tests {
     fn a_gadget_of_another_type_stays_where_it_is() {
         let (mut harness, gadget) = spawned(UI_BOARD);
 
-        let refused = send_along_curve(&mut harness.world, gadget, CURVE, 12.0);
+        let refused = send_along_curve(&mut harness.world, gadget, CURVE, 12.0, 0);
         harness.settle();
 
         assert!(matches!(refused, Err(GadgetError::NotACurveGadget(_))));

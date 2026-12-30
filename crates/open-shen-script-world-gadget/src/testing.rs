@@ -14,9 +14,9 @@ use open_shen_resources::{
     DungeonTables, EntitySubfieldRow, EnvironmentZone, EnvironmentZones, GadgetConfigs,
     GadgetControllerRow, GadgetRow, GadgetTables, GatherRow, ItemTables, MonsterRow, MonsterTables,
     PlatformPoint, PointArray, ResourcePack, RouteFile, RouteWaypoint, ScenePointArrays,
-    SceneRoute, SceneRoutes, SceneRow, SceneTables, SubfieldDrops, SubfieldEntityType,
-    SubfieldEntry, Table as ResourceTable, VehicleConfig, VehicleStamina, VehicleType,
-    ZONE_AMBUSH_MONSTER,
+    SceneRoute, SceneRoutes, SceneRow, SceneTables, SnezhnayaTrainOverallRow,
+    SnezhnayaTrainPathRow, SnezhnayaTrainTables, SubfieldDrops, SubfieldEntityType, SubfieldEntry,
+    Table as ResourceTable, VehicleConfig, VehicleStamina, VehicleType, ZONE_AMBUSH_MONSTER,
 };
 use open_shen_types::{
     ConfigId, DropId, EntityId, FightProp, GadgetId, GroupId, ItemId, MonsterId, SceneId,
@@ -57,6 +57,10 @@ pub(crate) const GEAR: GadgetId = GadgetId(70000002);
 pub(crate) const FLOWER: GadgetId = GadgetId(70520001);
 /// Typed `Vehicle` with a vehicle config, 7.2's skiff.
 pub(crate) const SKIFF: GadgetId = GadgetId(45001001);
+/// Typed `CurveMoveGadget`, the player's own train.
+pub(crate) const PLAYER_TRAIN: GadgetId = GadgetId(73094085);
+/// A scene 3 train curve, 20 m along z from (150, 0, 150).
+pub(crate) const TRAIN_CURVE: u32 = 371200099;
 /// The gather row that makes `FLOWER` a gather point.
 pub(crate) const FLOWER_POINT: u32 = 1001;
 /// 7.2's challenge 201, a `CHALLENGE_TRIGGER_IN_TIME`.
@@ -153,6 +157,7 @@ fn pack(controllers: &[Controller]) -> ResourcePack {
             json_name: "Skiff_Normal_01".to_owned(),
             ..row(SKIFF, "Vehicle")
         },
+        row(PLAYER_TRAIN, "CurveMoveGadget"),
     ];
     let skiff = VehicleConfig {
         vehicle_type: VehicleType::Skiff,
@@ -181,6 +186,7 @@ fn pack(controllers: &[Controller]) -> ResourcePack {
         gathers: ResourceTable::from_rows("GatherExcelConfigData.json", vec![flower]).unwrap(),
         controllers: ResourceTable::from_rows("Server/GadgetController.json", controllers).unwrap(),
         configs: GadgetConfigs::default().with_vehicle("Skiff_Normal_01", skiff),
+        snezhnaya_trains: player_train(),
         ..GadgetTables::default()
     });
 
@@ -234,6 +240,21 @@ fn pack(controllers: &[Controller]) -> ResourcePack {
     });
 
     pack
+}
+
+fn player_train() -> SnezhnayaTrainTables {
+    let overall = SnezhnayaTrainOverallRow { player_train_gadget_id: PLAYER_TRAIN };
+    let path = SnezhnayaTrainPathRow {
+        id: TRAIN_CURVE,
+        scene_id: BIG_WORLD,
+        points: vec![Vec3::new(150.0, 0.0, 150.0), Vec3::new(150.0, 0.0, 170.0)],
+    };
+
+    SnezhnayaTrainTables {
+        overall: ResourceTable::from_rows("SnezhnayaTrainOverall.json", vec![overall]).unwrap(),
+        paths: ResourceTable::from_rows("SnezhnayaTrainCurves.json", vec![path]).unwrap(),
+        ..SnezhnayaTrainTables::default()
+    }
 }
 
 /// One `ZONE_AMBUSH_MONSTER` zone of level-1 area `AMBUSH_AREA`, 0 to 300 on x and z.

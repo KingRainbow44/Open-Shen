@@ -1,17 +1,19 @@
 use open_shen_ecs::prelude::*;
 use open_shen_lua::mlua::{self, FromLua, IntoLuaMulti, Lua, MultiValue, Table};
 use open_shen_script::{Ret, ScriptCx, ScriptError, bind};
-use open_shen_types::{ConfigId, Vec3};
+use open_shen_types::{ConfigId, Uid, Vec3};
 use open_shen_world_gadget::{
-    GadgetError, PointArraySetup, RecordMode, RouteType, platform_point_array, point_array_point,
-    send_along_curve, set_monster_route, set_point_array, set_route, set_route_index_to_next,
-    start_platform, stop_platform,
+    GadgetError, PointArraySetup, RecordMode, RouteType, place_player_train, platform_point_array,
+    point_array_point, send_along_curve, set_monster_route, set_player_train_state,
+    set_point_array, set_route, set_route_index_to_next, start_platform, stop_platform,
 };
 use open_shen_world_group::group::MemberKind;
 use open_shen_world_group::member;
 
 pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "MoveGadgetOnCurve", move_on_curve)?;
+    bind(lua, lib, "PlacePlayerTrain", place_train)?;
+    bind(lua, lib, "SetPlayerTrainState", set_train_state)?;
     bind(lua, lib, "StartPlatform", start)?;
     bind(lua, lib, "StopPlatform", stop)?;
     bind(lua, lib, "SetPlatformRouteId", set_platform_route_id)?;
@@ -31,12 +33,34 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     )
 }
 
+/// From the curve's first point, or from `start` where a script names one.
 fn move_on_curve(
     cx: &mut ScriptCx,
-    (config_id, curve_id, speed): (u32, u32, f32),
+    (config_id, curve_id, speed, start): (u32, u32, f32, Option<u32>),
 ) -> Result<i64, ScriptError> {
     let gadget = own_gadget(cx, config_id)?;
-    send_along_curve(cx.world, gadget, curve_id, speed).map_err(refused)?;
+    let start = start.unwrap_or_default();
+    send_along_curve(cx.world, gadget, curve_id, speed, start).map_err(refused)?;
+
+    Ok(0)
+}
+
+/// A player's own train, at the start of a train curve and with the curves of `line` on its way.
+fn place_train(
+    cx: &mut ScriptCx,
+    (uid, curve_id, line): (u32, u32, Table),
+) -> Result<i64, ScriptError> {
+    let line = line
+        .sequence_values()
+        .collect::<mlua::Result<Vec<u32>>>()
+        .map_err(|error| bad("line", &error))?;
+    place_player_train(cx.world, cx.frame.scene, Uid(uid), curve_id, line).map_err(refused)?;
+
+    Ok(0)
+}
+
+fn set_train_state(cx: &mut ScriptCx, (uid, state): (u32, u32)) -> Result<i64, ScriptError> {
+    set_player_train_state(cx.world, cx.frame.scene, Uid(uid), state).map_err(refused)?;
 
     Ok(0)
 }
@@ -201,9 +225,18 @@ fn bad(name: &'static str, error: &mlua::Error) -> ScriptError {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_world_gadget::{MonsterRoute, Platform, PlatformKind, PlatformRun, RecordMode};
+    use open_shen_types::SceneId;
+    use open_shen_world_gadget::{
+        Gadget, GadgetStateComp, MonsterRoute, Platform, PlatformKind, PlatformRun,
+    };
+    use open_shen_world_scene::enter::ScenePresence;
+    use open_shen_world_scene::events::SceneInitFinished;
+    use open_shen_world_scene::kind::SceneKind;
 
-    use crate::testing::{HILI, Harness, PLAIN, PLATFORM, POINT_ARRAY};
+    use super::*;
+    use crate::testing::{
+        BIG_WORLD, HILI, Harness, OWNER, PLAIN, PLATFORM, PLAYER_TRAIN, POINT_ARRAY, TRAIN_CURVE,
+    };
 
     fn group(body: &str) -> String {
         format!(
@@ -236,6 +269,80 @@ mod tests {
     fn platform(harness: &Harness, own: bevy_ecs::entity::Entity, config: u32) -> Platform {
         let gadget = harness.gadget(own, config).unwrap();
         harness.world.get::<Platform>(gadget).unwrap().clone()
+    }
+
+    #[test]
+    fn a_script_places_the_train_of_a_player_in_its_scene_and_sets_its_state() {
+        let source = group(&format!(
+            "local line = {{ {TRAIN_CURVE} }}\n\
+             Record(context, ScriptLib.SetPlayerTrainState(context, {OWNER}, 902))\n\
+             Record(context, ScriptLib.PlacePlayerTrain(context, 99, {TRAIN_CURVE}, line))\n\
+             Record(context, ScriptLib.PlacePlayerTrain(context, {OWNER}, 7, line))\n\
+             Record(context, ScriptLib.PlacePlayerTrain(context, {OWNER}, {TRAIN_CURVE}, line))\n\
+             Record(context, ScriptLib.SetPlayerTrainState(context, {OWNER}, 902))"
+        ));
+        let mut harness = Harness::new(&[(7, source.as_str())]);
+        let own = harness.load(7);
+        let scene = harness.scene();
+        join(&mut harness, scene, BIG_WORLD);
+
+        harness.notify(own);
+
+        assert_eq!(harness.log(), ["-1", "-1", "-1", "0", "0"]);
+        assert_eq!(train_states(&mut harness), [902]);
+    }
+
+    fn join(harness: &mut Harness, scene: Entity, scene_id: SceneId) {
+        let presence = ScenePresence { scene, scene_id, kind: SceneKind::BigWorld };
+        let player = harness.player();
+        harness.world.entity_mut(player).insert(presence);
+        let joined = SceneInitFinished { uid: OWNER, scene_id };
+        emit(&mut harness.world, joined);
+        harness.settle();
+    }
+
+    fn train_states(harness: &mut Harness) -> Vec<u32> {
+        let mut gadgets = harness.world.query::<(&Gadget, &GadgetStateComp)>();
+
+        gadgets
+            .iter(&harness.world)
+            .filter(|(gadget, _)| gadget.gadget_id == PLAYER_TRAIN)
+            .map(|(_, state)| state.0)
+            .collect()
+    }
+
+    /// A script that placed the train while its player was still loading in.
+    fn placed_at_login() -> Harness {
+        let (mut harness, _) = run(&format!(
+            "Record(context, ScriptLib.PlacePlayerTrain(context, {OWNER}, {TRAIN_CURVE}, {{ {TRAIN_CURVE} }}))\n\
+             Record(context, ScriptLib.SetPlayerTrainState(context, {OWNER}, 902))"
+        ));
+        assert_eq!(harness.log(), ["0", "0"]);
+        assert!(train_states(&mut harness).is_empty());
+
+        harness
+    }
+
+    #[test]
+    fn a_train_placed_during_the_login_stands_there_once_its_player_joins() {
+        let mut harness = placed_at_login();
+
+        let scene = harness.scene();
+        join(&mut harness, scene, BIG_WORLD);
+
+        assert_eq!(train_states(&mut harness), [902]);
+    }
+
+    #[test]
+    fn a_train_placed_during_the_login_is_dropped_if_its_player_joins_another_scene() {
+        let mut harness = placed_at_login();
+
+        let elsewhere = harness.world.spawn_empty().id();
+        join(&mut harness, elsewhere, SceneId(1158));
+        let scene = harness.scene();
+        join(&mut harness, scene, BIG_WORLD);
+
+        assert!(train_states(&mut harness).is_empty());
     }
 
     #[test]

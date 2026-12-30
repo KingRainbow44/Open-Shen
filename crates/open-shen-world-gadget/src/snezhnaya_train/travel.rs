@@ -5,12 +5,13 @@ use open_shen_proto::game::{
     Retcode, SnezhnayaTrainRouteLine, SnezhnayaTrainSetDestinationReq,
     SnezhnayaTrainSetDestinationRsp, SnezhnayaTrainState,
 };
+use open_shen_world_ability::set_server_global_value;
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::entity::Transform;
 use tracing::debug;
 
 use super::ride::{nearest_place, state_at};
-use super::{SnezhnayaTrain, callers_train, notify_state, scene_time_ms, station};
+use super::{BRAKE, RELEASED, SnezhnayaTrain, callers_train, notify_state, scene_time_ms, station};
 
 /// Straight stretches cut a bend by 25 m at most, so a running train may be this far off.
 const MAX_OFF_LINE_M: f32 = 30.0;
@@ -68,6 +69,7 @@ fn travel(
     if let Some(mut held) = world.get_mut::<SnezhnayaTrain>(train) {
         held.state = state;
     }
+    set_server_global_value(world, train, BRAKE, RELEASED);
     notify_state(world, train);
     station::set_off(world, train, req);
 
@@ -117,8 +119,9 @@ fn travel_state(
 mod tests {
     use open_shen_proto::game::SnezhnayaTrainStateNotify;
     use open_shen_types::{Uid, Vec3};
-    use open_shen_world_ability::PlayerTrainCalled;
+    use open_shen_world_ability::{PlayerTrainCalled, ServerGlobalValues, key_hash};
 
+    use super::super::{PARKED, place_player_train};
     use super::*;
     use crate::testing::{GUEST, Harness, OWNER, TRAIN_PATH, TRAIN_PATH_ON};
 
@@ -203,6 +206,23 @@ mod tests {
         let sent = harness.sent::<SnezhnayaTrainStateNotify>();
         assert_eq!(sent.len(), 1);
         assert_eq!(sent[0].1.train_state, Some(state));
+    }
+
+    #[test]
+    fn a_parked_train_is_released_as_it_leaves() {
+        let (mut harness, train) = called();
+        let line_in = vec![TRAIN_PATH];
+        let scene = harness.big_world();
+        place_player_train(&mut harness.world, scene, OWNER, TRAIN_PATH, line_in).unwrap();
+        let brake = |harness: &Harness| {
+            let values = harness.world.get::<ServerGlobalValues>(train).unwrap();
+            values.get(key_hash(BRAKE))
+        };
+        let parked = brake(&harness);
+
+        set_destination(&mut harness, OWNER, vec![line(&[TRAIN_PATH])]);
+
+        assert_eq!((parked, brake(&harness)), (Some(PARKED), Some(RELEASED)));
     }
 
     #[test]

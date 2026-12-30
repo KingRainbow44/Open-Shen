@@ -328,7 +328,8 @@ monster weapons and the monster death pipeline.
   `loot/guest_ban.rs` (banned with the owner out of the scene: no drop, no count); no per-player
   daily count. Inert on the 7.2 pack: it carries neither subfield overlay, so nothing drops yet.
 - `src/loot/trifle.rs`: Official `TrifleComp` world drops: `DropConfig` (`max_split_count`),
-  `Landing`, `split_drops` (one line per weapon or artifact piece), `bag_items`, `Trifle`,
+  `Landing` (a gun of the shooter always lands in the bag), `split_drops` (one line per weapon or
+  artifact piece), `bag_items`, `Trifle`,
   `drop_origin` (a living monster gives `MONSTER_HIT`, a dead one `MONSTER_DIE`; the source's
   room, official `Scene::dropItem`; the drop's `item_limit`, which its trifles keep),
   `spawn_world_drops` (owner-only, official scatter ring, `scatter`), `spawn_trifle` (one trifle of the
@@ -492,8 +493,10 @@ monster weapons and the monster death pipeline.
   `PlayerTrainCalled` answer: the caller's train spawned at the call point (on the pack's train
   curve, else at the caller) or moved there, server position included, with
   `SnezhnayaTrainStateNotify` to its viewers; `LeftScene` despawns the caller's train.
+  `place_player_train` and `set_player_train_state` let a script stand it at a curve and hold it, once
+  its player has joined.
 - `src/snezhnaya_train/curve.rs`: `send_along_curve`: a group's own `CurveMoveGadget` (kuuhenki, golems) sent
-  along one of the client's curves, by the same state as the trains; `follow_curves` runs a ride on while
+  along one of the client's curves from any of its points, by the same state as the trains; `follow_curves` runs a ride on while
   nobody sees it and ends it at the end of a curve the pack has (the group hears
   `EVENT_PLATFORM_REACH_POINT`), `stop_ride` ends it where it is (`platform::stop`).
 - `src/snezhnaya_train/figures.rs`: The decorations quests put in a player's own train: `TrainFigures`, the seam's

@@ -30,6 +30,8 @@ pub enum Origin {
     Recovered,
     /// Post-3.4 and ambiguous at its call sites: a stub or a neutral binding until it is settled.
     Unrecovered,
+    /// Official does this too, but nothing says what its function is called.
+    Own,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -438,6 +440,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "PauseAutoPoolMonsterTide" Monster GADGET Official M3 Zero;
     "PauseChallenge" Challenge CORE Official M2 Zero;
     "PauseTimeAxis" Group CORE Official M2 Zero;
+    "PlacePlayerTrain" Gadget GADGET Own M5 MinusOne;
     "PlayCutScene" Scene CORE Official M5 Zero;
     "PlayCutSceneWithParam" Scene CORE Official M5 Zero;
     "PrestartScenePlayBattle" Play PLAY Official M8 MinusOne;
@@ -510,6 +513,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "SetPlayerGroupVisionType" Player CORE Official M6 Zero;
     "SetPlayerInteractOption" Player CORE Official M2 Zero;
     "SetPlayerStartGallery" Play PLAY Official M8 MinusOne;
+    "SetPlayerTrainState" Gadget GADGET Own M5 MinusOne;
     "SetRegionalPlayVarValue" Activity EXPLORATION Official M8 MinusOne;
     "SetRogueCellState" Activity ACTIVITY Official M8 MinusOne;
     "SetSceneMultiStagePlayUidValue" Play PLAY Official M8 MinusOne;
@@ -579,7 +583,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
 mod tests {
     use super::*;
     use crate::catalogue::FnClass::{Log, Scene};
-    use crate::catalogue::Origin::{Official, Recovered, Reference, Unrecovered};
+    use crate::catalogue::Origin::{Official, Own, Recovered, Reference, Unrecovered};
 
     use open_shen_lua::mlua::Value;
 
@@ -596,22 +600,23 @@ mod tests {
     }
 
     #[test]
-    fn the_catalogue_holds_the_470_names_of_its_four_origins() {
+    fn the_catalogue_holds_the_472_names_of_its_five_origins() {
         let count = |origin| {
             CATALOGUE
                 .iter()
                 .filter(|entry| entry.origin == origin)
                 .count()
         };
-        assert_eq!(CATALOGUE.len(), 470);
+        assert_eq!(CATALOGUE.len(), 472);
         assert_eq!(
             [
                 count(Official),
                 count(Reference),
                 count(Recovered),
-                count(Unrecovered)
+                count(Unrecovered),
+                count(Own)
             ],
-            [455, 6, 9, 0]
+            [455, 6, 9, 0, 2]
         );
     }
 

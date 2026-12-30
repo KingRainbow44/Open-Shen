@@ -13,7 +13,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "GetPlayerVehicleType", get_player_vehicle_type)
 }
 
-fn is_in_scene(cx: &ScriptCx, uid: Uid) -> bool {
+pub(super) fn is_in_scene(cx: &ScriptCx, uid: Uid) -> bool {
     let player = cx.world.resource::<PlayerIndex>().get(uid);
 
     player

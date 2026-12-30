@@ -1,6 +1,6 @@
 use open_shen_ecs::prelude::*;
 use open_shen_resources::SubfieldEntityType;
-use open_shen_types::{ConfigId, GadgetId, MonsterId, NpcId};
+use open_shen_types::{ConfigId, GadgetId, MonsterId, NpcId, Uid};
 use open_shen_world_group::GroupError;
 use open_shen_world_group::spawn::SpawnError as GroupSpawnError;
 use open_shen_world_scene::error::SceneError;
@@ -59,6 +59,8 @@ pub enum GadgetError {
     FixedRoute(Entity),
     #[error("{0:?} is already moving")]
     Started(Entity),
+    #[error("{0} can have no train where they are")]
+    NoPlayerTrain(Uid),
 }
 
 /// Why a gadget play call did nothing, -1 to Lua.
