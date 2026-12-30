@@ -18,7 +18,7 @@ use open_shen_world_group::event::{GroupMonstersCleared, raise_now};
 use open_shen_world_group::reset_instance_groups;
 use open_shen_world_scene::area::reset_instance_forces;
 use open_shen_world_scene::enter::{Entering, ScenePresence, TransferReason};
-use open_shen_world_scene::events::{LeftScene, TransferFinished};
+use open_shen_world_scene::events::{EntryDropped, LeftScene, TransferFinished};
 use open_shen_world_scene::scene::scene_entity;
 use tracing::{debug, warn};
 
@@ -207,7 +207,7 @@ fn owner_world_level(world: &World) -> u32 {
         .map_or(0, |level| level.0)
 }
 
-/// Restart in place: the groups start over, the instance starts over as created.
+/// Restart on the same scene: the groups start over, the instance starts over as created.
 pub(crate) fn reset(world: &mut World, scene: Entity) {
     let Some(old) = world.get::<DungeonScene>(scene).cloned() else {
         return;
@@ -419,22 +419,41 @@ fn record_left_time(world: &mut World, scene: Entity, finished: &ChallengeFinish
 ///
 /// The scene itself goes with its last player.
 pub(crate) fn on_left_scene(world: &mut World, left: &LeftScene) {
-    // Left a retired instance of the scene it heads into: the fresh one keeps the player.
-    let heading_back = world
-        .resource::<PlayerIndex>()
-        .get(left.uid)
-        .and_then(|player| world.get::<Entering>(player))
-        .is_some_and(|entering| entering.dest.scene_id == left.scene_id);
-    if heading_back {
-        return;
+    // A retry leaves the scene it heads into.
+    if !is_heading_into(world, left.uid, left.scene_id) {
+        take_off_run(world, left.uid, left.scene_id);
     }
+}
 
-    let Some(scene) = scene_entity(world, left.scene_id) else {
+/// A logout or a relogin on the way in, which raises no `LeftScene`.
+pub(crate) fn on_entry_dropped(world: &mut World, dropped: &EntryDropped) {
+    let (uid, scene_id) = (dropped.uid, dropped.scene_id);
+    let is_inside = world
+        .resource::<PlayerIndex>()
+        .get(uid)
+        .and_then(|player| world.get::<ScenePresence>(player))
+        .is_some_and(|presence| presence.scene_id == scene_id);
+
+    if !is_inside && !is_heading_into(world, uid, scene_id) {
+        take_off_run(world, uid, scene_id);
+    }
+}
+
+fn is_heading_into(world: &World, uid: Uid, scene_id: SceneId) -> bool {
+    world
+        .resource::<PlayerIndex>()
+        .get(uid)
+        .and_then(|player| world.get::<Entering>(player))
+        .is_some_and(|entering| entering.dest.scene_id == scene_id)
+}
+
+fn take_off_run(world: &mut World, uid: Uid, scene_id: SceneId) {
+    let Some(scene) = scene_entity(world, scene_id) else {
         return;
     };
 
     if let Some(mut instance) = world.get_mut::<DungeonScene>(scene) {
-        instance.players.retain(|uid| *uid != left.uid);
+        instance.players.retain(|other| *other != uid);
     }
 }
 
@@ -452,7 +471,7 @@ pub(crate) fn on_scene_despawning(world: &mut World, scene: Entity) {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_proto::game::SceneForceLockNotify;
+    use open_shen_proto::game::{EnterType, PlayerEnterSceneNotify, SceneForceLockNotify};
     use open_shen_types::{ConfigId, GroupId};
     use open_shen_world_gadget::monster::Monster;
     use open_shen_world_group::challenge::{ChallengeId, ChallengeIndex, ChallengeResult};
@@ -463,6 +482,7 @@ mod tests {
         LoginEnter, LoginEnterKind, TransferDest, begin_login_enter, begin_transfer,
     };
     use open_shen_world_scene::movement::location::SavedPresence;
+    use open_shen_world_scene::team::entities::team_entity;
 
     use super::*;
     use crate::enter::{EnterPlan, QuitReason, RestartReason, enter, quit, restart};
@@ -694,22 +714,102 @@ mod tests {
     }
 
     #[test]
-    fn restart_resets_in_place_and_keeps_the_scene_entity() {
+    fn a_cleared_domain_restarts_on_its_scene_and_everyone_arrives_as_from_outside() {
+        let players = [OWNER, GUEST];
         let mut harness = Harness::new();
-        let scene = harness.enter(OWNER, DAILY);
+        harness.add_guest();
+        let scene = harness.enter_together(&players, DAILY);
+        let teams = players.map(|uid| team_entity(&harness.world, uid, scene).unwrap());
         pass(&mut harness, OWNER);
         let player = harness.player(OWNER);
+        harness.sent::<PlayerEnterSceneNotify>();
 
         let restarted = restart(&mut harness.world, player, RestartReason::DailyRestart).unwrap();
         harness.settle();
+        let told: Vec<EnterType> = harness
+            .sent::<PlayerEnterSceneNotify>()
+            .into_iter()
+            .map(|(_, notify)| notify.r#type)
+            .collect();
+        assert_eq!(told, [EnterType::ENTER_DUNGEON; 2]);
         assert_eq!(harness.instance().phase, DungeonPhase::Running);
-        harness.arrive(OWNER);
+        for uid in players {
+            harness.arrive(uid);
+        }
 
         assert_eq!(restarted, scene);
+        for team in teams {
+            assert!(harness.world.get_entity(team).is_err());
+        }
         assert_eq!(harness.dungeon_scene(), Some(scene));
         assert_eq!(harness.instance().phase, DungeonPhase::Running);
-        assert_eq!(harness.instance().players, [OWNER]);
+        assert_eq!(harness.instance().players, players);
         assert_eq!(harness.events::<DungeonStarted>().len(), 2);
+    }
+
+    /// Both players cleared `DAILY`, restarted it and `loading` is out of the scene, the other in.
+    fn restarted_while_loading(loading: Uid) -> Harness {
+        let mut harness = Harness::new();
+        harness.add_guest();
+        harness.enter_together(&[OWNER, GUEST], DAILY);
+        pass(&mut harness, OWNER);
+        let owner = harness.player(OWNER);
+        restart(&mut harness.world, owner, RestartReason::DailyRestart).unwrap();
+        harness.settle();
+
+        harness.ready_scene(loading);
+        harness.arrive(if loading == OWNER { GUEST } else { OWNER });
+
+        harness
+    }
+
+    #[test]
+    fn a_guest_who_logs_out_while_a_restart_loads_is_off_the_run() {
+        let mut harness = restarted_while_loading(GUEST);
+
+        harness.log_out(GUEST);
+
+        assert_eq!(harness.instance().players, [OWNER]);
+        harness.kill_team(OWNER);
+        let owner = harness.player(OWNER);
+        assert!(restart(&mut harness.world, owner, RestartReason::DieRetry).is_ok());
+    }
+
+    #[test]
+    fn a_relogin_elsewhere_while_a_restart_loads_is_off_the_run() {
+        let mut harness = restarted_while_loading(OWNER);
+        let owner = harness.player(OWNER);
+
+        let relogin = LoginEnter { kind: LoginEnterKind::Relogin };
+        begin_login_enter(&mut harness.world, owner, relogin).unwrap();
+        harness.settle();
+
+        assert_ne!(
+            harness.entering(OWNER).unwrap().dest.scene_id,
+            DUNGEON_SCENE
+        );
+        assert_eq!(harness.instance().players, [GUEST]);
+    }
+
+    #[test]
+    fn a_guest_who_logs_out_on_the_first_way_in_is_off_the_run() {
+        let mut harness = Harness::new();
+        harness.add_guest();
+        harness.form_team(&[OWNER, GUEST], DAILY);
+        let plan = EnterPlan {
+            dungeon_id: DAILY,
+            entry_point: None,
+            arrival: None,
+            players: vec![harness.player(OWNER), harness.player(GUEST)],
+        };
+        enter(&mut harness.world, plan).unwrap();
+        harness.settle();
+        assert_eq!(harness.instance().players, [OWNER, GUEST]);
+        harness.arrive(OWNER);
+
+        harness.log_out(GUEST);
+
+        assert_eq!(harness.instance().players, [OWNER]);
     }
 
     #[test]

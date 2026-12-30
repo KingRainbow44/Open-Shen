@@ -135,6 +135,7 @@ fn init(world: &mut World, _: &WorldInit) {
     hooks.exited.push(group::on_members_left_view);
     let mut info_hooks = world.resource_mut::<InfoHooks>();
     info_hooks.despawning.push(load::on_scene_despawning);
+    info_hooks.joined.push(load::on_joined);
     info_hooks.leaving.push(group::on_member_leaving);
     info_hooks.avatar_hidden.push(region::leave_on_disappear);
     info_hooks.avatar_left.push(region::leave_on_disappear);

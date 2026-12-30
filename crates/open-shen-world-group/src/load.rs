@@ -165,6 +165,10 @@ pub(crate) struct WillUnloadPending;
 #[derive(Component, Debug)]
 pub(crate) struct UnregisterCleared;
 
+/// On a scene that starts over: its groups load at the next arrival, whose team they may act on.
+#[derive(Component, Debug)]
+pub struct AwaitsArrival;
+
 /// Private: a reload asked for while a Lua call ran.
 #[derive(Debug)]
 pub(crate) struct ReloadScene(pub Entity);
@@ -352,8 +356,28 @@ pub(crate) fn reload_scene(world: &mut World, scene: Entity) {
     reload_now(world, scene);
 }
 
+/// Joined hook: loads the groups that waited for this arrival, at the next tick.
+pub(crate) fn on_joined(world: &mut World, player: Entity) {
+    let Some(scene) = world.get::<ScenePresence>(player).map(|at| at.scene) else {
+        return;
+    };
+    if world.entity_mut(scene).take::<AwaitsArrival>().is_none() {
+        return;
+    }
+
+    let mut reloads = world.resource_mut::<GroupReload>();
+    reloads.0.entry(scene).or_default().requested = true;
+    if let Some(mut anchor) = world.get_mut::<LoadAnchor>(player) {
+        anchor.set_changed();
+    }
+}
+
 /// A home scene loads its set instead.
 fn reload_now(world: &mut World, scene: Entity) {
+    if world.get::<AwaitsArrival>(scene).is_some() {
+        return;
+    }
+
     if is_home_scene(world, scene) {
         reload_home(world, scene);
         return;

@@ -18,13 +18,14 @@ use open_shen_resources::{
     ConstValues, DropTables, DungeonChallengeRow, DungeonLevelEntityRow, DungeonPassCond,
     DungeonPassRow, DungeonRow, DungeonTables, GadgetTables, ItemTables, LevelEntity, MonsterRow,
     MonsterTables, MultiTable, NpcTables, ResourcePack, ScenePoint, ScenePointKind, ScenePoints,
-    SceneRow, SceneTables, ServerBuffType, Table as ResourceTable, WeaponTables,
+    SceneRow, SceneTables, SceneTagRow, ServerBuffType, Table as ResourceTable, WeaponTables,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, DropId, DungeonId, ElementType, FightProp, GadgetId, GroupId, Guid,
     ItemId, LifeState, MonsterId, PointId, QuestId, SceneId, SceneType, SkillDepotId, SkillId, Uid,
     UnixMillis, Vec2, Vec3,
 };
+use open_shen_world_ability::set_server_global_value;
 use open_shen_world_combat::{
     BuffId, DieInfo, FightProps, HpGuards, Life, refresh, set_life_state,
 };
@@ -37,7 +38,9 @@ use open_shen_world_scene::enter::{
     Arrival, ArrivalFrom, Entering, LoginEnter, LoginEnterKind, TransferDest, TransferReason,
     begin_arrival, begin_login_enter,
 };
+use open_shen_world_scene::ids::SceneTagId;
 use open_shen_world_scene::scene::{SceneLayout, SceneLayouts, scene_entity};
+use open_shen_world_scene::team::entities::TeamEntity;
 
 use crate::{
     CandidateTeamChanged, DungeonLeft, DungeonScene, DungeonSettled, DungeonStarted,
@@ -101,6 +104,9 @@ pub(crate) const SLIME: MonsterId = MonsterId(20010101);
 /// Team buffs that never run out, as 7.2's tower blessings.
 pub(crate) const BLESSING: BuffId = BuffId(9_001);
 pub(crate) const FEAST: BuffId = BuffId(9_002);
+/// `DUNGEON_SCENE`'s default look, and the one a later phase takes on.
+pub(crate) const FIRST_LOOK: SceneTagId = SceneTagId(1);
+pub(crate) const LATER_LOOK: SceneTagId = SceneTagId(2);
 /// Scene 3's dungeon entrance, its `tranPos` at (100, 0, 50) facing 90.
 pub(crate) const ENTRANCE: PointId = PointId(10);
 pub(crate) const ENTRANCE_TRAN_POS: Vec3 = Vec3::new(100.0, 0.0, 50.0);
@@ -111,6 +117,8 @@ pub(crate) const LATER_WAY_POINT: PointId = PointId(3);
 pub(crate) const SETTLE_GROUP_ID: GroupId = GroupId(7);
 /// Out of view at arrival, and listed by `WAY_POINT` and `SLIP_POINT`.
 pub(crate) const REFRESH_GROUP_ID: GroupId = GroupId(9);
+/// The value `SETTLE_GROUP_ID` leaves on the teams as it loads.
+pub(crate) const RUN_VALUE: &str = "SGV_Test_Run";
 pub(crate) const ORIGINAL_RESIN: ItemId = ItemId(106);
 pub(crate) const CONDENSED_RESIN: ItemId = ItemId(220_007);
 /// `FIGHT` and `DAILY`'s statue drop, at 20 original resin for `FIGHT` and 40 for `DAILY`.
@@ -121,15 +129,19 @@ pub(crate) const START: UnixMillis = UnixMillis(1_700_000_000_000);
 pub(crate) const AVATAR_HP: f32 = 1000.0;
 
 /// Group 7 records `settle <param1>`, `statue <param1>` and `slip <param1> <param2> <param3>`.
+///
+/// Its load sets `RUN_VALUE` on every team in the scene.
 const SETTLE_GROUP: &str = r#"
 variables = { { config_id = 1, name = "x", value = 0 } }
 triggers = {
     { config_id = 1, name = "settle", event = EventType.EVENT_DUNGEON_SETTLE, source = "", action = "action_settle", trigger_count = 0 },
     { config_id = 2, name = "statue", event = EventType.EVENT_DUNGEON_REWARD_GET, source = "", action = "action_statue", trigger_count = 0 },
     { config_id = 3, name = "slip", event = EventType.EVENT_DUNGEON_AVATAR_SLIP_DIE, source = "", action = "action_slip", trigger_count = 0 },
+    { config_id = 4, name = "load", event = EventType.EVENT_GROUP_LOAD, source = "", action = "action_load", trigger_count = 0 },
 }
 init_config = { suite = 1 }
-suites = { { triggers = { "settle", "statue", "slip" }, rand_weight = 100 } }
+suites = { { triggers = { "settle", "statue", "slip", "load" }, rand_weight = 100 } }
+function action_load(context, evt) MarkTeams(context) end
 function action_settle(context, evt) Record(context, "settle " .. evt.param1) end
 function action_statue(context, evt) Record(context, "statue " .. evt.param1) end
 function action_slip(context, evt)
@@ -249,7 +261,23 @@ fn install_probes(vm: &mut Vm) -> Result<(), LuaError> {
             })
         })
         .map_err(|error| LuaError::Runtime { path: "probe".into(), message: error.to_string() })?;
-    vm.install_global("Record", Value::Function(record))
+    vm.install_global("Record", Value::Function(record))?;
+
+    let mark_teams = vm
+        .lua()
+        .create_function(|_, context: Table| host(&context, mark_teams))
+        .map_err(|error| LuaError::Runtime { path: "probe".into(), message: error.to_string() })?;
+    vm.install_global("MarkTeams", Value::Function(mark_teams))
+}
+
+fn mark_teams(world: &mut World) {
+    let teams: Vec<Entity> = world
+        .query_filtered::<Entity, With<TeamEntity>>()
+        .iter(world)
+        .collect();
+    for team in teams {
+        set_server_global_value(world, team, RUN_VALUE, 1.0);
+    }
 }
 
 fn vision_table() -> VisionTable {
@@ -318,8 +346,18 @@ fn scene_tables(dungeon_subtype: &str) -> SceneTables {
         .into(),
     };
 
+    let look = |tag: SceneTagId, is_default_valid| SceneTagRow {
+        id: tag.0,
+        scene_id: DUNGEON_SCENE,
+        is_default_valid,
+        is_skip_loading: true,
+        ..SceneTagRow::default()
+    };
+    let looks = vec![look(FIRST_LOOK, true), look(LATER_LOOK, false)];
+
     SceneTables {
         scenes: ResourceTable::from_rows("SceneExcelConfigData.json", scenes).unwrap(),
+        scene_tags: ResourceTable::from_rows("SceneTagConfigData.json", looks).unwrap(),
         points: [(BIG_WORLD, world_points), (DUNGEON_SCENE, dungeon_points)].into(),
         ..SceneTables::default()
     }
@@ -622,6 +660,7 @@ pub(crate) struct Harness {
     pub world: World,
     registry: Arc<Registry>,
     react: Schedule,
+    tick: Schedule,
     unread: Vec<Outbound>,
 }
 
@@ -686,6 +725,7 @@ impl Harness {
             world: parts.world,
             registry,
             react: parts.react,
+            tick: parts.tick,
             unread: Vec::new(),
         };
 
@@ -814,6 +854,25 @@ impl Harness {
     ///
     /// The player joined the scene, `EnterSceneDoneReq` unsent.
     pub fn init_scene(&mut self, uid: Uid) -> u32 {
+        let token = self.ready_scene(uid);
+        self.init_ready(uid, token);
+
+        token
+    }
+
+    /// The second handshake request, sent once `ready_scene`'s client has loaded.
+    pub fn init_ready(&mut self, uid: Uid, token: u32) {
+        let init = SceneInitFinishReq {
+            enter_scene_token: token,
+            ..SceneInitFinishReq::default()
+        };
+
+        let init: SceneInitFinishRsp = self.request(uid, init);
+        assert_eq!(init.retcode, 0);
+    }
+
+    /// The first handshake request: the player left its old scene and loads.
+    pub fn ready_scene(&mut self, uid: Uid) -> u32 {
         let token = self.entering(uid).expect("a transfer in progress").token.0;
         let ready = EnterSceneReadyReq {
             enter_scene_token: token,
@@ -822,13 +881,6 @@ impl Harness {
 
         let ready: EnterSceneReadyRsp = self.request(uid, ready);
         assert_eq!(ready.retcode, 0);
-        let init = SceneInitFinishReq {
-            enter_scene_token: token,
-            ..SceneInitFinishReq::default()
-        };
-
-        let init: SceneInitFinishRsp = self.request(uid, init);
-        assert_eq!(init.retcode, 0);
 
         token
     }
@@ -955,6 +1007,18 @@ impl Harness {
 
     pub fn hp(&self, avatar: Entity) -> f32 {
         self.world.get::<FightProps>(avatar).unwrap().cur_hp()
+    }
+
+    /// One tick of the world, which loads the groups around the players.
+    pub fn tick(&mut self) {
+        self.tick.run(&mut self.world);
+        self.settle();
+    }
+
+    pub fn log_out(&mut self, uid: Uid) {
+        let registry = self.registry.clone();
+        registry.extract_player(&mut self.world, uid).unwrap();
+        self.settle();
     }
 
     pub fn settle(&mut self) {

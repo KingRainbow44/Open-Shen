@@ -12,12 +12,15 @@ use open_shen_types::{DungeonId, PointId, Retcode, SceneId, SceneType, Uid, Vec3
 use open_shen_world_combat::all_avatars_dead;
 use open_shen_world_group::challenge::SceneDungeonType;
 use open_shen_world_group::event::raise;
+use open_shen_world_group::load::AwaitsArrival;
 use open_shen_world_scene::enter::{
     Entering, Replace, ScenePresence, TransferDest, TransferReason, begin_transfer,
-    begin_transfer_replacing, can_transfer, can_transfer_replacing, set_return_location,
+    begin_transfer_anew, begin_transfer_replacing, can_transfer, can_transfer_replacing,
+    set_return_location,
 };
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::movement::location::PlayerLocation;
+use open_shen_world_scene::scene::tags::take_instance_tags;
 use open_shen_world_scene::scene::{
     despawn_scene, get_or_spawn_scene, players_in_scene, scene_entity,
 };
@@ -799,7 +802,7 @@ fn jump_on(
     Ok(entered)
 }
 
-/// The restart's world checks, then the instance resets in place.
+/// The restart's world checks, then the instance resets on its scene.
 pub fn restart(
     world: &mut World,
     player: Entity,
@@ -811,8 +814,24 @@ pub fn restart(
         .ok_or(DungeonError::NotInDungeon)?;
     let (id, scene_id) = (instance.def.id, instance.def.scene_id);
     let players = instance.players.clone();
+    let anew = reason != RestartReason::Reenter && instance.def.kind.retries_anew();
+    // In place the client keeps the lost run's team entity with its values and modifiers.
+    let begin = if anew {
+        begin_transfer_anew
+    } else {
+        begin_transfer
+    };
 
+    if anew {
+        world.entity_mut(scene).insert(AwaitsArrival);
+    }
     reset(world, scene);
+    if anew {
+        // The groups that put them back load too late for the entry notify.
+        take_instance_tags(world, scene_id);
+    }
+
+    let mut is_anyone_coming = false;
     for uid in players {
         let Some(member) = world.resource::<PlayerIndex>().get(uid) else {
             continue;
@@ -820,9 +839,16 @@ pub fn restart(
 
         let dest = TransferDest::Dungeon { scene_id, dungeon_id: id, at: None };
 
-        if let Err(retcode) = begin_transfer(world, member, dest, TransferReason::DungeonEnter) {
-            warn!("{uid} is not moved by the restart of dungeon {id}: {retcode:?}");
+        match begin(world, member, dest, TransferReason::DungeonEnter) {
+            Ok(_) => is_anyone_coming = true,
+            Err(retcode) => {
+                warn!("{uid} is not moved by the restart of dungeon {id}: {retcode:?}");
+            }
         }
+    }
+
+    if !is_anyone_coming {
+        world.entity_mut(scene).remove::<AwaitsArrival>();
     }
 
     Ok(scene)

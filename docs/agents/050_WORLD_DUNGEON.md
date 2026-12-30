@@ -250,7 +250,7 @@ Running  --PassTracker Passed or CauseDungeonSuccess-------> Settled(Success)
 Running  --Failed, CauseDungeonFail, a lone player giving up-----> Settled(Fail)
 Running  --a lone player quitting or logging out----------------> Settled(Cancel)
 Settled  --countdown timer (success, fail or quit length)-> Closing  quit every player
-Running | Settled --restart---------------------------------> Running (reset in place, emit DungeonStarted)
+Running | Settled --restart---------------------------------> Running (reset on its scene, emit DungeonStarted)
 any      --no players left (LeftScene)---------------------> destroy: drop groups, despawn scene
 ```
 
@@ -260,8 +260,22 @@ the scene's dead groups (official keeps the dead set on the scene, and a restart
 scene); quest-held dynamic group registrations stay, as official re-applies them to a new scene.
 `create` runs the same call, so dead groups never reach a later instance. Then `DungeonScene` is
 replaced with a fresh one from the same entry point, and every player of the instance moves
-through a same-scene transfer (`TransferDest::Dungeon`, `DungeonEnter`). The scene entity stays,
-so 039's one-entity rule holds. A persistent dungeon (slice B) will load its stored seeds instead.
+through a transfer (`TransferDest::Dungeon`, `DungeonEnter`). The scene entity stays, so 039's
+one-entity rule holds. A persistent dungeon (slice B) will load its stored seeds instead.
+
+A client keeps a team entity whose id it knows, with its ability values and modifiers, so a retry
+in the same scene started with the lost run's (The Knave's red sky). `DieRetry` and `DailyRestart`
+therefore move with `begin_transfer_anew`: the player leaves the scene and comes back with
+`ENTER_DUNGEON`, new avatar and team entities and the whole init burst. The scene carries
+046's `AwaitsArrival` until the first of them joins: no group loads before, as a `GROUP_LOAD` that
+acts on the team would reach the old one, and that join's `joining` hook makes the mp level entity
+anew and drops the scene root's values and modifiers. Not earlier, as the lost run's client goes on
+sending until it leaves. The instance's scene tags go before the transfers begin, as the client
+loads the scene by its entry notify and the groups that put them back load too late for it. A
+member who gives the entry up on the way (039's `EntryDropped`: a logout, a relogin elsewhere) goes
+off the instance, on a first entry too. Only the kinds of
+`DungeonKind::retries_anew` do this (fight, daily, boss, quest, Dreamland): an activity's run ends
+as its player leaves the scene. `Reenter` stays a same-scene transfer.
 
 - `Settled` is entered once; `settle()` checks the phase first, so a script failing a dungeon
   while the pass condition completes in the same settle settles once (Grasscutter guards the same

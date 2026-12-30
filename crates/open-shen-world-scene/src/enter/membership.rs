@@ -1,6 +1,8 @@
+use std::collections::BTreeSet;
+
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{DelTeamEntityNotify, VisionType};
-use open_shen_types::{EntityCategory, EntityId, SceneId, Uid};
+use open_shen_types::{EntityCategory, EntityId, Guid, SceneId, Uid};
 use tracing::debug;
 
 use crate::aoi::{GroupVisionTypes, LoadAnchor, Visibility, reset_view, set_anchor};
@@ -14,7 +16,7 @@ use crate::entity::{
     PlayerOwned, SpawnId, SpawnSpec, Transform, VisionContext, despawn_entities, spawn_entities,
 };
 use crate::error::SceneError;
-use crate::events::LeftScene;
+use crate::events::{EntryDropped, LeftScene};
 use crate::ids::{EntityIdAlloc, EntityIndex, InScene};
 use crate::info::InfoHooks;
 use crate::kind::{SceneKind, SceneLifetime};
@@ -57,11 +59,12 @@ pub(crate) fn join_scene(world: &mut World, player: Entity) -> Result<Entity, Sc
         .ok_or(SceneError::NotInScene(player))?;
     let dest = entering.dest;
     let scene = get_or_spawn_scene(world, dest.scene_id)?;
-    ensure_mp_level(world, scene)?;
     let unentered = world.entity_mut(player).take::<Unentered>();
     for hook in world.resource::<InfoHooks>().joining.clone() {
         hook(world, player, dest.scene_id);
     }
+    // A joining hook may have dropped the level of a scene that starts over.
+    ensure_mp_level(world, scene)?;
 
     let placed = match entering.origin.same_scene() {
         SameScene::No => spawn_scene_team(world, player, scene, &dest),
@@ -366,17 +369,36 @@ pub(crate) fn reserve_weapon_ids(
     Ok(ids)
 }
 
-/// An id for each gun the avatar's scene info lists, nothing for an avatar without one.
+/// An id for each gun the avatar's scene info lists, the one it has for a gun listed before.
 pub(crate) fn reserve_gun_ids(
     world: &mut World,
     scene: Entity,
     avatar: Entity,
 ) -> Result<(), SceneError> {
     let info = world.get::<AvatarSceneInfo>(avatar);
-    let guns = info.map_or(0, |info| info.0.tps_weapon_list.len());
-    if guns > 0 {
-        let ids = reserve_weapon_ids(world, scene, guns)?;
-        world.entity_mut(avatar).insert(GunIds(ids));
+    let guns = info.into_iter().flat_map(|info| &info.0.tps_weapon_list);
+    let listed: BTreeSet<Guid> = guns.map(|gun| Guid(gun.guid)).collect();
+    let mut held = world.get::<GunIds>(avatar).cloned().unwrap_or_default().0;
+    let new: Vec<Guid> = listed
+        .iter()
+        .copied()
+        .filter(|gun| !held.contains_key(gun))
+        .collect();
+    let ids = reserve_weapon_ids(world, scene, new.len())?;
+
+    if let Some(mut alloc) = world.get_mut::<EntityIdAlloc>(scene) {
+        for (_, id) in held.iter().filter(|(gun, _)| !listed.contains(gun)) {
+            alloc.release(id.index());
+        }
+    }
+
+    held.retain(|gun, _| listed.contains(gun));
+    held.extend(new.into_iter().zip(ids));
+    let mut avatar = world.entity_mut(avatar);
+    if held.is_empty() {
+        avatar.remove::<GunIds>();
+    } else {
+        avatar.insert(GunIds(held));
     }
 
     Ok(())
@@ -473,8 +495,18 @@ fn tell_team_entity_gone(world: &mut World, uid: Uid, presence: ScenePresence, m
     send(world, Recipient::Players(members.to_vec()), dropped);
 }
 
+/// Gives up the player's unfinished entry into `scene_id`, once its `Entering` is gone.
+pub(crate) fn drop_entry(world: &mut World, player: Entity, scene_id: SceneId) {
+    if let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) {
+        emit(world, EntryDropped { uid, scene_id });
+    }
+    if let Some(scene) = scene_entity(world, scene_id) {
+        despawn_if_unused(world, scene);
+    }
+}
+
 /// A `WhileOccupied` scene goes once nobody is in it or on the way in.
-pub(crate) fn despawn_if_unused(world: &mut World, scene: Entity) {
+fn despawn_if_unused(world: &mut World, scene: Entity) {
     let Some(root) = world.get::<SceneRoot>(scene).copied() else {
         return;
     };
@@ -509,7 +541,7 @@ pub(crate) fn take_off_field(world: &mut World, avatar: Entity, scene: Entity) {
     let guns = world.entity_mut(avatar).take::<GunIds>();
     if let Some(mut alloc) = world.get_mut::<EntityIdAlloc>(scene) {
         alloc.release(field.weapon_id.index());
-        for gun in guns.iter().flat_map(|guns| &guns.0) {
+        for gun in guns.iter().flat_map(|guns| guns.0.values()) {
             alloc.release(gun.index());
         }
     }
@@ -542,8 +574,8 @@ pub fn leave_world(world: &mut World, player: Entity) {
     world
         .entity_mut(player)
         .remove::<(Entering, LeavingWorld, WorldShare)>();
-    if let Some(scene) = heading.and_then(|scene_id| scene_entity(world, scene_id)) {
-        despawn_if_unused(world, scene);
+    if let Some(scene_id) = heading {
+        drop_entry(world, player, scene_id);
     }
 
     release_peer(world, player);

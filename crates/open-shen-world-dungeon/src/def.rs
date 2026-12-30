@@ -116,6 +116,13 @@ impl DungeonKind {
         }
     }
 
+    /// Should a retry load the dungeon again, as an entry from outside does?
+    ///
+    /// The other kinds may hold an activity's run, which ends as its player leaves.
+    pub fn retries_anew(&self) -> bool {
+        matches!(self, Self::Fight | Self::DailyFight | Self::Boss) || self.has_team_checkpoints()
+    }
+
     /// `DUNGEON_GCG`, the duel table each player is seated in.
     pub fn is_card_game(&self) -> bool {
         matches!(self, Self::Other(name) if name == "DUNGEON_GCG")

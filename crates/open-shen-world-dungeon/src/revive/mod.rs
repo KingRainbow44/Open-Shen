@@ -436,17 +436,25 @@ mod tests {
 
     use open_shen_proto::game::{
         DungeonDieOptionReq, DungeonDieOptionRsp, DungeonWayPointActivateReq,
-        DungeonWayPointActivateRsp, PlayerDieOption, PlayerQuitDungeonReq, PlayerQuitDungeonRsp,
-        StrengthenPointData,
+        DungeonWayPointActivateRsp, EnterType, PlayerDieOption, PlayerEnterSceneNotify,
+        PlayerQuitDungeonReq, PlayerQuitDungeonRsp, StrengthenPointData,
     };
 
-    use open_shen_types::{ConfigId, DungeonId, Vec3};
+    use open_shen_types::{AbilityHash, ConfigId, DungeonId, UnixMillis, Vec3};
+    use open_shen_world_ability::{
+        AppliedModifier, InstancedAbilityId, InstancedModifierId, ModifierScope, Modifiers,
+        apply_modifier, dynamic_value, key_hash, set_server_global_value,
+    };
     use open_shen_world_group::challenge::StrengthenAdviceHook;
+    use open_shen_world_group::find_group;
     use open_shen_world_group::records::GroupRecords;
     use open_shen_world_group::remove_by_config;
     use open_shen_world_group::spawn::RemoveMode;
     use open_shen_world_group::suite::set_suite;
     use open_shen_world_scene::enter::ScenePresence;
+    use open_shen_world_scene::ids::InScene;
+    use open_shen_world_scene::scene::tags::{SceneTagOp, TagOp, set_scene_tag};
+    use open_shen_world_scene::team::entities::{mp_level, team_entity};
 
     use super::*;
     use crate::events::DungeonLeft;
@@ -1056,5 +1064,166 @@ mod tests {
         assert_eq!(harness.dungeon_scene(), Some(scene));
         assert_eq!(harness.instance().phase, DungeonPhase::Running);
         assert!(field_hp(&harness).iter().all(|hp| *hp > 0.0));
+    }
+
+    fn modifier() -> AppliedModifier {
+        AppliedModifier {
+            id: InstancedModifierId(1),
+            scope: ModifierScope::Ability,
+            parent_entity: None,
+            parent_ability: InstancedAbilityId(1),
+            parent_name: AbilityHash(7),
+            parent_override: key_hash("Default"),
+            config_index: 0,
+            state: None,
+            apply_entity_id: 0,
+            attached: None,
+            is_attached_parent_ability: false,
+            is_mute_remote: false,
+            durability: None,
+            is_durability_zero: false,
+            server_buff_uid: 0,
+            properties: Vec::new(),
+            hp_threshold_ratio: None,
+            ability_properties: Vec::new(),
+            duration: None,
+            element: None,
+            applied_at: UnixMillis(0),
+            added_by: None,
+        }
+    }
+
+    #[test]
+    fn a_replay_arrives_at_a_level_without_the_lost_run_s_values_and_modifiers() {
+        const RED_SKY: &str = "SGV_Test_RedSky";
+        const LATE: &str = "SGV_Test_Late";
+        let mut harness = Harness::new();
+        let scene = harness.enter(OWNER, FIGHT);
+        let player = harness.player(OWNER);
+        let id = |harness: &Harness, level: Entity| harness.world.get::<InScene>(level).unwrap().id;
+        let old = mp_level(&harness.world, scene).unwrap();
+        let old_id = id(&harness, old);
+        for entity in [scene, old] {
+            set_server_global_value(&mut harness.world, entity, RED_SKY, 2.0);
+            apply_modifier(&mut harness.world, entity, modifier()).unwrap();
+        }
+        all_dead(&mut harness, OWNER);
+
+        die_option(&mut harness.world, player, DieOption::Replay).unwrap();
+        harness.settle();
+        // The lost run's client is still in the scene and goes on sending.
+        for entity in [scene, old] {
+            set_server_global_value(&mut harness.world, entity, LATE, 1.0);
+        }
+        harness.arrive(OWNER);
+
+        let level = mp_level(&harness.world, scene).unwrap();
+        assert_ne!(id(&harness, level), old_id);
+        for entity in [scene, level] {
+            for key in [RED_SKY, LATE] {
+                let held = dynamic_value(&harness.world, entity, key_hash(key));
+                assert_eq!(held, None, "{key}");
+            }
+            let modifiers = harness.world.get::<Modifiers>(entity);
+            assert_eq!(modifiers.map_or(0, |held| held.iter().count()), 0);
+        }
+    }
+
+    #[test]
+    fn a_replay_s_groups_load_once_its_new_team_is_there() {
+        let mut harness = Harness::new();
+        let scene = harness.enter(OWNER, FIGHT);
+        let player = harness.player(OWNER);
+        harness.tick();
+        let is_loaded =
+            |harness: &Harness| find_group(&harness.world, scene, SETTLE_GROUP_ID).is_some();
+        let team_value = |harness: &Harness| {
+            let team = team_entity(&harness.world, OWNER, scene).unwrap();
+            dynamic_value(&harness.world, team, key_hash(RUN_VALUE))
+        };
+        assert_eq!(team_value(&harness), Some(1.0));
+        all_dead(&mut harness, OWNER);
+
+        die_option(&mut harness.world, player, DieOption::Replay).unwrap();
+        harness.settle();
+        harness.tick();
+        assert!(!is_loaded(&harness));
+        let token = harness.ready_scene(OWNER);
+        harness.tick();
+        assert!(!is_loaded(&harness));
+        harness.init_ready(OWNER, token);
+        harness.finish_scene(OWNER, token);
+        harness.tick();
+
+        assert!(is_loaded(&harness));
+        assert_eq!(team_value(&harness), Some(1.0));
+    }
+
+    #[test]
+    fn a_replay_enters_the_scene_by_its_first_look() {
+        let mut harness = Harness::new();
+        harness.enter(OWNER, FIGHT);
+        let player = harness.player(OWNER);
+        for (tag, op) in [(FIRST_LOOK, TagOp::Remove), (LATER_LOOK, TagOp::Add)] {
+            set_scene_tag(&mut harness.world, DUNGEON_SCENE, SceneTagOp { tag, op }).unwrap();
+        }
+        harness.sent::<PlayerEnterSceneNotify>();
+        all_dead(&mut harness, OWNER);
+
+        die_option(&mut harness.world, player, DieOption::Replay).unwrap();
+        harness.settle();
+
+        let (_, notify) = harness.sent::<PlayerEnterSceneNotify>().remove(0);
+        assert_eq!(notify.scene_tag_id_list, [FIRST_LOOK.0]);
+    }
+
+    #[test]
+    fn a_replay_of_an_activity_s_dungeon_stays_in_its_scene_with_its_team() {
+        let mut harness = Harness::new();
+        let scene = harness.enter(OWNER, TRIAL);
+        let player = harness.player(OWNER);
+        let team = team_entity(&harness.world, OWNER, scene);
+        harness.sent::<PlayerEnterSceneNotify>();
+        all_dead(&mut harness, OWNER);
+
+        die_option(&mut harness.world, player, DieOption::Replay).unwrap();
+        harness.settle();
+        let (_, notify) = harness.sent::<PlayerEnterSceneNotify>().remove(0);
+        harness.tick();
+        assert!(find_group(&harness.world, scene, SETTLE_GROUP_ID).is_some());
+        harness.arrive(OWNER);
+
+        assert_eq!(notify.r#type, EnterType::ENTER_GOTO);
+        assert_eq!(team_entity(&harness.world, OWNER, scene), team);
+    }
+
+    #[test]
+    fn a_replay_leaves_no_entity_of_the_lost_run_s_team() {
+        let mut harness = Harness::new();
+        let scene = harness.enter(OWNER, FIGHT);
+        let player = harness.player(OWNER);
+        let team = team_entity(&harness.world, OWNER, scene).unwrap();
+        let field = on_field(&harness.world, player);
+        let id =
+            |harness: &Harness, avatar: Entity| harness.world.get::<InScene>(avatar).unwrap().id;
+        let old: Vec<_> = field.iter().map(|avatar| id(&harness, *avatar)).collect();
+        all_dead(&mut harness, OWNER);
+
+        die_option(&mut harness.world, player, DieOption::Replay).unwrap();
+        harness.settle();
+        harness.arrive(OWNER);
+
+        assert!(harness.world.get_entity(team).is_err());
+        assert!(team_entity(&harness.world, OWNER, scene).is_some());
+        let field = on_field(&harness.world, player);
+        assert_eq!(field.len(), old.len());
+        assert!(
+            field
+                .iter()
+                .all(|avatar| !old.contains(&id(&harness, *avatar)))
+        );
+        assert_eq!(harness.instance().players, [OWNER]);
+        assert_eq!(harness.instance().phase, DungeonPhase::Running);
+        assert!(harness.events::<DungeonLeft>().is_empty());
     }
 }

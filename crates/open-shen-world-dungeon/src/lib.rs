@@ -63,6 +63,7 @@ fn build(r: &mut Registrar) {
     r.persist(difficulty::LOWERED_ENTRY);
     r.on_event(instance::data::on_scene_init_finished);
     r.on_event(instance::on_challenge_finished);
+    r.on_event(instance::on_entry_dropped);
     r.on_event(instance::on_group_monsters_cleared);
     r.on_event(instance::on_left_scene);
     r.on_event(instance::on_monster_died);
@@ -110,6 +111,7 @@ fn init(world: &mut World, _: &WorldInit) {
     hooks.dungeon_id.push(instance::scene_dungeon_id);
     hooks.enter_notify.push(difficulty::on_enter_notify);
     hooks.joined.push(difficulty::on_joined);
+    hooks.joining.push(enter::fresh::on_joining);
     // Ahead of world-group's hook, which drops a dungeon's groups unsaved.
     hooks
         .despawning

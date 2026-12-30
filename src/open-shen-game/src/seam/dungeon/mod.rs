@@ -116,15 +116,7 @@ fn enter_as_asked(
     req: &PlayerEnterDungeonReq,
 ) -> Result<(), Retcode> {
     let dungeon_id = DungeonId(req.dungeon_id);
-    let point_id = PointId(req.point_id);
-    let mut found = Err(Retcode::NOT_FOUND_CONFIG);
-    for scene_id in entry_scenes(world, player, req)? {
-        found = check_exists(world, player, scene_id, dungeon_id, point_id).map(|()| scene_id);
-        if found.is_ok() {
-            break;
-        }
-    }
-    let scene_id = found?;
+    let entry_point = asked_entrance(world, player, req)?;
 
     let mut arrival = quest_arrival(world, player, dungeon_id, req.enter_pos_info.as_ref())?;
     if arrival.is_none() && req.is_continue {
@@ -133,12 +125,44 @@ fn enter_as_asked(
 
     let plan = EnterPlan {
         dungeon_id,
-        entry_point: (point_id != PointId(0)).then_some((scene_id, point_id)),
+        entry_point,
         arrival,
         players: vec![player],
     };
 
     enter_requested(world, player, plan)
+}
+
+/// The scene point asked at, none for the born entry and for a spot only the quest knows.
+fn asked_entrance(
+    world: &World,
+    player: Entity,
+    req: &PlayerEnterDungeonReq,
+) -> Result<Option<(SceneId, PointId)>, Retcode> {
+    let dungeon_id = DungeonId(req.dungeon_id);
+    let point_id = PointId(req.point_id);
+    let mut refused = Retcode::NOT_FOUND_CONFIG;
+    for scene_id in entry_scenes(world, player, req)? {
+        match check_exists(world, player, scene_id, dungeon_id, point_id) {
+            Ok(()) => return Ok((point_id != PointId(0)).then_some((scene_id, point_id))),
+            Err(retcode) => refused = retcode,
+        }
+    }
+
+    // A step that leads on from one dungeon into the next numbers its own points, in no scene.
+    let quest_point = req.enter_pos_info.as_ref().and_then(|info| {
+        quest_enter_point(
+            world,
+            player,
+            QuestId(info.quest_id),
+            PointId(info.point_id),
+        )
+    });
+    if quest_point.is_some_and(|point| point.dungeon_id == dungeon_id) {
+        return Ok(None);
+    }
+
+    Err(refused)
 }
 
 /// The scenes the entrance may be a point of: the one a quest names, else the player's own.
@@ -1455,6 +1479,42 @@ mod tests {
         assert_eq!(arrival(Some(pos_info(ENTRY_QUEST, 2))), Ok(Some(gate)));
         assert_eq!(arrival(Some(pos_info(QuestId(0), 1))), Ok(None));
         assert_eq!(arrival(None), Ok(None));
+    }
+
+    #[test]
+    fn a_quest_leads_into_its_dungeon_by_a_point_no_scene_has() {
+        let asked = |parent, quest_point| {
+            let (mut world, owner) = quest_entry_world(parent);
+            world.insert_resource(WallClock::new(UnixMillis(1_795_003_200_000)));
+            world.insert_resource(DailyRules::default());
+            world.entity_mut(owner).insert(ScenePresence {
+                scene: Entity::PLACEHOLDER,
+                scene_id: DUNGEON_SCENE,
+                kind: SceneKind::Dungeon,
+            });
+            let req = PlayerEnterDungeonReq {
+                point_id: 9_001,
+                dungeon_id: DUNGEON.0,
+                enter_pos_info: quest_point,
+                ..Default::default()
+            };
+
+            asked_entrance(&world, owner, &req)
+        };
+        let live = Some(ParentQuestState::None);
+
+        assert_eq!(asked(live, Some(pos_info(ENTRY_QUEST, 1))), Ok(None));
+        for (parent, quest_point) in [
+            (live, None),
+            (live, Some(pos_info(ENTRY_QUEST, 3))),
+            (live, Some(pos_info(ENTRY_QUEST, 4))),
+            (
+                Some(ParentQuestState::Finished),
+                Some(pos_info(ENTRY_QUEST, 1)),
+            ),
+        ] {
+            assert_eq!(asked(parent, quest_point), Err(Retcode::NOT_FOUND_CONFIG));
+        }
     }
 
     #[test]

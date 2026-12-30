@@ -1,10 +1,17 @@
 //! An entry off the instance the player stands in, into a new scene when it is the same one.
 
 use open_shen_ecs::prelude::*;
+use open_shen_proto::game::VisionType;
 use open_shen_types::{DungeonId, Retcode, SceneId};
+use open_shen_world_ability::{
+    AppliedModifier, GlobalValues, Modifiers, ServerGlobalValues, remove_modifier,
+};
 use open_shen_world_group::challenge::SceneDungeonType;
+use open_shen_world_group::load::AwaitsArrival;
 use open_shen_world_group::persist::DeadGroups;
-use open_shen_world_scene::scene::{reinstate_scene, retire_scene};
+use open_shen_world_scene::entity::{VisionContext, despawn_entities};
+use open_shen_world_scene::scene::{reinstate_scene, retire_scene, scene_entity};
+use open_shen_world_scene::team::entities::mp_level;
 
 use crate::def::DungeonDef;
 use crate::enter::{EnterPlan, RestartReason, ReturnPoint, check_restart, enter};
@@ -17,6 +24,36 @@ pub(crate) struct Left {
     pub(crate) instance: DungeonScene,
     pub(crate) kind: Option<SceneDungeonType>,
     pub(crate) back: Option<ReturnPoint>,
+}
+
+/// Joining hook: a retry's first arrival finds a level that knows nothing of the lost run.
+///
+/// Not at the retry itself, as the lost run's client goes on sending until it leaves.
+pub(crate) fn on_joining(world: &mut World, _: Entity, scene_id: SceneId) {
+    let Some(scene) = scene_entity(world, scene_id) else {
+        return;
+    };
+    if world.get::<AwaitsArrival>(scene).is_none() {
+        return;
+    }
+
+    if let Some(level) = mp_level(world, scene) {
+        let remove = VisionContext { kind: VisionType::REMOVE, param: 0 };
+        despawn_entities(world, &[level], remove);
+    }
+
+    let modifiers: Vec<_> = world
+        .get::<Modifiers>(scene)
+        .into_iter()
+        .flat_map(Modifiers::iter)
+        .map(AppliedModifier::key)
+        .collect();
+    for modifier in modifiers {
+        remove_modifier(world, scene, modifier);
+    }
+    world
+        .entity_mut(scene)
+        .remove::<(GlobalValues, ServerGlobalValues)>();
 }
 
 /// The dungeon the player stands in again, as a new scene.

@@ -77,12 +77,16 @@ settle and its countdown.
   `set_exit_point` (a scene point, its `tranPos` when set, as the run's way out and the world
   owner's logout location),
   `restart` (official `checkRestartDungeon` and `handlePlayerReplayDungeon`'s world checks, every
-  member free to transfer, then the reset in place), `check_restart` (those checks alone),
+  member free to transfer, then the reset on its scene; where `DungeonKind::retries_anew` holds, a
+  retry or a cleared domain's restart arrives as from outside, the groups waiting for it),
+  `check_restart` (those checks alone),
   `ReturnPoint`, `QuitReason`, `RestartReason` (with `Reenter`, the card game restart's entry
   into the dungeon the player is in, which checks only the base rules and refuses a special
   replay dungeon).
 - `src/enter/fresh.rs`: `enter_again` (the dungeon the player stands in, as a new scene the client
-  loads anew), and the way off the old instance the tower retry shares: `Left`, `leave`, `enter_off`.
+  loads anew), and the way off the old instance the tower retry shares: `Left`, `leave`, `enter_off`;
+  `on_joining` (a retry's first arrival: a new mp level entity, the scene root's values and
+  modifiers dropped).
 - `src/enter/restart_invite.rs`: Official `onDungeonRestartReq`, `startRestartInviteFlow` and
   `onRestartGuestReply`: `request` restarts a lone run at once and asks a co-op run's players
   (`RestartInvite` on the scene, the owner agreed), `reply` tells each answer to the others, ends

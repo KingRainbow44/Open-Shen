@@ -12,7 +12,7 @@ use tracing::{debug, warn};
 use crate::enter::ScenePresence;
 use crate::enter::handshake::notify::player_enter_scene_notify;
 use crate::enter::handshake::state::{EnterState, EnterToken};
-use crate::enter::membership::despawn_if_unused;
+use crate::enter::membership::drop_entry;
 use crate::enter::transfer::dest::{
     CrossWorldDest, Destination, OwnWorld, Resolved, TransferDest, TransferReason, enter_type,
     resolve,
@@ -23,7 +23,7 @@ use crate::events::{CrossWorldTransfer, PointJumpStarted};
 use crate::info::InfoHooks;
 use crate::kind::SceneKind;
 use crate::movement::location::{PlayerLocation, SavedPresence};
-use crate::scene::{get_or_spawn_scene, is_retired, scene_entity};
+use crate::scene::{get_or_spawn_scene, is_retired};
 use crate::world::WorldState;
 
 /// A transfer in progress: from `PlayerEnterSceneNotify` until `PostEnterSceneReq`.
@@ -169,9 +169,7 @@ pub fn begin_transfer_replacing(
                 }
                 state => warn!("{player} replaces an unfinished entry at {state:?}"),
             }
-            if let Some(scene) = scene_entity(world, unfinished.dest.scene_id) {
-                despawn_if_unused(world, scene);
-            }
+            drop_entry(world, player, unfinished.dest.scene_id);
         }
         Err(_) => {
             world.entity_mut(player).insert(unfinished);
@@ -336,6 +334,35 @@ pub fn begin_transfer(
     dest: TransferDest,
     reason: TransferReason,
 ) -> Result<TransferStart, Retcode> {
+    begin_within(world, player, dest, reason, Stay::InScene)
+}
+
+/// `begin_transfer`, but its own scene is entered as from outside.
+///
+/// The client loads it again, and the player's team and avatar entities are made anew.
+pub fn begin_transfer_anew(
+    world: &mut World,
+    player: Entity,
+    dest: TransferDest,
+    reason: TransferReason,
+) -> Result<TransferStart, Retcode> {
+    begin_within(world, player, dest, reason, Stay::LeaveFirst)
+}
+
+/// What a transfer into the scene the player stands in does with it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Stay {
+    InScene,
+    LeaveFirst,
+}
+
+fn begin_within(
+    world: &mut World,
+    player: Entity,
+    dest: TransferDest,
+    reason: TransferReason,
+    stay: Stay,
+) -> Result<TransferStart, Retcode> {
     can_transfer(world, player)?;
     let jump = point_jump(world, player, &dest);
     let dest = match vet(world, player, &dest, reason)? {
@@ -354,7 +381,8 @@ pub fn begin_transfer(
         .map(|location| location.pos)
         .unwrap_or_default();
     // A retired instance's own id is another scene: a fresh instance stands in for it.
-    let same_scene = if presence.scene_id == dest.scene_id && !is_retired(world, presence.scene) {
+    let in_scene = presence.scene_id == dest.scene_id && !is_retired(world, presence.scene);
+    let same_scene = if in_scene && stay == Stay::InScene {
         SameScene::Yes
     } else {
         SameScene::No
@@ -516,8 +544,8 @@ pub fn begin_login_enter(
     let token = start_here(world, player, &TransferDest::Resume, reason, origin)?;
     debug!("{player} logs in again with the last entry not finished, replaced");
     world.entity_mut(player).remove::<LeavingWorld>();
-    if let Some(scene) = heading.and_then(|scene_id| scene_entity(world, scene_id)) {
-        despawn_if_unused(world, scene);
+    if let Some(scene_id) = heading {
+        drop_entry(world, player, scene_id);
     }
 
     Ok(token)
@@ -692,6 +720,7 @@ mod tests {
     use crate::enter::handshake::handlers::{
         on_enter_scene_done, on_enter_scene_ready, on_post_enter_scene, on_scene_init_finish,
     };
+    use crate::scene::scene_entity;
     use crate::team::current_avatar;
     use crate::testing::{self, Harness};
 

@@ -143,7 +143,7 @@ fn owner_scene_id(world: &World) -> Option<SceneId> {
 }
 
 /// A transient dungeon's tags live on the instance, so they end with it.
-pub(crate) fn take_instance_tags(world: &mut World, scene_id: SceneId) -> Option<Vec<SceneTagOp>> {
+pub fn take_instance_tags(world: &mut World, scene_id: SceneId) -> Option<Vec<SceneTagOp>> {
     if !is_transient_dungeon(world, scene_id) {
         return None;
     }

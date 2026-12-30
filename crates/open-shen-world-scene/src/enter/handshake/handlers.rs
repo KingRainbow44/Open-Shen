@@ -268,7 +268,8 @@ pub(crate) fn on_post_enter_scene(
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::{
-        MotionState, PlayerEnterSceneNotify, SceneAreaWeatherNotify, SceneEntityAppearNotify,
+        DelTeamEntityNotify, EnterType, MotionState, PlayerEnterSceneInfoNotify,
+        PlayerEnterSceneNotify, SceneAreaWeatherNotify, SceneEntityAppearNotify,
         SceneEntityDisappearNotify, SceneTeamUpdateNotify,
     };
     use open_shen_types::{EntityCategory, SceneId, Uid, Vec3};
@@ -278,7 +279,7 @@ mod tests {
     use crate::config::WorldSceneConfig;
     use crate::enter::{
         ConsoleTeleport, LoginEnter, LoginEnterKind, TransferDest, TransferReason, TransferStart,
-        begin_transfer,
+        begin_transfer, begin_transfer_anew,
     };
     use crate::entity::Transform;
     use crate::events::LeftScene;
@@ -323,6 +324,41 @@ mod tests {
 
         assert!(harness.events::<LeftScene>().is_empty());
         assert_eq!(harness.events::<EnteredScene>().len(), 1);
+    }
+
+    #[test]
+    fn a_transfer_anew_into_its_own_scene_arrives_with_new_entities_as_from_outside() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        let dungeon = TransferDest::Pos {
+            scene_id: testing::DUNGEON,
+            pos: Vec3::ZERO,
+            rot: None,
+        };
+        harness.transfer(owner, dungeon.clone(), TransferReason::DungeonEnter);
+        let scene = harness.world.get::<ScenePresence>(owner).unwrap().scene;
+        let team = team_entity(&harness.world, harness.owner, scene).unwrap();
+        let team_id = harness.world.get::<InScene>(team).unwrap().id.raw();
+        harness.clear_sent();
+
+        begin_transfer_anew(
+            &mut harness.world,
+            owner,
+            dungeon,
+            TransferReason::DungeonEnter,
+        )
+        .unwrap();
+        harness.ready_and_init(harness.owner);
+
+        let presence = harness.world.get::<ScenePresence>(owner).unwrap();
+        assert_eq!(presence.scene, scene);
+        assert!(harness.world.get_entity(team).is_err());
+        let (_, notify) = harness.sent::<PlayerEnterSceneNotify>().remove(0);
+        assert_eq!(notify.r#type, EnterType::ENTER_DUNGEON);
+        let (_, dropped) = harness.sent::<DelTeamEntityNotify>().remove(0);
+        assert_eq!(dropped.del_entity_id_list, [team_id]);
+        let (_, info) = harness.sent::<PlayerEnterSceneInfoNotify>().remove(0);
+        assert_ne!(info.team_enter_info.unwrap().team_entity_id, team_id);
     }
 
     #[test]
