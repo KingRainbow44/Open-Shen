@@ -152,14 +152,9 @@ pub(crate) fn zone_wanted(world: &World, player: Entity, already: &[Wanted]) -> 
 
 #[cfg(test)]
 mod tests {
-    use open_shen_proto::game::{EnterType, VisionType};
     use open_shen_types::{AbilityHash, Vec3};
-    use open_shen_world_scene::enter::{
-        Destination, EnterState, EnterToken, Origin, TransferReason,
-    };
-    use open_shen_world_scene::entity::VisionContext;
     use open_shen_world_scene::ids::AreaId;
-    use open_shen_world_scene::info::{InfoHooks, ServerEntity};
+    use open_shen_world_scene::info::ServerEntity;
     use open_shen_world_scene::scene::SceneRoot;
 
     use super::*;
@@ -427,44 +422,16 @@ mod tests {
         assert_eq!(ids(&standing), before);
     }
 
-    /// `join_scene`'s joining hooks for a move into `scene`, without its spawns.
-    fn start_joining(standing: &mut Standing, scene: Entity) {
-        let world = &mut standing.harness.world;
-        let root = *world.get::<SceneRoot>(scene).unwrap();
-        let entering = Entering {
-            token: EnterToken(1000),
-            state: EnterState::Initialized,
-            dest: Destination {
-                scene_id: root.id,
-                kind: root.kind,
-                pos: Vec3::ZERO,
-                rot: Vec3::ZERO,
-                dungeon: None,
-            },
-            reason: TransferReason::DungeonEnter,
-            enter_type: EnterType::ENTER_DUNGEON,
-            origin: Origin::InWorld {
-                scene_id: SceneId(3),
-                pos: Vec3::ZERO,
-                same_scene: SameScene::No,
-            },
-            vision: VisionContext { kind: VisionType::MEET, param: 0 },
-        };
-
-        world.entity_mut(standing.player).insert(entering);
-
-        for hook in world.resource::<InfoHooks>().joining.clone() {
-            hook(world, standing.player, root.id);
-        }
-    }
-
     #[test]
     fn a_scene_change_drops_the_zones_before_the_new_team_entity_builds() {
         let mut standing = standing();
         stand_at(&mut standing, IN_ZONE);
         let dungeon = standing.harness.level_dungeon();
 
-        start_joining(&mut standing, dungeon);
+        let player = standing.player;
+        standing
+            .harness
+            .start_joining(player, dungeon, SameScene::No);
         let team = standing.harness.team_entity(OWNER, dungeon);
         init_server_entity_abilities(&mut standing.harness.world, team, ServerEntity::Team);
 

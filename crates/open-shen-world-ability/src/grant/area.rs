@@ -209,14 +209,9 @@ fn scene_groups(row: &SceneAbilityGroup, target: GroupTarget) -> &[String] {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_proto::game::{EnterType, VisionType};
     use open_shen_types::AbilityHash;
-    use open_shen_world_scene::enter::{
-        Destination, EnterState, EnterToken, Origin, TransferReason,
-    };
-    use open_shen_world_scene::entity::VisionContext;
-    use open_shen_world_scene::info::{InfoHooks, ServerEntity};
-    use open_shen_world_scene::scene::{SceneRoot, retire_scene};
+    use open_shen_world_scene::info::ServerEntity;
+    use open_shen_world_scene::scene::retire_scene;
 
     use super::*;
     use crate::grant::team::init_server_entity_abilities;
@@ -404,44 +399,16 @@ mod tests {
         assert!(instance(harness, standing.team, TEAM_GROUP_ABILITY).is_none());
     }
 
-    /// `join_scene`'s joining hooks for a move into `scene`, without its spawns.
-    fn start_joining(standing: &mut Standing, scene: Entity) {
-        let world = &mut standing.harness.world;
-        let root = *world.get::<SceneRoot>(scene).unwrap();
-        let entering = Entering {
-            token: EnterToken(1000),
-            state: EnterState::Initialized,
-            dest: Destination {
-                scene_id: root.id,
-                kind: root.kind,
-                pos: Vec3::ZERO,
-                rot: Vec3::ZERO,
-                dungeon: None,
-            },
-            reason: TransferReason::DungeonEnter,
-            enter_type: EnterType::ENTER_DUNGEON,
-            origin: Origin::InWorld {
-                scene_id: SceneId(3),
-                pos: Vec3::ZERO,
-                same_scene: SameScene::No,
-            },
-            vision: VisionContext { kind: VisionType::MEET, param: 0 },
-        };
-
-        world.entity_mut(standing.player).insert(entering);
-
-        for hook in world.resource::<InfoHooks>().joining.clone() {
-            hook(world, standing.player, root.id);
-        }
-    }
-
     #[test]
     fn a_scene_change_drops_the_area_groups_before_the_new_team_entity_builds() {
         let mut standing = standing();
         stand_in(&mut standing, WIDER_GROUP_AREA);
         let dungeon = standing.harness.level_dungeon();
 
-        start_joining(&mut standing, dungeon);
+        let player = standing.player;
+        standing
+            .harness
+            .start_joining(player, dungeon, SameScene::No);
         let team = standing.harness.team_entity(OWNER, dungeon);
         init_server_entity_abilities(&mut standing.harness.world, team, ServerEntity::Team);
 
@@ -456,7 +423,10 @@ mod tests {
     /// `OWNER` moved into a fresh `GROUP_DUNGEON` instance at `pos`, as `join_scene` does it.
     fn join_group_dungeon(standing: &mut Standing, pos: Vec3) {
         let dungeon = standing.harness.group_dungeon();
-        start_joining(standing, dungeon);
+        let player = standing.player;
+        standing
+            .harness
+            .start_joining(player, dungeon, SameScene::No);
 
         let harness = &mut standing.harness;
         standing.team = harness.team_entity(OWNER, dungeon);
@@ -508,7 +478,8 @@ mod tests {
         join_group_dungeon(&mut standing, IN_ZONE);
 
         let scene = standing.harness.level_dungeon();
-        start_joining(&mut standing, scene);
+        let player = standing.player;
+        standing.harness.start_joining(player, scene, SameScene::No);
         let harness = &mut standing.harness;
         let team = harness.team_entity(OWNER, scene);
         init_server_entity_abilities(&mut harness.world, team, ServerEntity::Team);
@@ -552,7 +523,8 @@ mod tests {
     fn an_area_of_another_scene_gives_a_dungeon_nothing() {
         let mut standing = standing();
         let scene = standing.harness.level_dungeon();
-        start_joining(&mut standing, scene);
+        let player = standing.player;
+        standing.harness.start_joining(player, scene, SameScene::No);
         let harness = &mut standing.harness;
         standing.team = harness.team_entity(OWNER, scene);
         init_server_entity_abilities(&mut harness.world, standing.team, ServerEntity::Team);

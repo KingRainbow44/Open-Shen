@@ -1,4 +1,5 @@
 pub mod group;
+pub mod lent;
 pub mod team;
 
 pub(crate) mod area;
@@ -22,6 +23,7 @@ use crate::exec::actions::top_owner;
 use crate::exec::mixins::attach_ability;
 use crate::exec::predicates::{FeatureTags, GadgetEntityType};
 use crate::grant::group::avatar_group_wanted;
+use crate::grant::lent::lent_wanted;
 use crate::instance::ids::InstancedAbilityId;
 use crate::instance::{Abilities, DEFAULT_OVERRIDE, Embryo, InitState, Origin, remove_ability};
 use crate::modifier::state::TalentParams;
@@ -82,7 +84,7 @@ pub(crate) fn drop_repeats(wanted: &mut Vec<Wanted>) {
     wanted.retain(|want| seen.insert((want.name, want.override_name)));
 }
 
-/// Avatar embryo order: config, its scene's level `avatarAbilities`, defaults, grants, groups.
+/// In embryo order: config, its scene's level `avatarAbilities`, defaults, grants, groups, loans.
 pub(crate) fn avatar_wanted(world: &World, avatar: Entity) -> Vec<Wanted> {
     let data = world.resource::<GameData>().0.clone();
     let mut wanted = Vec::new();
@@ -116,6 +118,8 @@ pub(crate) fn avatar_wanted(world: &World, avatar: Entity) -> Vec<Wanted> {
         && let Some(id) = world.get::<Avatar>(avatar).map(|avatar| avatar.avatar_id)
     {
         wanted.extend(avatar_group_wanted(world, player, id));
+        let lent = lent_wanted(world, player, id, &wanted);
+        wanted.extend(lent);
     }
 
     wanted

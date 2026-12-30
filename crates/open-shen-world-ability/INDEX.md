@@ -147,6 +147,9 @@ authorities read.
   or its team entities once (`Origin::Group`, last in the list) and send `AbilityChangeNotify`
   for a changed, initialised entity in a scene; a name the pack lacks warns once per world;
   `teams_of`, a player's team entities (the game seam's phlogiston mirror reads it too).
+- `src/grant/lent.rs`: `lend_ability` and `take_back_ability`, what a script lends one avatar id of a player
+  (`LentAbilities`), last in that avatar's list unless it is there already, also for one that joins
+  later; the joining hook ends all on a scene change.
 - `src/grant/mod.rs`: `sync_granted_abilities` on a new avatar or a `GrantedAbilities` or
   `GrantedTalents` change (config abilities, the `avatarAbilities` of each level entity config
   its scene holds, in order (`scene_levels`), `defaultAvatarAbilities`, then grants in source order, then the owner's avatar ability

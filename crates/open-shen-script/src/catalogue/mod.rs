@@ -423,6 +423,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "KillExtraGroupSuite" Group CORE Official M2 Zero;
     "KillGroupEntity" Entity CORE Official M2 Zero;
     "KillMonsterTide" Monster GADGET Official M3 Zero;
+    "LendAvatarAbility" Player ABILITY Own M5 MinusOne;
     "LockCurScenePoint" Scene CORE Official M5 Zero;
     "LockForce" Player CORE Official M2 Zero;
     "LockMonsterHp" Entity GADGET Official M3 Zero;
@@ -552,6 +553,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "StopPlatform" Gadget GADGET Official M2 Zero;
     "StopReminder" Scene CORE Official M2 MinusOne;
     "SwitchSceneEnvAnimal" Scene GADGET Official M8 Zero;
+    "TakeBackAvatarAbility" Player ABILITY Own M5 MinusOne;
     "TowerCountTimeStatus" Dungeon DUNGEON Official M7 Zero;
     "TowerMirrorTeamSetUp" Dungeon DUNGEON Official M7 Zero;
     "TransPlayerToPos" Player CORE Official M5 Zero;
@@ -600,14 +602,14 @@ mod tests {
     }
 
     #[test]
-    fn the_catalogue_holds_the_472_names_of_its_five_origins() {
+    fn the_catalogue_holds_the_474_names_of_its_five_origins() {
         let count = |origin| {
             CATALOGUE
                 .iter()
                 .filter(|entry| entry.origin == origin)
                 .count()
         };
-        assert_eq!(CATALOGUE.len(), 472);
+        assert_eq!(CATALOGUE.len(), 474);
         assert_eq!(
             [
                 count(Official),
@@ -616,7 +618,7 @@ mod tests {
                 count(Unrecovered),
                 count(Own)
             ],
-            [455, 6, 9, 0, 2]
+            [455, 6, 9, 0, 4]
         );
     }
 

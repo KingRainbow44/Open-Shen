@@ -1,5 +1,6 @@
 //! A world from the real scene, group, ability and script plugins, with one group and a Lua probe.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use open_shen_ecs::persist::WorldRole;
@@ -9,12 +10,12 @@ use open_shen_lua::{LuaError, SandboxSpec, ScriptCache, ScriptEvent, Vm, VmLimit
 use open_shen_proto::Command;
 use open_shen_proto::game::VisionType;
 use open_shen_resources::{
-    AbilityTables, ItemTables, ResourcePack, SceneRow, SceneTables, Table as ResourceTable,
-    WeaponTables,
+    AbilityConfigs, AbilityTables, ConfigAbility, ItemTables, ResourcePack, SceneRow, SceneTables,
+    Sites, Table as ResourceTable, WeaponTables,
 };
 use open_shen_types::{
-    ConfigId, EntityCategory, GadgetId, GroupId, MonsterId, SceneId, SceneType, Uid, UnixMillis,
-    Vec2, Vec3,
+    AbilityHash, AvatarId, ConfigId, EntityCategory, GadgetId, GroupId, MonsterId, SceneId,
+    SceneType, Uid, UnixMillis, Vec2, Vec3,
 };
 use open_shen_world_ability::key_hash;
 use open_shen_world_group::consts::{EventType, SANDBOX_TABLES};
@@ -40,6 +41,10 @@ use open_shen_world_scene::team::entities::TeamEntity;
 use crate::PLUGIN;
 
 pub(crate) const OWNER: Uid = Uid(1);
+pub(crate) const OTHER_UID: u32 = 2;
+pub(crate) const AVATAR: AvatarId = AvatarId(10000007);
+/// The one ability of the test pack.
+pub(crate) const LOAN: &str = "Test_Loan";
 /// A name a `ServerUpdateGlobalValueMixin` takes.
 pub(crate) const UPDATED_VALUE: &str = "_Ability_FistTarget_HitResult";
 const GROUP: u32 = 7;
@@ -149,7 +154,16 @@ fn table() -> VisionTable {
 
 fn pack() -> ResourcePack {
     let mut pack = ResourcePack::for_tests("7.2.0");
+    let loan = ConfigAbility {
+        name: LOAN.to_owned(),
+        hash: AbilityHash::of(LOAN),
+        is_dynamic: true,
+        modifiers: Vec::new(),
+        specials: BTreeMap::new(),
+        sites: Sites::default(),
+    };
     pack.set_ability(AbilityTables {
+        configs: AbilityConfigs::from_configs("test", [loan]).unwrap(),
         updated_value_keys: [key_hash(UPDATED_VALUE)].into(),
         ..AbilityTables::default()
     });

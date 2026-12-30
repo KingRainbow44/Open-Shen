@@ -43,6 +43,7 @@ pub use grant::group::{
     attach_avatar_ability_groups, detach_ability_groups, detach_avatar_ability_groups,
     set_allow_use_skill, with_group_source,
 };
+pub use grant::lent::{lend_ability, take_back_ability};
 pub use grant::team::init_server_entity_abilities;
 pub use grant::{
     MonsterEmbryos, init_gadget_abilities, init_monster_abilities, init_play_team_abilities,
@@ -144,6 +145,7 @@ fn init_world(world: &mut World, _: &WorldInit) {
     hooks.avatar_left.push(invoke::init::clear_abilities);
     hooks.joining.push(grant::area::drop_on_scene_change);
     hooks.joining.push(grant::zone::drop_on_scene_change);
+    hooks.joining.push(grant::lent::drop_on_scene_change);
     hooks.joining.push(level_bank::drop_on_scene_change);
     hooks.team_updated.push(grant::tell_field_grants);
 }

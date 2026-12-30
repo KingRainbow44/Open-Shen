@@ -6,7 +6,7 @@ use std::sync::Arc;
 use open_shen_ecs::persist::WorldRole;
 use open_shen_ecs::prelude::*;
 use open_shen_proto::Command;
-use open_shen_proto::game::{AbilityInvocationsNotify, VisionType};
+use open_shen_proto::game::{AbilityInvocationsNotify, EnterType, VisionType};
 use open_shen_resources::{
     AbilityConfigs, AbilityGroup, AbilityGroupTable, AbilityPropRow, AbilityProps, AbilityState,
     AbilityTables, AvatarRow, AvatarSkillDepotRow, AvatarSkillRow, AvatarTables, BuffRow,
@@ -28,11 +28,14 @@ use open_shen_world_combat::{
 };
 use open_shen_world_scene::aoi::{Visibility, activate_view};
 use open_shen_world_scene::authority::AuthorityRule;
-use open_shen_world_scene::enter::ScenePresence;
+use open_shen_world_scene::enter::{
+    Destination, EnterState, EnterToken, Entering, Origin, SameScene, ScenePresence, TransferReason,
+};
 use open_shen_world_scene::entity::{
     PlayerOwned, SpawnId, SpawnSpec, Transform, VisionContext, spawn_entities,
 };
 use open_shen_world_scene::ids::InScene;
+use open_shen_world_scene::info::InfoHooks;
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::peer::Peer;
 use open_shen_world_scene::scene::{
@@ -924,6 +927,33 @@ impl Harness {
         self.settle();
 
         scene
+    }
+
+    /// `join_scene`'s joining hooks for a move into `scene`, without its spawns.
+    pub fn start_joining(&mut self, player: Entity, scene: Entity, same_scene: SameScene) {
+        let world = &mut self.world;
+        let root = *world.get::<SceneRoot>(scene).unwrap();
+        let entering = Entering {
+            token: EnterToken(1000),
+            state: EnterState::Initialized,
+            dest: Destination {
+                scene_id: root.id,
+                kind: root.kind,
+                pos: Vec3::ZERO,
+                rot: Vec3::ZERO,
+                dungeon: None,
+            },
+            reason: TransferReason::DungeonEnter,
+            enter_type: EnterType::ENTER_DUNGEON,
+            origin: Origin::InWorld { scene_id: SceneId(3), pos: Vec3::ZERO, same_scene },
+            vision: VisionContext { kind: VisionType::MEET, param: 0 },
+        };
+
+        world.entity_mut(player).insert(entering);
+
+        for hook in world.resource::<InfoHooks>().joining.clone() {
+            hook(world, player, root.id);
+        }
     }
 
     pub fn group_dungeon(&mut self) -> Entity {

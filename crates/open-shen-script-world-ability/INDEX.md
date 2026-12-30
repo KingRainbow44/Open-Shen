@@ -12,6 +12,8 @@ and global value update `ScriptLib` functions, bound into the core's `ScriptLib`
 
 - `src/lib.rs`: `PLUGIN` (`script-world-ability`), the installer pushed into 046's
   `VmInstallers` after the core's.
+- `src/lent.rs`: `LendAvatarAbility` and `TakeBackAvatarAbility`, names of ours: one avatar of a player in the
+  frame's scene gets an ability until it is taken back or its player changes scene.
 - `src/skill.rs`: `SetIsAllowUseSkill` on world-ability's `set_allow_use_skill`, for every player
   of the frame's scene, 0 as official.
 - `src/testing.rs`: Test harness: group 7 with a monster, a gadget and an NPC, a second scene

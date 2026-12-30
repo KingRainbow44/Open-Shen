@@ -24,7 +24,7 @@ pub enum Origin {
     Config,
     /// A `ConfigGlobalCombat` default list, a level entity config list, or monster affixes.
     Default,
-    /// The entity's `GrantedAbilities`.
+    /// The entity's `GrantedAbilities`, or a script's loan (`grant/lent.rs`).
     Granted,
     /// A target ability of an ability group the owning player holds (`grant/group.rs`).
     Group,
