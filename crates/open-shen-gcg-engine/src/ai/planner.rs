@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 use super::plans::{CostCounts, signed};
 use super::{PhaseKind, Tick};
 use crate::catalog::{CardCatalog, SkillDef, SkillTag};
+use crate::dice::Cost;
 use crate::ids::{CardGuid, Controller, SkillId};
 use crate::setup::PveRule;
 use crate::state::Duel;
@@ -47,6 +48,21 @@ impl VirtualDice {
             any: self.any - any,
         })
     }
+
+    /// The dice once `cost`, paid out of `round_dice`, comes back.
+    ///
+    /// Any dice were spent first, so they come back up to what the round had.
+    pub(crate) fn refund(self, cost: Option<&Cost>, round_dice: Self) -> Self {
+        let cost = CostCounts::of(cost);
+        let elements: u32 = cost.elements.values().sum();
+        let flexible = cost.unaligned + cost.matching;
+        let any = flexible.min(round_dice.any.saturating_sub(self.any));
+
+        Self {
+            element: self.element + elements + flexible - any,
+            any: self.any + any,
+        }
+    }
 }
 
 /// Spends `dice` on the skills of `newcomers` until none is affordable.
@@ -89,7 +105,8 @@ impl Tick<'_> {
         for (order, character) in living.into_iter().enumerate() {
             let planned = plan.get(&character).map_or(&[][..], Vec::as_slice);
             let max = self.catalog.max_intentions(self.duel.cards[&character].id);
-            if !newcomers.contains(&character) || planned.len() >= max {
+            let used = self.duel.skills_used(character);
+            if !newcomers.contains(&character) || used + planned.len() >= max {
                 continue;
             }
 
@@ -160,6 +177,7 @@ mod tests {
     use open_shen_resources::{GcgCardType, GcgSkillAiRow};
 
     use super::*;
+    use crate::dice::{CostItem, CostKind, Element};
     use crate::script::{Place, Target};
     use crate::setup::DiceCurve;
     use crate::state::Life;
@@ -206,6 +224,24 @@ mod tests {
         let element = [1, 2, 3, 4, 5, 9].map(|round| VirtualDice::of_round(&rule, round).element);
 
         assert_eq!(element, [4, 5, 6, 7, 7, 7]);
+    }
+
+    #[test]
+    fn refunded_costs_restore_the_rounds_dice_whichever_dice_paid_them() {
+        let normal = Cost(vec![
+            CostItem { kind: CostKind::Element(Element::Cryo), count: 1 },
+            CostItem { kind: CostKind::Unaligned, count: 2 },
+        ]);
+        let round_dice = VirtualDice::of_round(&PveRule::default(), 1);
+        let counts = CostCounts::of(Some(&normal));
+        let spent = round_dice.pay(&counts).unwrap().pay(&counts).unwrap();
+
+        let one_back = spent.refund(Some(&normal), round_dice);
+        let both_back = one_back.refund(Some(&normal), round_dice);
+
+        assert_eq!(spent, VirtualDice { element: 0, any: 0 });
+        assert_eq!(one_back, VirtualDice { element: 1, any: 2 });
+        assert_eq!(both_back, round_dice);
     }
 
     #[test]

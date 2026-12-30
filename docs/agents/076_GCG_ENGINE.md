@@ -2798,6 +2798,14 @@ carries; the plan is worked out anew each round, not a fixed cycle.
   character, created as its status, moved onto it or equipped, drops that character's remaining
   intention as a defeat does. Official checks the tag alone, so `IMMUNE_CONTROL` does not stop
   it. The character stays in `round_planned`, so it gets no new one until the next roll.
+- A changed card (`Henshin`: La Signora turning into the Crimson Witch): its plan names skills the
+  new card lacks, so it is removed just before the `CardHenshin`, the virtual dice of the skills it
+  had left come back, and the character leaves `round_planned`. The new card plans as a newcomer
+  does, when its side's turn opens, so on the other side's turn it shows no intention yet. One that
+  can't attack then plans nothing until the next roll (agent: 3.4 has no such card). The skills the
+  character used this round under its old card count towards its `max_intentions`, so a change adds
+  no third skill. A block that dropped the plan before the change gives no dice back: a boss Frozen
+  first plans only with the dice the round had left, which in the early rounds is nothing.
 - Monster seat, as official `GCGMonsterController`: a seat with a rule. Its attacks and switches
   ignore the operation's dice and pay none (official `setNoNeedCost`, read only by
   `GCGPhaseMain::attack` and `selectOnstage`); energy is still paid and cards still cost dice.
@@ -2816,7 +2824,9 @@ carries; the plan is worked out anew each round, not a fixed cycle.
   (`getReviseOnStageChangeCost`), so its cost modifiers keep their usages; the engine still
   spends them.
 - Unit tests: the plan of a round by dice, order, energy, tags, limits and blocking cards; a
-  monster seat sends the info after both rolls and plans every round anew; using an intended
+  monster seat sends the info after both rolls and plans every round anew; a character that changes
+  its card as a round starts, on either side's turn, by its own skill, in the End Phase, while it
+  can't attack, with skills used before it, and in a duel resumed right after it; using an intended
   skill emits the removal of that skill before `UseSkill` and leaves the rest; a defeated
   character's remaining skills are removed; the setup bin round-trips the rule. A character
   revived after the roll plans with the dice left when its side's turn opens, and one living at
@@ -4431,3 +4441,10 @@ proves; 037 (duel play) and 074 (player side) have their own:
   monster (`SeatSetup.pve_rule`), reserve cards included, and `PlannedIntention` with its rows is
   gone. `RULES_REVISION` is 30, and the fingerprint covers what the planner reads of the
   `CharacterAi` and `SkillAi` rows. Tests seen failing first; in-game checks not run.
+- [12-29-2026] A monster that changes its card plans again in the same round (GCG-68). La Signora
+  (4103, 4104, 4105, 2102) idled for the rest of the round she turned into the Crimson Witch in, or
+  for all of it when her seal broke as it started: her plan named skills the new card lacks. See
+  "PvE intentions (stage 5)". `RULES_REVISION` is 31. `src/catalog/pack_opponents.rs` plays the
+  monsters and bosses of the `PVE` decks, and skips a pack without the boss scripts.
+  `tests/pack_monsters.rs` expects 411 games to start and fails on such a pack; the other 11 field
+  card 3309. Tests seen failing first; in-game checks not run.

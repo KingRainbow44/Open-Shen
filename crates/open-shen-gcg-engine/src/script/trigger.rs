@@ -957,6 +957,16 @@ impl Duel {
             .unwrap_or(0)
     }
 
+    /// Skills `character` used this round, under any card it was.
+    pub(crate) fn skills_used(&self, character: CardGuid) -> usize {
+        let uses = &self.field(self.owner(character)).round_vars.skill_uses;
+
+        uses.iter()
+            .filter(|((user, _), _)| *user == character)
+            .map(|(_, count)| *count as usize)
+            .sum()
+    }
+
     /// Whether a hit on `character` meets shield points first, as `Duel::deal` absorbs them.
     fn shielded(&self, catalog: &CardCatalog, character: CardGuid) -> bool {
         let Some(state) = self.character(character) else {

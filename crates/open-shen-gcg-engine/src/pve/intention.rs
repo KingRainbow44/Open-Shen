@@ -97,7 +97,27 @@ impl Duel {
         self.drop_intentions(holder);
     }
 
-    /// Drops whatever the character had left on a defeat.
+    /// Forgets the plan of a character about to change its card, as its skills change too.
+    ///
+    /// The dice of the skills it had left come back, and it plans again as its side's turn opens.
+    pub(crate) fn forget_plan(&mut self, catalog: &CardCatalog, card: CardGuid) {
+        let owner = self.owner(card).index();
+        let Some(rule) = self.seats[owner].pve_rule else {
+            return;
+        };
+
+        let round_dice = VirtualDice::of_round(&rule, self.round);
+        let field = &mut self.fields[owner];
+        for skill in field.intentions.get(&card).into_iter().flatten() {
+            let cost = catalog.skill(*skill).and_then(|def| def.cost.as_ref());
+            field.virtual_dice = field.virtual_dice.refund(cost, round_dice);
+        }
+
+        field.round_planned.remove(&card);
+        self.drop_intentions(card);
+    }
+
+    /// Drops whatever the character had left.
     pub(crate) fn drop_intentions(&mut self, card: CardGuid) {
         let owner = self.owner(card).index();
         let Some(skills) = self.fields[owner].intentions.remove(&card) else {
@@ -114,20 +134,28 @@ impl Duel {
 mod tests {
     use open_shen_resources::GcgCardType;
 
-    use crate::ai::VirtualDice;
+    use crate::ai::{AiTree, VirtualDice, decide};
+    use crate::catalog::SkillTag;
+    use crate::dice::{CostKind, DieFace, Element};
     use crate::ids::{CardGuid, CardId, Controller, SkillId};
-    use crate::script::{Place, Target};
+    use crate::script::{Effect, Place, Target};
     use crate::setup::{DuelSetup, PveRule, ReserveCard};
     use crate::state::{Duel, Life};
     use crate::testing::{
-        T0, create, give_omni, msgs, pass_round, set_hp, setup, started, to_main, with_card,
+        T0, TestCatalog, create, give_omni, msgs, pass_round, run, set_hp, setup, started, to_main,
+        with_card,
     };
     use crate::view::output::{Msg, Pack};
-    use crate::{CardCatalog, Operation};
+    use crate::{CardCatalog, GmChange, Operation};
 
     const BLOCK: u32 = 900_001;
     const IMMUNE: u32 = 900_002;
     const ON_ACTIVE: Place = Place::Status { on: Target::Active };
+    const CHANGER: u32 = 900_003;
+    /// What slot 0's 1101 turns into, with a Normal Attack of its own and nothing else.
+    const CHANGED: u32 = 1102;
+    const CHANGED_NORMAL: u32 = 11021;
+    const CHANGE: &str = r#"{"type": "Henshin", "pairs": [[1101, 1102]]}"#;
 
     fn blocking_catalog() -> CardCatalog {
         with_card(CardCatalog::for_tests(), BLOCK, GcgCardType::State, "")
@@ -498,5 +526,226 @@ mod tests {
         let refused = duel.apply(&catalog, Controller::A, normal, T0);
 
         assert!(refused.is_err());
+    }
+
+    fn changing_catalog() -> TestCatalog {
+        let cost = [
+            (CostKind::Element(Element::Pyro), 1),
+            (CostKind::Unaligned, 2),
+        ];
+
+        CardCatalog::for_tests()
+            .character(CHANGED, 10, 2, Element::Pyro, &[CHANGED_NORMAL])
+            .skill(
+                CHANGED_NORMAL,
+                "Effect_Damage_Fire_1",
+                SkillTag::Normal,
+                &cost,
+                1,
+            )
+    }
+
+    /// `changing_catalog` with a status that changes its holder at `point`.
+    fn changing_at(point: &str) -> CardCatalog {
+        let body = format!(r#""triggers": [{{"point": "{point}", "then": [{CHANGE}]}}]"#);
+
+        with_card(changing_catalog(), CHANGER, GcgCardType::State, &body).build()
+    }
+
+    /// `changing_catalog` with 1101's Elemental Skill changing its user.
+    fn self_changing_catalog() -> CardCatalog {
+        let on_use = format!(r#"{{"name": "Test_Change", "on_use": [{CHANGE}]}}"#);
+        let cost = [(CostKind::Element(Element::Cryo), 3)];
+
+        changing_catalog()
+            .skill(11012, "Test_Change", SkillTag::Elemental, &cost, 1)
+            .script("Test_Change", &on_use)
+            .build()
+    }
+
+    /// Slot 0 turns into `CHANGED`.
+    fn change(duel: &mut Duel, catalog: &CardCatalog) {
+        let effect: Effect = serde_json::from_str(CHANGE).unwrap();
+        let this = slot(duel, 0);
+
+        run(duel, catalog, this, effect);
+    }
+
+    #[test]
+    fn a_changed_character_loses_its_old_plan_just_before_its_card_changes() {
+        let catalog = changing_catalog().build();
+        let mut duel = planned(&catalog, &[(0, &[11012, 11011]), (1, &[12011])]);
+        duel.take_log();
+
+        change(&mut duel, &catalog);
+
+        let changed = slot(&duel, 0);
+        let log = duel.take_log();
+        let [
+            Msg::PveIntentionChange { removed },
+            Msg::CardHenshin { card, .. },
+        ] = msgs(&log)[..]
+        else {
+            panic!("{log:?}");
+        };
+        assert_eq!(removed, &[(changed, vec![SkillId(11012), SkillId(11011)])]);
+        assert_eq!((card.guid, card.id), (changed, CardId(CHANGED)));
+        let left: Vec<_> = duel.field(Controller::B).intentions.keys().collect();
+        assert_eq!(left, [&slot(&duel, 1)]);
+    }
+
+    #[test]
+    fn a_character_changed_in_the_other_sides_turn_plans_its_new_skills_as_its_own_turn_opens() {
+        let catalog = changing_catalog().build();
+        let mut duel = started(&catalog, monster_setup(), 1);
+        to_main(&catalog, &mut duel, [0, 0]);
+        change(&mut duel, &catalog);
+
+        let packs = duel
+            .apply(&catalog, Controller::A, Operation::Pass, T0)
+            .unwrap();
+
+        let expected = vec![
+            (slot(&duel, 0), vec![SkillId(CHANGED_NORMAL)]),
+            (slot(&duel, 1), vec![SkillId(12011)]),
+        ];
+        assert_eq!(infos(&packs), [&expected]);
+    }
+
+    #[test]
+    fn a_character_changed_as_the_round_starts_attacks_in_that_round() {
+        let catalog = changing_at("RoundStart");
+        let mut duel = planned(&catalog, &[]);
+        create(&mut duel, &catalog, Controller::B, CHANGER, ON_ACTIVE);
+        pass_round(&catalog, &mut duel);
+
+        duel.apply(&catalog, Controller::A, Operation::Pass, T0)
+            .unwrap();
+
+        let attack = Operation::Attack { skill: SkillId(CHANGED_NORMAL), dice: Vec::new() };
+        assert_eq!(
+            decide(&duel, &catalog, AiTree::built_in(), Controller::B),
+            attack
+        );
+    }
+
+    #[test]
+    fn a_character_changed_by_its_own_skill_spends_only_the_dice_of_the_skills_it_had_left() {
+        let catalog = self_changing_catalog();
+        let mut duel = planned(&catalog, &[(0, &[11012, 11011])]);
+        duel.apply(&catalog, Controller::A, Operation::Pass, T0)
+            .unwrap();
+
+        let attack = Operation::Attack { skill: SkillId(11012), dice: Vec::new() };
+        let packs = duel.apply(&catalog, Controller::B, attack, T0).unwrap();
+
+        let expected = vec![(slot(&duel, 0), vec![SkillId(CHANGED_NORMAL)])];
+        assert_eq!(infos(&packs), [&expected]);
+        assert_eq!(removals(&packs).len(), 2);
+    }
+
+    #[test]
+    fn a_changed_character_plans_only_the_skills_its_round_had_left() {
+        let catalog = changing_catalog().max_intentions(CHANGED, 1).build();
+        let mut duel = planned(&catalog, &[(0, &[11011])]);
+        let changed = slot(&duel, 0);
+        let used = (changed, SkillId(11012));
+        let field = &mut duel.fields[Controller::B.index()];
+        field.round_vars.skill_uses.insert(used, 1);
+        change(&mut duel, &catalog);
+
+        let packs = duel
+            .apply(&catalog, Controller::A, Operation::Pass, T0)
+            .unwrap();
+
+        assert_eq!(infos(&packs), [&Vec::new()]);
+    }
+
+    /// Up to A's second turn, right after B's active character changed itself.
+    fn operations_to_the_change(duel: &Duel) -> Vec<(Controller, Operation)> {
+        let mut operations = Vec::new();
+        for side in Controller::ALL {
+            operations.push((side, Operation::Redraw { cards: Vec::new() }));
+        }
+
+        for side in Controller::ALL {
+            let character = duel.field(side).characters[0];
+            let pick = Operation::SelectOnStage { character, dice: Vec::new() };
+            operations.push((side, pick));
+        }
+
+        for side in Controller::ALL {
+            operations.push((side, Operation::Reroll { dice: Vec::new() }));
+        }
+
+        let omni = GmChange::SetDice { faces: vec![DieFace::Omni; 8] };
+        let normal = Operation::Attack { skill: SkillId(11011), dice: vec![0, 1, 2] };
+        let changing = Operation::Attack { skill: SkillId(11012), dice: Vec::new() };
+        operations.push((Controller::A, Operation::Gm(omni)));
+        operations.push((Controller::A, normal));
+        operations.push((Controller::B, changing));
+
+        operations
+    }
+
+    #[test]
+    fn a_duel_resumed_right_after_a_change_plans_the_new_card_as_the_saved_one_does() {
+        let catalog = self_changing_catalog();
+        let mut duel = started(&catalog, monster_setup(), 1);
+        let operations = operations_to_the_change(&duel);
+        let saved_setup = monster_setup().to_bin();
+        let mut resumed = started(&catalog, DuelSetup::from_bin(saved_setup).unwrap(), 1);
+        for (side, operation) in operations {
+            let saved = Operation::from_bin(operation.to_bin()).unwrap();
+            duel.apply(&catalog, side, operation, T0).unwrap();
+            resumed.apply(&catalog, side, saved, T0).unwrap();
+        }
+
+        let changed = slot(&duel, 0);
+        assert_eq!(duel.cards[&changed].id, CardId(CHANGED));
+        assert!(!duel.field(Controller::B).intentions.contains_key(&changed));
+        assert_eq!(resumed.fields, duel.fields);
+
+        let [packs, resumed_packs] = [&mut duel, &mut resumed].map(|duel| {
+            duel.apply(&catalog, Controller::A, Operation::Pass, T0)
+                .unwrap()
+        });
+
+        assert_eq!(infos(&packs).len(), 1);
+        assert_eq!(resumed_packs, packs);
+    }
+
+    #[test]
+    fn a_character_changed_in_the_end_phase_plans_once_with_the_new_rounds_dice() {
+        let catalog = changing_at("EndPhase");
+        let mut duel = planned(&catalog, &[(0, &[11012])]);
+        create(&mut duel, &catalog, Controller::B, CHANGER, ON_ACTIVE);
+
+        let packs = pass_round(&catalog, &mut duel);
+
+        let changed = slot(&duel, 0);
+        assert_eq!(removals(&packs), [&vec![(changed, vec![SkillId(11012)])]]);
+        let expected = vec![
+            (changed, vec![SkillId(CHANGED_NORMAL)]),
+            (slot(&duel, 1), vec![SkillId(12012)]),
+        ];
+        assert_eq!(infos(&packs), [&expected]);
+    }
+
+    #[test]
+    fn a_character_changed_while_it_cannot_attack_plans_nothing_until_the_next_roll() {
+        let catalog = with_card(changing_catalog(), BLOCK, GcgCardType::State, "")
+            .tags(BLOCK, &["GCG_TAG_FORBIDDEN_ATTACK"])
+            .build();
+        let mut duel = planned(&catalog, &[(0, &[11012]), (1, &[12011])]);
+        create(&mut duel, &catalog, Controller::B, BLOCK, ON_ACTIVE);
+        change(&mut duel, &catalog);
+
+        let packs = duel
+            .apply(&catalog, Controller::A, Operation::Pass, T0)
+            .unwrap();
+
+        let expected = vec![(slot(&duel, 1), vec![SkillId(12011)])];
+        assert_eq!(infos(&packs), [&expected]);
     }
 }

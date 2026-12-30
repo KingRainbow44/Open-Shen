@@ -16,8 +16,8 @@ use crate::state::{Duel, Life, Zone};
 use crate::testing::{T0, create, give_omni, pass_round, run, set_hp, to_main};
 use crate::view::output::{Msg, Pack, Reason};
 
-const A: Controller = Controller::A;
-const B: Controller = Controller::B;
+pub(super) const A: Controller = Controller::A;
+pub(super) const B: Controller = Controller::B;
 /// Catalyst Barbara, claymore Diluc and bow Ganyu.
 const PARTY: [u32; 3] = [1201, 1301, 1101];
 /// Sword Kaeya, polearm Xiangling and catalyst Sucrose.
@@ -28,7 +28,7 @@ const DECK_SIZE: usize = 30;
 const DICE: usize = 16;
 /// Enough that no test defeats a foe.
 const FOE_HP: u32 = 30;
-const COUNTER: TokenKey = TokenKey::COUNTER;
+pub(super) const COUNTER: TokenKey = TokenKey::COUNTER;
 const BOND_OF_LIFE: u32 = 122;
 const ADVENTURE_COMPLETED: u32 = 171;
 /// The status Lithic Spear creates.
@@ -36,7 +36,7 @@ const ADVENTURE_COMPLETED: u32 = 171;
 /// Its `LIFE` points are the Shield the client shows.
 const LITHIC_GUARD: u32 = 301_101;
 
-fn catalog() -> Option<&'static CardCatalog> {
+pub(super) fn catalog() -> Option<&'static CardCatalog> {
     static CATALOG: OnceLock<Option<CardCatalog>> = OnceLock::new();
 
     CATALOG
@@ -50,7 +50,7 @@ fn catalog() -> Option<&'static CardCatalog> {
         .as_ref()
 }
 
-fn seat(characters: [u32; 3]) -> SeatSetup {
+pub(super) fn seat(characters: [u32; 3]) -> SeatSetup {
     SeatSetup {
         kind: SeatKind::Fixed,
         deck: DeckList {
@@ -92,7 +92,7 @@ fn table(catalog: &CardCatalog, ours: [u32; 3], theirs: [u32; 3]) -> Duel {
 }
 
 /// Puts a fresh card `id` in `who`'s hand.
-fn hand(duel: &mut Duel, who: Controller, id: u32) -> CardGuid {
+pub(super) fn hand(duel: &mut Duel, who: Controller, id: u32) -> CardGuid {
     let guid = duel.add_card(CardId(id), who, Zone::Hand);
     duel.fields[who.index()].hand.push(guid);
 
@@ -122,7 +122,7 @@ fn pay(
     panic!("{who:?} cannot pay for the operation");
 }
 
-fn play(
+pub(super) fn play(
     duel: &mut Duel,
     catalog: &CardCatalog,
     who: Controller,
@@ -173,15 +173,15 @@ fn skill_of(catalog: &CardCatalog, character: CardId, tag: SkillTag) -> SkillId 
         .unwrap()
 }
 
-fn character(duel: &Duel, who: Controller, slot: usize) -> CardGuid {
+pub(super) fn character(duel: &Duel, who: Controller, slot: usize) -> CardGuid {
     duel.fields[who.index()].characters[slot]
 }
 
-fn hp(duel: &Duel, who: Controller, slot: usize) -> u32 {
+pub(super) fn hp(duel: &Duel, who: Controller, slot: usize) -> u32 {
     duel.character(character(duel, who, slot)).unwrap().hp
 }
 
-fn token(duel: &Duel, card: CardGuid, key: TokenKey) -> i32 {
+pub(super) fn token(duel: &Duel, card: CardGuid, key: TokenKey) -> i32 {
     duel.cards[&card].tokens.get(&key).copied().unwrap_or(0)
 }
 
@@ -315,6 +315,8 @@ macro_rules! pack {
         }
     };
 }
+
+pub(super) use pack;
 
 #[test]
 fn shadow_of_the_sand_king_draws_when_played_and_once_a_round_on_an_opposing_reaction() {

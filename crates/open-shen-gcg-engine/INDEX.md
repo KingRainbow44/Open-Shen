@@ -26,7 +26,7 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   `HandDiceParams`, `HandCardParams`).
 - `src/ai/planner.rs`: `plan_skills`, a monster side's intentions as official
   `PVEIntentionMgr::genIntention`: `VirtualDice` spent on the living characters' skills, the
-  highest priority first.
+  highest priority first, and the dice of a dropped plan given back.
 - `src/ai/plans.rs`: The plan manager: `Plan`, `PlanRevise`, cost pricing (`calculatePriority`,
   `calculatePayPriority`), dice choice (`payPlan`, `calSelectDiceSet`) and the plan generators,
   card plans checked against the `CardAi` row and the per-tag round limit, skill plans against
@@ -56,6 +56,9 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   Artifact, Weapon, Arcane Legend and Technique script, per talent and per guest or GCG-81 authored
   character's skills, played on a table against the pack's catalog; golden tests of the official
   damage order on pack cards.
+- `src/catalog/pack_opponents.rs`: Under `OPEN_SHEN_TEST_PACK`: the monsters and bosses of `PVE`
+  decks (Rifthounds, slimes, shrooms, Abyss Mages and Lectors, Meks, Hypostases, La Signora) on a
+  monster seat against three characters; skipped on a pack that leaves them unscripted.
 - `src/catalog/tag.rs`: `CardTag::wire`, a tag name's client `GCGTagType` value, and the test
   pinning it.
 - `src/damage/mod.rs`: `DamageElement` and `Duel::deal` in official `doDamage` order: element
@@ -115,7 +118,8 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
 - `src/pve/intention.rs`: PvE intentions of a seat with a `PveRule`: each round's plan after both
   rolls (`PveIntentionInfo`), a character living since then planned with the virtual dice left
   as its side's turn opens, and a used intended skill, or the rest of a defeated or
-  attack-blocked character, taken off (`PveIntentionChange`); `is_monster`, the seat whose
+  attack-blocked character, taken off (`PveIntentionChange`); a character about to change its
+  card forgets its plan and plans again as those do; `is_monster`, the seat whose
   attacks and switches pay no dice.
 - `src/pve/mod.rs`: PvE module list: Automatic Artistry and seat intentions.
 - `src/resolve.rs`: The action queue: skills, effects, triggers first, usages, defeats with their
@@ -184,5 +188,5 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   card, and the starter deck plays four rounds against each, and against itself, over three
   seeds; each deck's official AI tree plays alone with no refused choice, and each `ai_easy_1`
   deck holding equipment plays some.
-- `tests/pack_monsters.rs`: Under `OPEN_SHEN_TEST_PACK`: every `PVE` game's opponent attacks in each
-  of eight rounds.
+- `tests/pack_monsters.rs`: Under `OPEN_SHEN_TEST_PACK`: how many `PVE` games start, their opponents
+  attacking in each of eight rounds, and each duel ending when both sides play their own choices.

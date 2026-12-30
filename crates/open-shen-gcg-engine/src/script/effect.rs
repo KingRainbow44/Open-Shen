@@ -2481,6 +2481,9 @@ impl Duel {
 
     /// Card `guid` takes the id `to`, keeping all it holds, with one `CardHenshin`.
     fn henshin_card(&mut self, catalog: &CardCatalog, guid: CardGuid, to: CardId) {
+        // The removal names the old card's skills, so it goes out before the change.
+        self.forget_plan(catalog, guid);
+
         let card = self.cards.get_mut(&guid).expect("changing card exists");
         card.id = to;
         card.tokens.insert(
