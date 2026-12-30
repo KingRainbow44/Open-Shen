@@ -2957,10 +2957,15 @@ mod tests {
         let mut harness = Harness::new();
         harness.push(accept_op(REWIND, AcceptSource::Cond));
         harness.handlers(TestHandlers::Refuse);
+        let player = harness.player;
+        let mut book = harness.world.get_mut::<QuestBook>(player).unwrap();
+        book.global_vars.insert(9001, 0);
 
         harness.login();
 
         assert_eq!(live(&harness, REWIND), Some(QuestState::Unfinished));
+        let begun = harness.book().global_vars.get(&9001);
+        assert_eq!(begun, Some(&7), "its begin exec runs all the same");
     }
 
     #[test]

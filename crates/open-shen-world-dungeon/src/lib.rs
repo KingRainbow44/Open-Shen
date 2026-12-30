@@ -38,7 +38,8 @@ pub use instance::data::relax_time;
 pub use instance::pass::{PassCond, PassInput, PassLogic, PassRule, PassState, PassTracker};
 pub use instance::persistent::{PERSISTENT_ENTRY, PersistentDungeons, PersistentState};
 pub use instance::{
-    ChallengeLeftTimes, DungeonPhase, DungeonScene, TowerTime, apply_input, dungeon_of, pass_input,
+    ChallengeLeftTimes, DungeonPhase, DungeonScene, StoryArrivalHook, TowerTime, apply_input,
+    dungeon_of, pass_input,
 };
 pub use revive::points::activate_check_point;
 pub use revive::{

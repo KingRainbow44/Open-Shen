@@ -503,11 +503,10 @@ pub(crate) fn on_group_exit_player_view(
     }
 
     if viewers == 1 {
-        if keeps_on_exit_view(world, group, uid) {
-            notify_guest_exit(world, group, uid);
-        } else {
+        if !keeps_on_exit_view(world, group, uid) {
             clear_but(world, group, FinishReason::ExitView, spared);
         }
+        notify_guest_exit(world, group, uid);
         return;
     }
 
@@ -2179,6 +2178,21 @@ function action_lost(context, evt) Record(context, "lost") return 0 end
 
         assert_eq!((world.running(3), world.running(4)), (true, true));
         assert_eq!(begun(&mut world), [4]);
+    }
+
+    #[test]
+    fn a_spared_challenge_leaves_the_client_of_who_lost_sight_of_the_group_again() {
+        let mut world = world_of(RACE);
+        begin_next_race_as_the_orb_dies(&mut world);
+        add_extra_suite(&mut world.harness.world, world.group, 2).unwrap();
+        let next = world.harness.member(world.group, MemberKind::Gadget, 4);
+        despawn_entities(&mut world.harness.world, &[next.unwrap()], MISS);
+        world.harness.settle();
+
+        assert_eq!((world.running(3), world.running(4)), (false, true));
+        let finished = world.finishes();
+        let left: Vec<u32> = finished.iter().map(|(_, it)| it.challenge_index).collect();
+        assert_eq!(left, [3, 4]);
     }
 
     #[test]

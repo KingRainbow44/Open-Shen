@@ -350,6 +350,37 @@ impl QuestTables {
             .map(|row| row.order)
     }
 
+    /// The global var a main counts its progress in: the one its steps set to the most values.
+    ///
+    /// None while no step sets one var to two values.
+    pub fn progress_var(&self, main: MainQuestId) -> Option<u32> {
+        let mut values: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+        let steps = self.subs_of(main).iter();
+        for exec in steps
+            .filter_map(|quest| self.subs.get(*quest))
+            .flat_map(|row| &row.finish_exec)
+        {
+            let [vars, set, ..] = exec.params.as_slice() else {
+                continue;
+            };
+            if exec.kind.known() != Some(QuestExecType::SetQuestGlobalVar) {
+                continue;
+            }
+
+            for (var, value) in vars.split(',').zip(set.split(',')) {
+                values.entry(var).or_default().insert(value);
+            }
+        }
+
+        let (var, values) = values.iter().max_by_key(|(_, values)| values.len())?;
+
+        if values.len() > 1 {
+            var.parse().ok()
+        } else {
+            None
+        }
+    }
+
     /// Some step finishes on a `QUEST_CONTENT_ENTER_DUNGEON` of the dungeon.
     pub fn enters_dungeon(&self, dungeon: DungeonId) -> bool {
         self.entered_dungeons.contains(&dungeon)
@@ -1192,6 +1223,28 @@ mod tests {
             [(QuestId(100), first), (QuestId(101), &[(2, 1)][..])]
         );
         assert!(tables.lasting_open_states_of(QuestId(200)).is_empty());
+    }
+
+    #[test]
+    fn a_main_counts_its_progress_in_the_global_var_its_steps_set_most() {
+        let sets = |id, main, vars, values| {
+            let mut step = sub(id, main, 1, vec![]);
+            step.finish_exec = vec![exec(QuestExecType::SetQuestGlobalVar, [vars, values])];
+
+            step
+        };
+        let steps = vec![
+            sets(100, 1, "9001", "2"),
+            sets(101, 1, "9002,9001", "1,3"),
+            sets(102, 1, "9002", "0"),
+            sets(103, 1, "9001", "4"),
+            sets(200, 2, "9003", "1"),
+        ];
+
+        let tables = tables(steps, vec![]);
+
+        assert_eq!(tables.progress_var(MainQuestId(1)), Some(9001));
+        assert_eq!(tables.progress_var(MainQuestId(2)), None);
     }
 
     #[test]

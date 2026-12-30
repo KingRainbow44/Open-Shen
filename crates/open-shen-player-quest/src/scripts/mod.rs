@@ -176,20 +176,23 @@ impl QuestScripts {
             .find(|point| point.point_id == point_id)
     }
 
-    /// Where a running step picks the story up again inside a dungeon.
+    /// The running step that picks the story up again inside a dungeon, and where.
     ///
     /// The step that started last wins, then the higher id.
+    /// `progress` is how far a main got, which picks one of a step's several spots.
     pub fn story_point(
         &self,
         book: &QuestBook,
         dungeon_id: DungeonId,
-    ) -> Option<&EnterDungeonPointScript> {
+        progress: impl Fn(MainQuestId) -> Option<i32>,
+    ) -> Option<(QuestId, &EnterDungeonPointScript)> {
         let running = book
             .quests()
             .filter(|step| step.state == QuestState::Unfinished);
         let mut newest = None;
         for step in running {
-            let Some(point) = self.point_into(step.main, step.id, dungeon_id) else {
+            let point = self.point_into(step.main, step.id, dungeon_id, progress(step.main));
+            let Some(point) = point else {
                 continue;
             };
             let started = (step.start_time_secs, step.id);
@@ -198,21 +201,32 @@ impl QuestScripts {
             }
         }
 
-        newest.map(|(_, point)| point)
+        newest.map(|((_, step), point)| (step, point))
     }
 
-    /// `quest_data` only, the first point into the dungeon.
-    fn point_into(
+    /// `quest_data` only: the furthest point into the dungeon the main reached, else the first.
+    pub fn point_into(
         &self,
         main: MainQuestId,
         quest: QuestId,
         dungeon_id: DungeonId,
+        progress: Option<i32>,
     ) -> Option<&EnterDungeonPointScript> {
         let script = self.0.get(&main)?.quest.get(&quest)?;
-        script
-            .enter_dungeon_points
-            .iter()
-            .find(|point| point.dungeon_id == dungeon_id)
+        let points = script.enter_dungeon_points.iter();
+        let into = points.filter(|point| point.dungeon_id == dungeon_id);
+        let first = into.clone().next();
+        let Some(progress) = progress.and_then(|progress| u32::try_from(progress).ok()) else {
+            return first;
+        };
+
+        // Point 1 is the story's way in, and each step of progress goes on at the next one.
+        let reached = progress.saturating_add(1);
+        let furthest = into
+            .filter(|point| point.point_id.0 <= reached)
+            .max_by_key(|point| point.point_id);
+
+        furthest.or(first)
     }
 
     fn rewind(&self, main: MainQuestId, quest: QuestId) -> Option<&QuestScript> {
@@ -414,6 +428,7 @@ mod tests {
     }
 
     const NEXT_STEP: QuestId = QuestId(38102);
+    const LATE_STEP: QuestId = QuestId(38103);
     const TRAIN: DungeonId = DungeonId(2222);
     const CAVE: DungeonId = DungeonId(1188);
 
@@ -425,7 +440,7 @@ mod tests {
         }
     }
 
-    /// `STEP` has a spot in both dungeons, `NEXT_STEP` in the train only.
+    /// `STEP` has a spot in both dungeons, the other two in the train only.
     fn train_scripts() -> QuestScripts {
         let script =
             |enter_dungeon_points| QuestScript { enter_dungeon_points, ..QuestScript::default() };
@@ -435,6 +450,15 @@ mod tests {
                 script(vec![entry(2, CAVE, "cave"), entry(1, TRAIN, "front")]),
             ),
             (NEXT_STEP, script(vec![entry(1, TRAIN, "rear")])),
+            (
+                LATE_STEP,
+                script(vec![
+                    entry(1, TRAIN, "first car"),
+                    entry(2, TRAIN, "second car"),
+                    entry(3, CAVE, "cave"),
+                    entry(4, TRAIN, "last car"),
+                ]),
+            ),
         ]);
         let parent = ParentQuestScript { quest, ..ParentQuestScript::default() };
 
@@ -452,12 +476,20 @@ mod tests {
     }
 
     fn story_spot(steps: Vec<SubQuest>, dungeon_id: DungeonId) -> Option<String> {
+        story_spot_at(steps, dungeon_id, None)
+    }
+
+    fn story_spot_at(
+        steps: Vec<SubQuest>,
+        dungeon_id: DungeonId,
+        progress: Option<i32>,
+    ) -> Option<String> {
         let book = QuestBook::default().with_live(steps, []);
         let scripts = train_scripts();
 
         scripts
-            .story_point(&book, dungeon_id)
-            .map(|point| point.pos.to_string())
+            .story_point(&book, dungeon_id, |_| progress)
+            .map(|(_, point)| point.pos.to_string())
     }
 
     #[test]
@@ -474,6 +506,21 @@ mod tests {
         assert_eq!(story_spot(Vec::new(), TRAIN), None);
         let unstarted = vec![step(STEP, QuestState::Unstarted, 0)];
         assert_eq!(story_spot(unstarted, CAVE), None);
+    }
+
+    #[test]
+    fn a_step_with_several_spots_goes_on_at_the_furthest_one_its_main_reached() {
+        let spot = |progress| {
+            let steps = vec![step(LATE_STEP, QuestState::Unfinished, 10)];
+            story_spot_at(steps, TRAIN, progress)
+        };
+
+        assert_eq!(spot(None).as_deref(), Some("first car"));
+        assert_eq!(spot(Some(0)).as_deref(), Some("first car"));
+        assert_eq!(spot(Some(1)).as_deref(), Some("second car"));
+        assert_eq!(spot(Some(2)).as_deref(), Some("second car"));
+        assert_eq!(spot(Some(3)).as_deref(), Some("last car"));
+        assert_eq!(spot(Some(9)).as_deref(), Some("last car"));
     }
 
     #[test]

@@ -2774,3 +2774,20 @@ In-game checks live in `docs/CATALOGUE.md` (8, the DUN features) under the featu
   failing first: `a_point_chosen_with_the_quit_takes_over_its_transfer_and_the_run_ends_once`,
   `a_point_chosen_with_the_quit_of_a_won_run_skips_its_jump_dungeon` and the seam's
   `a_fallen_team_that_quits_for_a_waypoint_gets_there`. Not run in the game.
+- [12-30-2026] (07:35:00) A run entered at a quest's spot kept nothing of it, so a retry, a revive before any way point
+  and a fall before any point went to the dungeon's start, about 1,070 m up the train of dungeon 2222 for
+  701248. `DungeonScene::arrival` holds the creating entry's place and a reset keeps it. The story may move on
+  during the run (main 5028's fight in dungeon 158 goes on in another arena), so all three ask the game seam
+  first where it stands by now (`StoryArrivalHook`). Two leftovers of the
+  waypoint chosen with a quit: a quit that comes after the waypoint is refused with `IN_TRANSFER`, as it led
+  a won run into its jump dungeon and told of its leaving twice, and an entry deeper into the next dungeon
+  (`enter_from`) no longer counts as the way out. A quit asked again on the way to the run's own jump or
+  lounge still sends that entry once more. Tests, each seen failing first:
+  `a_retry_starts_over_where_the_run_was_entered`, `a_revive_before_any_way_point_is_where_the_run_was_entered`,
+  `a_slip_before_any_point_goes_back_where_the_run_was_entered`,
+  `a_retry_starts_over_where_the_story_stands_by_then`,
+  `a_slip_before_any_point_goes_back_where_the_story_stands_by_then`, on the pack
+  `a_retry_in_the_second_phase_of_a_fight_starts_over_in_that_phase`,
+  `a_quit_that_comes_after_the_chosen_point_changes_nothing`,
+  `a_quit_asked_again_sends_the_unanswered_way_back_once_more`,
+  `a_point_chosen_on_the_way_deeper_does_not_drop_the_next_run`. Not run in the game (DUN-125).

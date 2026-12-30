@@ -236,6 +236,7 @@ fn take_reward(world: &mut World, ctx: &HandlerCtx) -> Result<(), Retcode> {
     world.entity_mut(ctx.player).insert(cage);
     item::grant(world, ctx.player, &rules.rewards, reason);
     show_state(world, gadget, EMPTY_STATE);
+    arm(world, ctx.player);
     notify(world, ctx.player);
 
     Ok(())
@@ -786,6 +787,20 @@ mod tests {
         assert_eq!(field.gadget_state(), Some(FULL_STATE));
         assert_eq!(field.empty(), 0);
         assert_eq!(field.count(CORE), 30);
+    }
+
+    #[test]
+    fn a_trap_emptied_the_moment_it_fills_does_not_glow_afterwards() {
+        let mut field = Field::new();
+        field.put_down();
+        field.feed(30);
+        let full_at = NOW.saturating_add(WEEK);
+        field.world.resource_mut::<WallClock>().set(full_at);
+
+        assert_eq!(field.empty(), 0);
+        field.wait(Duration::ZERO);
+
+        assert_eq!(field.gadget_state(), Some(0));
     }
 
     #[test]

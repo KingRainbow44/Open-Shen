@@ -24,7 +24,7 @@ settle and its countdown.
   `SettleCountdowns`, `ReviveRule` (one shared pool, absent is 0), `StatueDef`, `SettleShow`,
   official `isSpecialReplayDungeon`, `PlayType::code` (official `DungeonPlayType`).
 - `src/difficulty.rs`: Lower Difficulty: the player's lowered dungeons (`world-dungeon/lowered` save part), both
-  requests, the type in `PlayerEnterSceneNotify`, and `SGV_DungeonDifficulty` on the team and each monster.
+  requests, the type in `PlayerEnterSceneNotify`, and `SGV_DungeonDifficulty` on the team and each monster in sight.
 - `src/enter/candidate.rs`: Official `DungeonCandidateTeam`: `CandidateTeam` (a world resource),
   `slot_count`, the create, invite, reply, kick, leave, ready, changing-avatar and change-avatar
   handlers, the leave hooks on `LeftScene`
@@ -73,7 +73,8 @@ settle and its countdown.
   `in_lone_run` and `leave_to` (official `trySettleCurDungeonBeforeTransfer`, a teleport out to a
   scene point: the transfer starts, then a lone running run settles `Cancel`; no run takes its
   pass jump or `quit_to`; after a quit the client has not answered, `is_on_the_way_out`, only the
-  transfer is replaced),
+  transfer is replaced, and a quit that comes after the teleport is refused; one asked again on the way
+  to the jump or the lounge sends that entry anew),
   `set_exit_point` (a scene point, its `tranPos` when set, as the run's way out and the world
   owner's logout location),
   `restart` (official `checkRestartDungeon` and `handlePlayerReplayDungeon`'s world checks, every
@@ -105,8 +106,9 @@ settle and its countdown.
   `levelConfigMap` roll, official `tryAddLevelConfigBeforeNotify` (`add_level_config_set`, the id
   kept only when its rows were added), `add_level_configs` for the effigy and slab picks, and
   `DroppedLevelConfigs`, a refused entry's configs that the same dungeon's next `create` keeps.
-- `src/instance/mod.rs`: `DungeonScene` on the scene entity (with official's `transaction`, entry
-  `team`, `reset_ban`, `TowerTime`, `level_config_ids` and `ChallengeLeftTimes`, each timed
+- `src/instance/mod.rs`: `DungeonScene` on the scene entity (with the creating entry's `arrival`, where a
+  retry and a revive before any way point go, `start_arrival`, unless the game seam's `StoryArrivalHook`
+  names where the story stands by then, official's `transaction`, entry `team`, `reset_ban`, `TowerTime`, `level_config_ids` and `ChallengeLeftTimes`, each timed
   challenge's seconds left at its finish, `least` over the groups for an index), `DungeonPhase`, `create` (world-gadget's
   `SceneReviseLevel` from the row's `levelRevise`, a dynamic level dungeon's `DungeonWorldLevel`,
   a persistent dungeon's stored groups and points), `reset` (world-group's `reset_instance_groups`
@@ -138,7 +140,7 @@ settle and its countdown.
   quits with `QuitReason::AllDied` instead), the revive point's group refresh (official
   `getAndProcDungeonRevivePoint`), `revive_by_slip` (official `reviveBySlip` for a team
   with HP left: `EVENT_DUNGEON_AVATAR_SLIP_DIE`, then a `Revival` transfer to the newest way or
-  slip point by activation second, the slip point on a tie, else the born point; no prompt and
+  slip point by activation second, the slip point on a tie, else the run's start; no prompt and
   no revive spent), `die_option` (revive at the newest way point with the hurt revive percent,
   refused after the settle on an `isBanDieOptionReviveAfterSettle` row,
   replay, give up with `Departure`), `revives_used`, `revives_left`, `ReviveState`,

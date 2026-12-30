@@ -22,14 +22,16 @@ use open_shen_player_quest::event::QuestStateChanged;
 use open_shen_player_quest::intent::{ResetPersistentDungeon, SetDungeonExitPoint};
 use open_shen_player_quest::scripts::{EnterDungeonPointScript, Placement};
 use open_shen_player_quest::state::{ParentQuestState, QuestBook, QuestState};
-use open_shen_player_quest::{QuestScripts, end_dungeon_loan};
+use open_shen_player_quest::{QuestScripts, end_dungeon_loan, quest_global_var};
 use open_shen_proto::game::{
     DungeonCandidateTeamAvatar, DungeonCandidateTeamInfoNotify, DungeonCandidateTeamPlayerState,
     DungeonEnterPosInfo, DungeonSettleNotify, ParamList, PlayerEnterDungeonReq,
     PlayerEnterDungeonRsp, StrengthenPointData,
 };
 use open_shen_resources::{ItemUse, ItemUseOp};
-use open_shen_types::{DungeonId, Guid, PointId, QuestId, Retcode, SceneId, Uid, Vec3};
+use open_shen_types::{
+    DungeonId, Guid, MainQuestId, PointId, QuestId, Retcode, SceneId, Uid, Vec3,
+};
 use open_shen_world_dungeon::combat_end::{self, CombatEnd};
 use open_shen_world_dungeon::def::{DungeonKind, SettleShow};
 use open_shen_world_dungeon::enter::candidate::{self, MATCH_TYPE_REQUEST, MemberState};
@@ -37,8 +39,9 @@ use open_shen_world_dungeon::enter::entry::dungeon_exists;
 use open_shen_world_dungeon::instance::persistent::reset_scene;
 use open_shen_world_dungeon::{
     CandidateTeam, CandidateTeamChanged, DungeonLeft, DungeonOutcome, DungeonScene, DungeonSettled,
-    EnterPlan, EntryLead, Jump, PassInput, PlayerStats, RestartReason, TowerRun, check_enter_led,
-    dungeon_of, enter_led, enter_onward, pass_input, relax_time, restart, set_exit_point,
+    EnterPlan, EntryLead, Jump, PassInput, PlayerStats, RestartReason, StoryArrivalHook, TowerRun,
+    check_enter_led, dungeon_of, enter_led, enter_onward, pass_input, relax_time, restart,
+    set_exit_point,
 };
 use open_shen_world_group::challenge::StrengthenAdviceHook;
 use open_shen_world_scene::enter::{Entering, ScenePresence};
@@ -59,6 +62,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(item_used);
     r.init_world(|world, _| {
         world.insert_resource(StrengthenAdviceHook(Some(scene_strengthen_points)));
+        world.insert_resource(StoryArrivalHook(Some(story_of_run)));
     });
 }
 
@@ -67,6 +71,18 @@ pub(super) fn register_quest(r: &mut Registrar) {
     r.on_event(end_lent_team);
     r.on_intent(reset_persistent_dungeon);
     r.on_intent(set_dungeon_exit_point);
+}
+
+/// On a dungeon's scene: the step at whose spot the run was entered.
+#[derive(Component)]
+struct EnteredForStep(QuestId);
+
+/// An arrival at a quest step's spot.
+#[derive(Debug, PartialEq)]
+struct StepArrival {
+    step: QuestId,
+    pos: Vec3,
+    rot: Vec3,
 }
 
 /// A lone entry from where the player stands.
@@ -126,11 +142,16 @@ fn enter_as_asked(
     let plan = EnterPlan {
         dungeon_id,
         entry_point,
-        arrival,
+        arrival: arrival.as_ref().map(|arrival| (arrival.pos, arrival.rot)),
         players: vec![player],
     };
 
-    enter_requested(world, player, plan)
+    let entered = enter_requested(world, player, plan)?;
+    if let Some((scene, arrival)) = entered.zip(arrival) {
+        world.entity_mut(scene).insert(EnteredForStep(arrival.step));
+    }
+
+    Ok(())
 }
 
 /// The scene point asked at, none for the born entry and for a spot only the quest knows.
@@ -197,12 +218,18 @@ fn entry_scenes(
 }
 
 /// An entry from inside a dungeon leads on into the next one, and one into the same does nothing.
-fn enter_requested(world: &mut World, player: Entity, plan: EnterPlan) -> Result<(), Retcode> {
+///
+/// Returns the scene of the dungeon entered.
+fn enter_requested(
+    world: &mut World,
+    player: Entity,
+    plan: EnterPlan,
+) -> Result<Option<Entity>, Retcode> {
     let Some(current) = current_dungeon(world, player) else {
-        return enter_checked(world, player, plan, EntryLead::Owner).map(drop);
+        return enter_checked(world, player, plan, EntryLead::Owner).map(Some);
     };
     if current == plan.dungeon_id {
-        return Ok(());
+        return Ok(None);
     }
 
     dungeon_records::check_enter(world, player, plan.dungeon_id).map_err(|code| Retcode(code.0))?;
@@ -212,9 +239,9 @@ fn enter_requested(world: &mut World, player: Entity, plan: EnterPlan) -> Result
         arrival: plan.arrival,
         entry_point: plan.entry_point,
     };
-    enter_onward(world, player, jump).map_err(|error| error.retcode())?;
+    let entered = enter_onward(world, player, jump).map_err(|error| error.retcode())?;
 
-    Ok(())
+    Ok(Some(entered))
 }
 
 /// The dungeon row and its entrance must exist.
@@ -251,7 +278,7 @@ fn quest_arrival(
     player: Entity,
     dungeon_id: DungeonId,
     pos_info: Option<&DungeonEnterPosInfo>,
-) -> Result<Option<(Vec3, Vec3)>, Retcode> {
+) -> Result<Option<StepArrival>, Retcode> {
     let Some(info) = pos_info.filter(|info| info.quest_id != 0) else {
         return Ok(None);
     };
@@ -266,25 +293,64 @@ fn quest_arrival(
         return Err(Retcode::FAIL);
     };
 
-    Ok(Some((placed.pos, placed.rot)))
+    Ok(Some(StepArrival {
+        step: quest,
+        pos: placed.pos,
+        rot: placed.rot,
+    }))
 }
 
 /// Where a dungeon page's button enters: at the running step's spot.
 ///
 /// The client sets `is_continue` on every page, so no such step means the born point.
-fn story_arrival(world: &World, player: Entity, dungeon_id: DungeonId) -> Option<(Vec3, Vec3)> {
+fn story_arrival(world: &World, player: Entity, dungeon_id: DungeonId) -> Option<StepArrival> {
     let scripts = world.get_resource::<QuestScripts>()?;
     let book = world.get::<QuestBook>(player)?;
-    let point = scripts.story_point(book, dungeon_id)?;
-    let Some(placed) = place_in_dungeon(world, point) else {
-        warn!(
-            "the story's spot {} in dungeon {dungeon_id} has no place",
-            point.pos
-        );
-        return None;
-    };
+    let progress = |main| progress_of(world, player, main);
+    let (step, point) = scripts.story_point(book, dungeon_id, progress)?;
+    let placed = place_story_point(world, point)?;
+
+    Some(StepArrival { step, pos: placed.pos, rot: placed.rot })
+}
+
+/// Where a run starts over: the running step's spot, else the furthest one of the step it was for.
+///
+/// Such a step may end as the player arrives, while its main still moves on to the next spot.
+fn story_of_run(world: &World, scene: Entity) -> Option<(Vec3, Vec3)> {
+    let run = world.get::<DungeonScene>(scene)?;
+    let player = world.resource::<PlayerIndex>().get(run.creator)?;
+    if let Some(running) = story_arrival(world, player, run.def.id) {
+        return Some((running.pos, running.rot));
+    }
+
+    let step = world.get::<EnteredForStep>(scene)?.0;
+    let data = &world.resource::<GameData>().0;
+    let main = data.quest().subs.get(step)?.main;
+    let scripts = world.get_resource::<QuestScripts>()?;
+    let progress = progress_of(world, player, main);
+    let point = scripts.point_into(main, step, run.def.id, progress)?;
+    let placed = place_story_point(world, point)?;
 
     Some((placed.pos, placed.rot))
+}
+
+/// How far a main got, by the global var its steps count in.
+fn progress_of(world: &World, player: Entity, main: MainQuestId) -> Option<i32> {
+    let var = world.resource::<GameData>().0.quest().progress_var(main)?;
+
+    Some(quest_global_var(world, player, var))
+}
+
+fn place_story_point(world: &World, point: &EnterDungeonPointScript) -> Option<Placement> {
+    let placed = place_in_dungeon(world, point);
+    if placed.is_none() {
+        warn!(
+            "the story's spot {} in dungeon {} has no place",
+            point.pos, point.dungeon_id
+        );
+    }
+
+    placed
 }
 
 fn quest_enter_point(
@@ -1473,9 +1539,18 @@ mod tests {
             quest_arrival(&world, owner, DUNGEON, info.as_ref())
         };
 
-        let placed = (Vec3::new(-6.4, -2.9, 51.2), Vec3::new(0.0, 178.0, 0.0));
+        let placed = StepArrival {
+            step: ENTRY_QUEST,
+            pos: Vec3::new(-6.4, -2.9, 51.2),
+            rot: Vec3::new(0.0, 178.0, 0.0),
+        };
         assert_eq!(arrival(Some(pos_info(ENTRY_QUEST, 1))), Ok(Some(placed)));
-        let gate = (Vec3::new(7.0, 8.0, 9.0), Vec3::new(0.0, 45.0, 0.0));
+
+        let gate = StepArrival {
+            step: ENTRY_QUEST,
+            pos: Vec3::new(7.0, 8.0, 9.0),
+            rot: Vec3::new(0.0, 45.0, 0.0),
+        };
         assert_eq!(arrival(Some(pos_info(ENTRY_QUEST, 2))), Ok(Some(gate)));
         assert_eq!(arrival(Some(pos_info(QuestId(0), 1))), Ok(None));
         assert_eq!(arrival(None), Ok(None));
@@ -1626,7 +1701,7 @@ mod tests {
 
         let entered = enter_requested(&mut run.world, run.host, plan);
 
-        assert_eq!(entered, Ok(()));
+        assert_eq!(entered, Ok(None));
         assert!(run.world.get::<Entering>(run.host).is_none());
     }
 

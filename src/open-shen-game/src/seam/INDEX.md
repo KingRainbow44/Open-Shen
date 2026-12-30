@@ -158,7 +158,9 @@ and info hooks, and the moderation callout.
   quests, its roster leg from player-core's `dungeon_records::roster_dungeons`, then a named
   quest's share config enter-dungeon point as the arrival, official
   `getEnterPosFromQuestConfig`, or for a dungeon page's button (`is_continue`) the running step's
-  own point, `QuestScripts::story_point`, and from inside another dungeon world-dungeon's `enter_onward`), `enter_by_gm`
+  own point, `QuestScripts::story_point`, and from inside another dungeon world-dungeon's `enter_onward`),
+  `story_of_run` (world-dungeon's `StoryArrivalHook`: a retry's place, by the running step, else by
+  `EnteredForStep`, the step the run was entered for), `enter_by_gm`
   (the console's `dungeon`: the same entry without that check, point 0) and the `EnterDungeon`
   intent executor (into the dungeon the player is already in, world-dungeon's `restart` with
   `Reenter`, as a card game restart enters a fresh duel table; otherwise player-core's `dungeon_records::check_enter`, world-dungeon's `check_enter`

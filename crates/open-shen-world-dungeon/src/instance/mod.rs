@@ -10,14 +10,14 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
-use open_shen_types::{DungeonId, GroupId, PointId, SceneId, Uid};
+use open_shen_types::{DungeonId, GroupId, PointId, SceneId, Uid, Vec3};
 use open_shen_world_gadget::MonsterDied;
 use open_shen_world_gadget::{DungeonWorldLevel, SceneReviseLevel};
 use open_shen_world_group::challenge::ChallengeFinished;
 use open_shen_world_group::event::{GroupMonstersCleared, raise_now};
 use open_shen_world_group::reset_instance_groups;
 use open_shen_world_scene::area::reset_instance_forces;
-use open_shen_world_scene::enter::{Entering, ScenePresence, TransferReason};
+use open_shen_world_scene::enter::{Entering, ScenePresence, TransferDest, TransferReason};
 use open_shen_world_scene::events::{EntryDropped, LeftScene, TransferFinished};
 use open_shen_world_scene::scene::scene_entity;
 use tracing::{debug, warn};
@@ -30,6 +30,13 @@ use crate::instance::level_config::init_level_configs;
 use crate::instance::pass::{PassInput, PassState, PassTracker};
 use crate::revive::{ReviveState, revive_dead_avatars};
 use crate::settle::{DungeonOutcome, settle, settle_with};
+
+/// Where the story goes on in the run of a dungeon's scene: position and rotation.
+pub type StoryArrival = fn(&World, Entity) -> Option<(Vec3, Vec3)>;
+
+/// Set by the game seam, which alone reaches the quests.
+#[derive(Resource, Clone, Copy, Debug, Default)]
+pub struct StoryArrivalHook(pub Option<StoryArrival>);
 
 /// On the dungeon's scene entity, one per dungeon scene per world.
 #[derive(Component, Clone, Debug)]
@@ -45,6 +52,8 @@ pub struct DungeonScene {
     pub players: Vec<Uid>,
     /// Where `quit` returns to, kept for a restart.
     pub entry_point: Option<(SceneId, PointId)>,
+    /// Position and rotation the creating entry arrived at, if not the born point.
+    pub arrival: Option<(Vec3, Vec3)>,
     /// Activation order, the last is the newest.
     pub way_points: Vec<PointId>,
     pub slip_points: Vec<PointId>,
@@ -118,6 +127,7 @@ impl DungeonScene {
             revive: BTreeMap::new(),
             players: Vec::new(),
             entry_point,
+            arrival: None,
             way_points: Vec::new(),
             slip_points: Vec::new(),
             way_stamp: 0,
@@ -134,6 +144,26 @@ impl DungeonScene {
             quit_to: None,
             mark_reset: false,
         }
+    }
+}
+
+/// Where the run of `scene` starts over: the story's spot by now, else its first arrival.
+///
+/// None is the scene's born point.
+pub(crate) fn start_arrival(world: &World, scene: Entity) -> Option<(Vec3, Vec3)> {
+    let story = world
+        .get_resource::<StoryArrivalHook>()
+        .and_then(|hook| hook.0)
+        .and_then(|story_arrival| story_arrival(world, scene));
+
+    story.or_else(|| world.get::<DungeonScene>(scene)?.arrival)
+}
+
+/// The start as a transfer, for a player no way point takes back.
+pub(crate) fn start_dest(world: &World, scene: Entity, scene_id: SceneId) -> TransferDest {
+    match start_arrival(world, scene) {
+        Some((pos, rot)) => TransferDest::Pos { scene_id, pos, rot: Some(rot) },
+        None => TransferDest::Born { scene_id },
     }
 }
 
@@ -230,6 +260,7 @@ pub(crate) fn reset(world: &mut World, scene: Entity) {
     reset_instance_forces(world, scene);
 
     let mut fresh = DungeonScene::new(old.def, old.creator, old.entry_point);
+    fresh.arrival = old.arrival;
     fresh.players = old.players;
     fresh.multi_player = old.multi_player;
     fresh.transaction = old.transaction;

@@ -25,7 +25,7 @@ use tracing::{debug, warn};
 use crate::def::PlayType;
 use crate::enter::{Departure, QuitReason, RestartReason, quit, quit_request, restart};
 use crate::error::DungeonError;
-use crate::instance::{DungeonPhase, DungeonScene, dungeon_of};
+use crate::instance::{DungeonPhase, DungeonScene, dungeon_of, start_dest};
 
 const REVIVE_WAIT_TIME: &str = "CONST_VALUE_DUNGEON_REVIVE_WAIT_TIME";
 /// The 7.2 value, for a pack without the row.
@@ -199,7 +199,7 @@ pub fn revive_by_slip(
         .unwrap_or_default();
     let dest = match point {
         Some(point_id) => TransferDest::Point { scene_id, point_id },
-        None => TransferDest::Born { scene_id },
+        None => start_dest(world, scene, scene_id),
     };
 
     if let Some(point_id) = point {
@@ -230,7 +230,7 @@ pub fn revive_by_slip(
 
 /// The newest way or slip point by activation second, the slip point on a tie.
 ///
-/// None sends the player to the born point.
+/// None sends the player back to the run's start.
 pub(crate) fn slip_revive_point(instance: &DungeonScene) -> Option<PointId> {
     let way = instance.way_points.last();
     let slip = instance.slip_points.last();
@@ -270,7 +270,7 @@ fn revive_on_way_point(world: &mut World, player: Entity) -> Result<(), DungeonE
         .get::<DungeonScene>(scene)
         .ok_or(DungeonError::NotInDungeon)?;
     let id = instance.def.id;
-    let dest = way_point_dest(instance);
+    let dest = way_point_dest(world, scene, instance);
     if let TransferDest::Point { point_id, .. } = &dest {
         refresh_point_groups(world, scene, *point_id);
     }
@@ -338,11 +338,11 @@ fn check_revive(
     can_transfer(world, player).or_else(refuse)
 }
 
-fn way_point_dest(instance: &DungeonScene) -> TransferDest {
+fn way_point_dest(world: &World, scene: Entity, instance: &DungeonScene) -> TransferDest {
     let scene_id = instance.def.scene_id;
     match instance.way_points.last() {
         Some(&point_id) => TransferDest::Point { scene_id, point_id },
-        None => TransferDest::Born { scene_id },
+        None => start_dest(world, scene, scene_id),
     }
 }
 
@@ -457,7 +457,9 @@ mod tests {
     use open_shen_world_scene::team::entities::{mp_level, team_entity};
 
     use super::*;
+    use crate::enter::{EnterPlan, enter};
     use crate::events::DungeonLeft;
+    use crate::instance::StoryArrivalHook;
     use crate::instance::pass::PassInput;
     use crate::instance::pass_input;
     use crate::settle::{DungeonOutcome, DungeonSettled, FailReason};
@@ -915,6 +917,94 @@ mod tests {
             let life = harness.world.get::<Life>(avatar).unwrap();
             assert_eq!(life.state, LifeState::Alive);
         }
+    }
+
+    /// Enters where a quest's point put the player, off the born point.
+    fn enter_at_a_quest_point(harness: &mut Harness) -> Vec3 {
+        let at = Vec3::new(30.0, 1.0, 30.0);
+        let plan = EnterPlan {
+            dungeon_id: FIGHT,
+            entry_point: Some((BIG_WORLD, ENTRANCE)),
+            arrival: Some((at, Vec3::ZERO)),
+            players: vec![harness.player(OWNER)],
+        };
+        enter(&mut harness.world, plan).unwrap();
+        harness.settle();
+        harness.arrive(OWNER);
+
+        at
+    }
+
+    #[test]
+    fn a_retry_starts_over_where_the_run_was_entered() {
+        let mut harness = Harness::new();
+        let at = enter_at_a_quest_point(&mut harness);
+        let player = harness.player(OWNER);
+
+        for _ in 0..2 {
+            all_dead(&mut harness, OWNER);
+            die_option(&mut harness.world, player, DieOption::Replay).unwrap();
+
+            assert_eq!(harness.entering(OWNER).unwrap().dest.pos, at);
+            harness.settle();
+            harness.arrive(OWNER);
+        }
+    }
+
+    const NEXT_SPOT: Vec3 = Vec3::new(60.0, 2.0, 60.0);
+
+    /// Lets the story go on at `NEXT_SPOT` while the run entered at a quest's point still goes.
+    fn story_goes_on(harness: &mut Harness) {
+        enter_at_a_quest_point(harness);
+        let next_spot = |_: &World, _: Entity| Some((NEXT_SPOT, Vec3::ZERO));
+        let hook = StoryArrivalHook(Some(next_spot));
+        harness.world.insert_resource(hook);
+    }
+
+    #[test]
+    fn a_retry_starts_over_where_the_story_stands_by_then() {
+        let mut harness = Harness::new();
+        story_goes_on(&mut harness);
+        all_dead(&mut harness, OWNER);
+        let player = harness.player(OWNER);
+
+        die_option(&mut harness.world, player, DieOption::Replay).unwrap();
+
+        assert_eq!(harness.entering(OWNER).unwrap().dest.pos, NEXT_SPOT);
+    }
+
+    #[test]
+    fn a_slip_before_any_point_goes_back_where_the_story_stands_by_then() {
+        let mut harness = Harness::new();
+        story_goes_on(&mut harness);
+        let player = fall_into_the_void(&mut harness);
+
+        revive_by_slip(&mut harness.world, player, PlayerDieType::Abyss).unwrap();
+
+        assert_eq!(harness.entering(OWNER).unwrap().dest.pos, NEXT_SPOT);
+    }
+
+    #[test]
+    fn a_revive_before_any_way_point_is_where_the_run_was_entered() {
+        let mut harness = Harness::new();
+        let at = enter_at_a_quest_point(&mut harness);
+        all_dead(&mut harness, OWNER);
+        harness.advance(Duration::from_secs(10));
+
+        assert_eq!(revive(&mut harness), Retcode::SUCC.0);
+
+        assert_eq!(harness.entering(OWNER).unwrap().dest.pos, at);
+    }
+
+    #[test]
+    fn a_slip_before_any_point_goes_back_where_the_run_was_entered() {
+        let mut harness = Harness::new();
+        let at = enter_at_a_quest_point(&mut harness);
+        let player = fall_into_the_void(&mut harness);
+
+        revive_by_slip(&mut harness.world, player, PlayerDieType::Abyss).unwrap();
+
+        assert_eq!(harness.entering(OWNER).unwrap().dest.pos, at);
     }
 
     #[test]

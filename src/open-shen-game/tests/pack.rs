@@ -21,6 +21,7 @@ use open_shen_player_quest::intent::{
     InitSuite, NotifyGroupLua, QuestLuaEvent, RefreshGroupSuite, RegisterDynamicGroup,
 };
 use open_shen_player_quest::state::QuestState;
+use open_shen_player_quest::vars::set_global_var;
 use open_shen_player_quest::{Gate, QuestTrigger, force_accept, state, trigger};
 use open_shen_proto::game::{
     AbilityTpsAmmunitionChange, ActionReasonType, CreateEntityInfo, CreateGadgetInfo,
@@ -41,6 +42,7 @@ use open_shen_types::{
 };
 use open_shen_world_ability::{Abilities, AmmunitionChanged};
 use open_shen_world_combat::{DieInfo, FightProps, Life, set_life_state};
+use open_shen_world_dungeon::{RestartReason, restart};
 use open_shen_world_gadget::monster::{MonsterSpawn, spawn_monster};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
@@ -103,6 +105,18 @@ const TRAIN_SPOTS: [(QuestId, Vec3); 3] = [
     (QuestId(701226), Vec3::new(568.742, -802.339, 109.253)),
     (QuestId(701236), Vec3::new(520.62, -802.448, -114.824)),
     (QuestId(701248), Vec3::new(465.959, -784.108, -408.659)),
+];
+/// Main 5028's fight, which goes on in another arena of its scene once `PHASE_VAR` is 1.
+const PHASED_SHARE: &str = "Quest/Share/Q5028ShareConfig.lua";
+const PHASED_FIGHT: QuestId = QuestId(502822);
+const PHASED_DUNGEON: u32 = 158;
+const PHASED_SCENE: SceneId = SceneId(20235);
+/// A point of scene 3.
+const PHASED_ENTRANCE: u32 = 1458;
+const PHASE_VAR: u32 = 502_801;
+const PHASE_SPOTS: [Vec3; 2] = [
+    Vec3::new(164.413, 342.14, 650.31),
+    Vec3::new(-3093.975, 1.791, 493.395),
 ];
 const SCENE_3_DUMMY_POINTS: &str = "Scene/3/scene3_dummy_points.lua";
 /// 38003's quest actor asks for chest 70211021 by the statue, and its drop 1010500 holds this tear.
@@ -228,6 +242,7 @@ impl Prologue {
                     PLACED_POINT_SHARE,
                     STATUE_CHEST_SHARE,
                     TRAIN_SHARE,
+                    PHASED_SHARE,
                     SCENE_3_DUMMY_POINTS,
                 ]
                 .contains(&name.as_str())
@@ -274,7 +289,11 @@ impl Prologue {
             world.insert_resource(scripts.quest_scripts.clone());
             world.insert_resource(config);
             let train = SceneLayout { born_pos: TRAIN_BORN, ..layout };
-            let layouts = [(BIG_WORLD, layout), (TRAIN_SCENE, train)];
+            let layouts = [
+                (BIG_WORLD, layout),
+                (TRAIN_SCENE, train),
+                (PHASED_SCENE, layout),
+            ];
             world.insert_resource(SceneLayouts(Arc::new(layouts.into())));
         });
 
@@ -971,6 +990,33 @@ fn a_train_entry_that_does_not_go_on_with_the_story_starts_at_the_front() {
     let mut prologue = Prologue::new(&pack);
     prologue.accept(TRAIN_SPOTS[0].0);
     assert_eq!(board_the_train(&mut prologue, false), TRAIN_BORN);
+}
+
+#[test]
+fn a_retry_in_the_second_phase_of_a_fight_starts_over_in_that_phase() {
+    let Some(pack) = pack_dir() else { return };
+    let mut prologue = Prologue::new(&pack);
+    prologue.accept(PHASED_FIGHT);
+    let rsp: PlayerEnterDungeonRsp = prologue.request(PlayerEnterDungeonReq {
+        point_id: PHASED_ENTRANCE,
+        dungeon_id: PHASED_DUNGEON,
+        is_continue: true,
+        ..PlayerEnterDungeonReq::default()
+    });
+    assert_eq!(rsp.retcode, Retcode::SUCC.0);
+    let player = prologue.player();
+    let arrives_at = |prologue: &Prologue| {
+        let entering = prologue.world.get::<Entering>(player).unwrap();
+        entering.dest.pos
+    };
+    assert_eq!(arrives_at(&prologue), PHASE_SPOTS[0]);
+    finish_the_load(&mut prologue);
+
+    set_global_var(&mut prologue.world, player, PHASE_VAR, 1);
+    prologue.settle();
+    restart(&mut prologue.world, player, RestartReason::DieRetry).unwrap();
+
+    assert_eq!(arrives_at(&prologue), PHASE_SPOTS[1]);
 }
 
 #[test]

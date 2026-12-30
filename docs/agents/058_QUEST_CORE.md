@@ -480,6 +480,14 @@ Consumers, each official 3.4:
     higher id; and a point that cannot be placed logs a warning and starts at the born point.
   - The asking player's own book decides, in co-op too, and a run that is still open is joined at
     that point.
+  - A step may hold several points into one dungeon (302225, 502822, 703730 and 703740 with different
+    places). They are numbered by the story: point 1 is the first way in, point n + 1 where it goes on
+    once the main's progress var is n, so the furthest one reached is taken. The progress var is the
+    global var the main's finish execs set to the most values (`QuestTables::progress_var`: 3022 for main
+    3022, 502801 for 5028, 703703 for 7037). Inferred from the data of these three mains.
+  - A retry, and a revive or a fall before any way point, asks again (game seam `story_of_run`): the running
+    step's spot, else the furthest one by now of the step the run was entered for. 502822 ends as the player
+    arrives, and its main still moves on to the second arena during the run.
 
 Tests: `scripts.rs` `a_point_resolves_by_name_in_its_scene_or_from_its_placed_form`,
 `an_unresolved_point_stays_unplaced`, `rewind_lookups_read_rewind_data_only`; `lifecycle.rs`
@@ -2458,3 +2466,12 @@ its permission node).
   `of_several_running_steps_the_last_to_start_says_where_the_story_goes_on` and, on the pack,
   `back_to_story_boards_the_train_where_the_running_step_goes_on` (701226, 701236, 701248). Not run in
   the game (QST-18).
+- [12-30-2026] (07:35:00) "Back to Story" on a step with several points into one dungeon takes the furthest one the main
+  reached, not the first ("Back to Story" above): 703730 went back to phase one's start after a fall in phase
+  two. Tests, each seen failing first: `a_step_with_several_spots_goes_on_at_the_furthest_one_its_main_reached`,
+  resources `a_main_counts_its_progress_in_the_global_var_its_steps_set_most` and, on the pack,
+  `the_real_pack_mains_with_several_spots_in_one_dungeon_count_their_progress`. A retry inside the run goes by
+  the progress it has by then: `a_retry_in_the_second_phase_of_a_fight_starts_over_in_that_phase`. A login already runs a running
+  rewind step's begin execs again whatever its accept conds say, so 7400214's group registers;
+  `a_login_keeps_a_running_rewind_step_whose_accept_conds_fail_now` checks that too now. Not run in the game
+  (QST-18).

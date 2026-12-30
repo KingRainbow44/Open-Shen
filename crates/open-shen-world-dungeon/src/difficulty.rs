@@ -10,6 +10,7 @@ use open_shen_proto::game::{
 use open_shen_protobuf::Message;
 use open_shen_types::{DungeonId, EntityCategory, Retcode, Uid};
 use open_shen_world_ability::{dynamic_value, key_hash, set_server_global_value};
+use open_shen_world_scene::aoi::viewers_of;
 use open_shen_world_scene::ids::InScene;
 use open_shen_world_scene::team::entities::team_entity;
 use tracing::debug;
@@ -119,10 +120,28 @@ fn lower(world: &mut World, player: Entity, dungeon: DungeonId) -> Result<(), Re
     let mut lowered = entity.entry::<LoweredDungeons>().or_default().into_mut();
     lowered.0.insert(dungeon);
 
-    // A fight whose entry dialog lowers it goes on, so its team hears it now.
+    // A fight whose entry dialog lowers it goes on, so its team and the foes in sight hear it now.
     on_joined(world, player);
+    if let Some(scene) = dungeon_of(world, player) {
+        for foe in foes_in_sight(world, scene) {
+            mark(world, foe, scene);
+        }
+    }
 
     Ok(())
+}
+
+/// The foes some client was shown; the others get the value as they come into view.
+fn foes_in_sight(world: &mut World, scene: Entity) -> Vec<Entity> {
+    let mut placed = world.query::<(Entity, &InScene)>();
+    let mut foes: Vec<Entity> = placed
+        .iter(world)
+        .filter(|(_, at)| at.scene == scene && at.id.category() == Some(EntityCategory::Monster))
+        .map(|(foe, _)| foe)
+        .collect();
+    foes.retain(|foe| !viewers_of(world, *foe).is_empty());
+
+    foes
 }
 
 pub(crate) fn on_enter_notify(world: &World, scene: Entity, notify: &mut PlayerEnterSceneNotify) {
@@ -198,6 +217,11 @@ mod tests {
 
     fn monster_value(harness: &mut Harness, scene: Entity) -> Option<f32> {
         harness.group(scene, MONSTER_GROUP_ID);
+
+        seen_monster_value(harness, scene)
+    }
+
+    fn seen_monster_value(harness: &mut Harness, scene: Entity) -> Option<f32> {
         let mut monsters = harness.world.query::<(Entity, &InScene)>();
         let monster = monsters
             .iter(&harness.world)
@@ -235,7 +259,19 @@ mod tests {
     }
 
     #[test]
-    fn a_dungeon_lowered_after_a_defeat_weakens_the_next_try_alone() {
+    fn a_fight_lowered_as_it_goes_weakens_the_foes_in_sight() {
+        let mut harness = Harness::new();
+        let scene = harness.enter(OWNER, LOWERABLE);
+        assert_eq!(monster_value(&mut harness, scene), None);
+
+        lower(&mut harness, LOWERABLE);
+
+        assert_eq!(team_value(&harness, scene), Some(1.0));
+        assert_eq!(seen_monster_value(&mut harness, scene), Some(1.0));
+    }
+
+    #[test]
+    fn a_dungeon_lowered_after_a_defeat_weakens_the_next_try() {
         let mut harness = Harness::new();
         let scene = harness.enter(OWNER, LOWERABLE);
         assert_eq!(monster_value(&mut harness, scene), None);
