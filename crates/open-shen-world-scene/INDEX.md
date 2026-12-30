@@ -25,7 +25,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
 - `src/aoi/sight.rs`: `SceneSight` (a grid per vision level, or rooms), `Eye`, `Slot`,
   `Placement`, `candidates`, `LOBBY_ROOM` (official `lobby_room_id`: room 0 is room 1),
   `SceneSight::room` (official `getRoomId`), `SpawnRoom` (the room a spawning entity is placed in).
-- `src/aoi/system.rs`: `update_sight` (10 Hz), `viewers_of`, `activate_view`, `reset_view` (one
+- `src/aoi/system.rs`: `update_sight` (10 Hz), `refilter_vision_types` (changed vision types show and hide their groups
+  in the same tick; the regions run before it), `viewers_of`, `activate_view`, `reset_view` (one
   `VISION_MISS` disappear of the whole view, then the exit hooks), `set_visibility`, `show_again` (for
   one player), `move_room`, `room_of`, spawn placement (taking the entity's `SpawnRoom`; an unheld entity claims its
   authority before its first appear) and despawn, `AoiStats`, the `EntityMoveRoomNotify` handler

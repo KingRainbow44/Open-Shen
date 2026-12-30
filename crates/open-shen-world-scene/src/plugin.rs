@@ -11,7 +11,9 @@ use open_shen_resources::ResourcePack;
 use open_shen_types::SceneId;
 use tracing::warn;
 
-use crate::aoi::{AoiStats, ViewHooks, VisionTable, on_entity_move_room, update_sight};
+use crate::aoi::{
+    AoiStats, ViewHooks, VisionTable, on_entity_move_room, refilter_vision_types, update_sight,
+};
 use crate::area::play::drop_saved_climate;
 use crate::area::{on_enter_world_area, resend_unlock_facts};
 use crate::authority::{
@@ -71,7 +73,7 @@ fn build(r: &mut Registrar) {
     r.init_world(init);
     r.tick(|schedule| {
         schedule.add_systems(
-            (update_sight, refresh_authority)
+            (update_sight, refilter_vision_types, refresh_authority)
                 .chain()
                 .in_set(Phase::World),
         );

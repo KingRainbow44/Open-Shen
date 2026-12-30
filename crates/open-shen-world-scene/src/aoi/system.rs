@@ -509,13 +509,11 @@ pub fn update_sight(
     world: &mut World,
     moved: &mut QueryState<MovedQuery, Changed<Transform>>,
     quests: &mut QueryState<Entity, Changed<ActiveParentQuests>>,
-    vision_types: &mut QueryState<Entity, Changed<GroupVisionTypes>>,
 ) {
     let started = Instant::now();
     let relocated = relocate_moved(world, moved);
 
-    let mut refilter: HashSet<Entity> = quests.iter(world).collect();
-    refilter.extend(vision_types.iter(world));
+    let refilter: HashSet<Entity> = quests.iter(world).collect();
     for (player, uid) in active_views(world, None) {
         let Some(view) = world.get::<PlayerView>(player) else {
             continue;
@@ -555,6 +553,25 @@ pub fn update_sight(
         let count = SLOW.fetch_add(1, Ordering::Relaxed) + 1;
         if count == 1 || count.is_power_of_two() {
             warn!("update_sight took {elapsed:?} ({count} slow ticks so far)");
+        }
+    }
+}
+
+/// Shows and hides the groups of each player's changed vision types.
+///
+/// Runs after the regions: their triggers' packets reach only players who see the group.
+pub fn refilter_vision_types(
+    world: &mut World,
+    changed: &mut QueryState<Entity, Changed<GroupVisionTypes>>,
+) {
+    let changed: HashSet<Entity> = changed.iter(world).collect();
+    if changed.is_empty() {
+        return;
+    }
+
+    for (player, uid) in active_views(world, None) {
+        if changed.contains(&player) {
+            sync_view(world, player, uid);
         }
     }
 }

@@ -24,7 +24,7 @@ mod testing;
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::ClientScriptEventNotify;
 use open_shen_world_ability::exec::lua::LuaCallHooks;
-use open_shen_world_scene::aoi::{ViewHooks, update_sight};
+use open_shen_world_scene::aoi::{ViewHooks, refilter_vision_types, update_sight};
 use open_shen_world_scene::info::InfoHooks;
 use open_shen_world_scene::weather::WeatherCells;
 use open_shen_world_scene::world::WorldState;
@@ -74,6 +74,7 @@ fn build(r: &mut Registrar) {
             (load::load_around_anchors, region::update_regions)
                 .chain()
                 .after(update_sight)
+                .before(refilter_vision_types)
                 .in_set(Phase::World),
         );
     });

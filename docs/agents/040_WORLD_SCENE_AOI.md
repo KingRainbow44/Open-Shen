@@ -978,3 +978,9 @@ each proves:
 - [12-03-2026] (02:08:57) `docs/stale-plan-and-blocker-lines`, docs only: the live pack's
   `Server/VisionLevel.json` holds `VISION_LEVEL_LITTLE_REMOTE` at range 160, width 40, the
   seed's `LittleRemote` value, so it is no longer an open agent pick (079 vision entry, WLD-62).
+- [12-30-2026] (12:31:00) A changed vision type set re-filters the view in the tick of the change: `refilter_vision_types`
+  runs after 046's `update_regions` and takes over from the next `update_sight` ("Group vision types" above). A region
+  gives its types and raises `ENTER_REGION` in one pass, so its triggers used to run while nobody saw the group, and a
+  packet to the group's viewers went to nobody: the alert that wakes the sleeping machine of group 133301093 after a
+  teleport or a login beside it (WLD-207). `a_region_shows_the_group_of_its_vision_type_before_its_triggers_run` seen
+  failing first. Not run in the game.

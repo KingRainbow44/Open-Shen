@@ -17,8 +17,8 @@ pub use eye::{
 };
 pub use sight::{Eye, LOBBY_ROOM, Placement, SceneSight, SightMode, Slot, SpawnRoom};
 pub use system::{
-    AoiStats, activate_view, move_room, reset_view, room_of, set_visibility, update_sight,
-    viewers_of,
+    AoiStats, activate_view, move_room, refilter_vision_types, reset_view, room_of, set_visibility,
+    update_sight, viewers_of,
 };
 pub use view::{PlayerView, ViewDiff, ViewState, Viewer, can_see, diff_views};
 pub use vision::group::{

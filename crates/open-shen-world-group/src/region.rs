@@ -585,13 +585,15 @@ fn in_polygon(points: &[Vec2], x: f32, z: f32) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_types::GroupId;
     use open_shen_world_scene::aoi::{holds_group_vision_type, reset_view};
     use open_shen_world_scene::entity::{despawn_entities, hide_avatar};
 
     use super::*;
-    use crate::group::MemberKind;
+    use crate::event::GroupEventHooks;
+    use crate::group::{GroupViewers, MemberKind};
     use crate::spawn::MISS;
-    use crate::testing::{Harness, OWNER, Setup};
+    use crate::testing::{Harness, Log, OWNER, Setup};
 
     fn region(shape: RegionShape) -> ScriptRegion {
         ScriptRegion {
@@ -1026,6 +1028,48 @@ function action_enter(context, evt) Record(context, "enter " .. evt.param1) end
         harness.log();
 
         (harness, player, avatar, group)
+    }
+
+    /// Logs who a packet to the group's viewers would reach as an enter's triggers have run.
+    fn log_viewers(world: &mut World, _: GroupId, event: &GroupEvent) {
+        let GroupTarget::Group(group) = event.target else {
+            return;
+        };
+
+        if event.kind == EventType::EnterRegion {
+            let viewers: Vec<u32> = world
+                .get::<GroupViewers>(group)
+                .unwrap()
+                .uids()
+                .map(|uid| uid.0)
+                .collect();
+            let line = format!("7 viewers {viewers:?}");
+            world.resource_mut::<Log>().0.push(line);
+        }
+    }
+
+    #[test]
+    fn a_region_shows_the_group_of_its_vision_type_before_its_triggers_run() {
+        let group = format!(
+            "{GROUP}\nmonsters = {{ {{ config_id = 5, monster_id = 1, \
+               pos = {{ x = 500, y = 0, z = 500 }}, level = 1 }} }}\n\
+             suites[1].monsters = {{ 5 }}"
+        );
+        let setup = Setup {
+            groups: &[(7, Vec3::new(500.0, 0.0, 500.0), &group)],
+            entry_keys: &[(7, "vision_type = 9")],
+            ..Setup::default()
+        };
+        let mut harness = Harness::new(setup);
+        let mut hooks = harness.world.resource_mut::<GroupEventHooks>();
+        hooks.0.push(log_viewers);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, Vec3::new(100.0, 0.0, 100.0));
+        let avatar = harness.avatar(OWNER, scene, Vec3::new(100.0, 0.0, 100.0));
+
+        harness.walk(avatar, Vec3::new(505.0, 0.0, 500.0));
+
+        assert_eq!(group_7_log(&mut harness), ["7 enter 1 1", "7 viewers [1]"]);
     }
 
     /// `EnterSceneReady` of a same-scene goto: the avatar hides and the view resets.
