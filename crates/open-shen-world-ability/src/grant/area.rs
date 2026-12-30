@@ -1,33 +1,70 @@
-//! A level 1 world area's team and avatar ability groups, held while the player stands in it.
+//! A level 1 world area's and a scene's own ability groups, held while the player stands there.
 
 use bevy_ecs::query::QueryState;
 use open_shen_ecs::prelude::*;
-use open_shen_resources::{ResourcePack, WorldAreaRow, WorldAreaType};
-use open_shen_types::SceneId;
+use open_shen_resources::{ResourcePack, SceneAbilityGroup, WorldAreaRow, WorldAreaType};
+use open_shen_types::{SceneId, Vec3};
 use open_shen_world_scene::area::CurrentArea;
-use open_shen_world_scene::enter::{Entering, SameScene};
+use open_shen_world_scene::enter::{Entering, SameScene, ScenePresence};
 use open_shen_world_scene::ids::AreaId;
+use open_shen_world_scene::movement::location::PlayerLocation;
 
 use crate::grant::group::{
     AbilityGroups, GroupTarget, attach_ability_groups, detach_ability_groups,
 };
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct AreaKey {
+/// What names the groups where a player stands.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Ground {
     scene: SceneId,
-    level1: AreaId,
+    level1: Option<AreaId>,
+    /// The scene's `Server/SceneAbilityGroup.json` rows holding the spot, by index.
+    rows: Vec<usize>,
 }
 
-impl AreaKey {
-    fn of(area: &CurrentArea) -> Self {
-        Self { scene: area.scene, level1: area.level1 }
+impl Ground {
+    /// An area of another scene, like a mirrored big world's, lends nothing.
+    fn at(data: &ResourcePack, scene: SceneId, pos: Vec3, area: Option<&CurrentArea>) -> Self {
+        let level1 = area
+            .filter(|area| area.scene == scene)
+            .map(|area| area.level1);
+        let rows = data.scene().scene_ability_groups.of_scene(scene);
+        let rows = rows.iter().enumerate().filter(|(_, row)| row.holds(pos));
+
+        Self {
+            scene,
+            level1,
+            rows: rows.map(|(index, _)| index).collect(),
+        }
+    }
+
+    /// Each group once, the area's first.
+    fn groups<'a>(&self, data: &'a ResourcePack, target: GroupTarget) -> Vec<&'a str> {
+        let area = self
+            .level1
+            .and_then(|level1| level1_row(data, self.scene, level1));
+        let rows = data.scene().scene_ability_groups.of_scene(self.scene);
+        let of_scene = self
+            .rows
+            .iter()
+            .filter_map(|&index| rows.get(index))
+            .flat_map(|row| scene_groups(row, target));
+
+        let mut names: Vec<&str> = Vec::new();
+        for name in area_groups(area, target).iter().chain(of_scene) {
+            if !names.contains(&name.as_str()) {
+                names.push(name);
+            }
+        }
+
+        names
     }
 }
 
-/// On the player, runtime only: the level 1 area whose groups it holds.
+/// On the player, runtime only: the ground whose groups it holds.
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
 pub(crate) struct HeldArea {
-    area: AreaKey,
+    ground: Ground,
     /// Only the names this hold attached. One another system held first stays that system's.
     team: Vec<String>,
     avatars: Vec<String>,
@@ -45,23 +82,31 @@ impl HeldArea {
 
 pub(crate) type AreaQuery = (
     Entity,
+    Option<&'static ScenePresence>,
+    Option<&'static PlayerLocation>,
     Option<&'static CurrentArea>,
     Option<&'static HeldArea>,
 );
 pub(crate) type AreaFilter = (
     With<PlayerUid>,
-    Or<(Changed<CurrentArea>, (With<HeldArea>, Without<CurrentArea>))>,
+    Or<(
+        Changed<ScenePresence>,
+        Changed<PlayerLocation>,
+        Changed<CurrentArea>,
+        (With<HeldArea>, Without<CurrentArea>),
+    )>,
 );
 
-/// Swaps the groups of the level 1 area a player left for the one it entered.
+/// Swaps the groups of the ground a player left for those of the one it entered.
 pub(crate) fn sync_area_groups(world: &mut World, players: &mut QueryState<AreaQuery, AreaFilter>) {
-    let moved: Vec<(Entity, Option<AreaKey>)> = players
+    let data = world.resource::<GameData>().0.clone();
+    let moved: Vec<(Entity, Option<Ground>)> = players
         .iter(world)
-        .map(|(player, current, held)| {
-            (player, held.map(|held| held.area), current.map(AreaKey::of))
+        .filter_map(|(player, presence, location, area, held)| {
+            let pos = location.map(|location| location.pos).unwrap_or_default();
+            let now = presence.map(|presence| Ground::at(&data, presence.scene_id, pos, area));
+            (held.map(|held| &held.ground) != now.as_ref()).then_some((player, now))
         })
-        .filter(|(_, before, now)| before != now)
-        .map(|(player, _, now)| (player, now))
         .collect();
     for (player, now) in moved {
         swap_groups(world, player, now);
@@ -78,19 +123,21 @@ pub(crate) fn drop_on_scene_change(world: &mut World, player: Entity, _: SceneId
     }
 }
 
-/// Only the groups one side names move, so a group both areas name keeps its instances.
-fn swap_groups(world: &mut World, player: Entity, now: Option<AreaKey>) {
+/// Only the groups one side names move, so a group both name keeps its instances.
+fn swap_groups(world: &mut World, player: Entity, now: Option<Ground>) {
     let data = world.resource::<GameData>().0.clone();
-    let entered = level1_row(&data, now);
     let held = world.entity_mut(player).take::<HeldArea>();
 
     let [team, avatars] = [GroupTarget::Team, GroupTarget::Avatars].map(|target| {
         let attached = HeldArea::attached(held.as_ref(), target);
-        swap_target(world, player, target, attached, groups(entered, target))
+        let wanted = now
+            .as_ref()
+            .map_or_else(Vec::new, |ground| ground.groups(&data, target));
+        swap_target(world, player, target, attached, &wanted)
     });
 
-    if let Some(area) = now {
-        let held = HeldArea { area, team, avatars };
+    if let Some(ground) = now {
+        let held = HeldArea { ground, team, avatars };
         world.entity_mut(player).insert(held);
     }
 }
@@ -101,23 +148,27 @@ fn swap_target(
     player: Entity,
     target: GroupTarget,
     attached: &[String],
-    wanted: &[String],
+    wanted: &[&str],
 ) -> Vec<String> {
-    let gone = attached.iter().filter(|name| !wanted.contains(name));
+    let wants = |name: &String| wanted.contains(&name.as_str());
+    let gone = attached.iter().filter(|name| !wants(name));
     detach_ability_groups(world, player, target, gone.map(String::as_str));
 
-    let free: Vec<&String> = wanted
+    let free: Vec<&str> = wanted
         .iter()
-        .filter(|name| !attached.contains(name) && !holds(world, player, target, name))
+        .copied()
+        .filter(|name| !attached.iter().any(|held| held == name))
+        .filter(|name| !holds(world, player, target, name))
         .collect();
-    attach_ability_groups(world, player, target, free.iter().map(|name| name.as_str()));
+    attach_ability_groups(world, player, target, free.iter().copied());
 
-    let kept = attached.iter().filter(|name| wanted.contains(name));
+    let kept = attached.iter().filter(|name| wants(name)).cloned();
     let added = free
         .into_iter()
-        .filter(|name| holds(world, player, target, name));
+        .filter(|name| holds(world, player, target, name))
+        .map(str::to_owned);
 
-    kept.chain(added).cloned().collect()
+    kept.chain(added).collect()
 }
 
 fn holds(world: &World, player: Entity, target: GroupTarget, name: &str) -> bool {
@@ -130,19 +181,16 @@ fn holds(world: &World, player: Entity, target: GroupTarget, name: &str) -> bool
 ///
 /// None without a row.
 pub(crate) fn team_groups<'a>(data: &'a ResourcePack, area: &CurrentArea) -> &'a [String] {
-    groups(level1_row(data, Some(AreaKey::of(area))), GroupTarget::Team)
+    area_groups(level1_row(data, area.scene, area.level1), GroupTarget::Team)
 }
 
-fn level1_row(data: &ResourcePack, area: Option<AreaKey>) -> Option<&WorldAreaRow> {
-    let area = area?;
+fn level1_row(data: &ResourcePack, scene: SceneId, level1: AreaId) -> Option<&WorldAreaRow> {
     data.scene().world_areas.iter().find(|row| {
-        row.area_type == WorldAreaType::Level1
-            && row.scene_id == area.scene
-            && row.area_id1 == area.level1.0
+        row.area_type == WorldAreaType::Level1 && row.scene_id == scene && row.area_id1 == level1.0
     })
 }
 
-fn groups(row: Option<&WorldAreaRow>, target: GroupTarget) -> &[String] {
+fn area_groups(row: Option<&WorldAreaRow>, target: GroupTarget) -> &[String] {
     let Some(row) = row else {
         return &[];
     };
@@ -152,23 +200,30 @@ fn groups(row: Option<&WorldAreaRow>, target: GroupTarget) -> &[String] {
     }
 }
 
+fn scene_groups(row: &SceneAbilityGroup, target: GroupTarget) -> &[String] {
+    match target {
+        GroupTarget::Team => &row.team,
+        GroupTarget::Avatars => &row.avatars,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::{EnterType, VisionType};
-    use open_shen_types::{AbilityHash, Vec3};
+    use open_shen_types::AbilityHash;
     use open_shen_world_scene::enter::{
         Destination, EnterState, EnterToken, Origin, TransferReason,
     };
     use open_shen_world_scene::entity::VisionContext;
     use open_shen_world_scene::info::{InfoHooks, ServerEntity};
-    use open_shen_world_scene::scene::SceneRoot;
+    use open_shen_world_scene::scene::{SceneRoot, retire_scene};
 
     use super::*;
     use crate::grant::team::init_server_entity_abilities;
     use crate::instance::Abilities;
     use crate::instance::ids::InstancedAbilityId;
     use crate::testing::{
-        AVATAR_GROUP, AVATAR_GROUP_ABILITY, GROUP_AREA, Harness, OWNER, TEAM_GROUP,
+        AVATAR_GROUP, AVATAR_GROUP_ABILITY, GROUP_AREA, Harness, IN_ZONE, OWNER, TEAM_GROUP,
         TEAM_GROUP_ABILITY, TEAM_GROUP_B_ABILITY, WIDER_GROUP_AREA,
     };
 
@@ -396,5 +451,116 @@ mod tests {
         let groups = harness.world.get::<AbilityGroups>(standing.player).unwrap();
         assert!(groups.held(GroupTarget::Team).is_empty());
         assert!(groups.held(GroupTarget::Avatars).is_empty());
+    }
+
+    /// `OWNER` moved into a fresh `GROUP_DUNGEON` instance at `pos`, as `join_scene` does it.
+    fn join_group_dungeon(standing: &mut Standing, pos: Vec3) {
+        let dungeon = standing.harness.group_dungeon();
+        start_joining(standing, dungeon);
+
+        let harness = &mut standing.harness;
+        standing.team = harness.team_entity(OWNER, dungeon);
+        init_server_entity_abilities(&mut harness.world, standing.team, ServerEntity::Team);
+        standing.avatar = harness.enter(OWNER, dungeon, pos);
+        walk_to(standing, pos);
+    }
+
+    fn walk_to(standing: &mut Standing, pos: Vec3) {
+        let location = PlayerLocation { pos, ..PlayerLocation::default() };
+        let player = standing.player;
+        standing.harness.world.entity_mut(player).insert(location);
+        standing.harness.settle();
+    }
+
+    #[test]
+    fn a_dungeon_with_a_scene_row_gives_its_team_and_avatar_groups_without_an_area() {
+        let mut standing = standing();
+
+        join_group_dungeon(&mut standing, Vec3::ZERO);
+
+        let harness = &standing.harness;
+        assert!(instance(harness, standing.team, TEAM_GROUP_ABILITY).is_some());
+        assert!(instance(harness, standing.avatar, AVATAR_GROUP_ABILITY).is_some());
+        assert!(instance(harness, standing.team, TEAM_GROUP_B_ABILITY).is_none());
+    }
+
+    #[test]
+    fn an_outlined_scene_row_holds_only_while_the_player_stands_in_it() {
+        let mut standing = standing();
+        join_group_dungeon(&mut standing, IN_ZONE);
+        let whole_scene = instance(&standing.harness, standing.team, TEAM_GROUP_ABILITY);
+        assert!(whole_scene.is_some());
+        assert!(instance(&standing.harness, standing.team, TEAM_GROUP_B_ABILITY).is_some());
+
+        walk_to(&mut standing, Vec3::ZERO);
+
+        let harness = &standing.harness;
+        assert!(instance(harness, standing.team, TEAM_GROUP_B_ABILITY).is_none());
+        assert_eq!(
+            instance(harness, standing.team, TEAM_GROUP_ABILITY),
+            whole_scene
+        );
+    }
+
+    #[test]
+    fn a_scene_row_leaves_with_its_scene() {
+        let mut standing = standing();
+        join_group_dungeon(&mut standing, IN_ZONE);
+
+        let scene = standing.harness.level_dungeon();
+        start_joining(&mut standing, scene);
+        let harness = &mut standing.harness;
+        let team = harness.team_entity(OWNER, scene);
+        init_server_entity_abilities(&mut harness.world, team, ServerEntity::Team);
+        harness.enter(OWNER, scene, IN_ZONE);
+        harness.settle();
+
+        assert!(instance(harness, team, TEAM_GROUP_ABILITY).is_none());
+        assert!(instance(harness, team, TEAM_GROUP_B_ABILITY).is_none());
+        let groups = harness.world.get::<AbilityGroups>(standing.player).unwrap();
+        assert!(groups.held(GroupTarget::Team).is_empty());
+        assert!(groups.held(GroupTarget::Avatars).is_empty());
+    }
+
+    #[test]
+    fn a_dungeon_entered_again_gives_its_scene_row_groups_again() {
+        let mut standing = standing();
+        join_group_dungeon(&mut standing, IN_ZONE);
+        let left = leave_retired_scene(&mut standing);
+
+        join_group_dungeon(&mut standing, IN_ZONE);
+
+        let harness = &standing.harness;
+        let presence = harness.world.get::<ScenePresence>(standing.player).unwrap();
+        assert_ne!(presence.scene, left);
+        assert!(instance(harness, standing.team, TEAM_GROUP_ABILITY).is_some());
+        assert!(instance(harness, standing.team, TEAM_GROUP_B_ABILITY).is_some());
+        assert!(instance(harness, standing.avatar, AVATAR_GROUP_ABILITY).is_some());
+    }
+
+    /// The player out of its scene, which the next join replaces with a fresh instance.
+    fn leave_retired_scene(standing: &mut Standing) -> Entity {
+        let (player, world) = (standing.player, &mut standing.harness.world);
+        let presence = world.entity_mut(player).take::<ScenePresence>().unwrap();
+        retire_scene(world, presence.scene);
+        standing.harness.settle();
+
+        presence.scene
+    }
+
+    #[test]
+    fn an_area_of_another_scene_gives_a_dungeon_nothing() {
+        let mut standing = standing();
+        let scene = standing.harness.level_dungeon();
+        start_joining(&mut standing, scene);
+        let harness = &mut standing.harness;
+        standing.team = harness.team_entity(OWNER, scene);
+        init_server_entity_abilities(&mut harness.world, standing.team, ServerEntity::Team);
+        harness.enter(OWNER, scene, Vec3::ZERO);
+
+        stand_in(&mut standing, GROUP_AREA);
+
+        let harness = &standing.harness;
+        assert!(instance(harness, standing.team, TEAM_GROUP_ABILITY).is_none());
     }
 }

@@ -12,11 +12,12 @@ use open_shen_resources::{
     AbilityTables, AvatarRow, AvatarSkillDepotRow, AvatarSkillRow, AvatarTables, BuffRow,
     ClimateConfig, ConfigAbility, ConfigEntity, ConfigMixin, ConfigModifier, ConstValueRow,
     ConstValues, CoolDown, DefaultAbilities, DynamicFloat, EntityAbility, FeatureTagGroupRow,
-    FeatureTagGroups, GadgetRow, GadgetTables, ItemTables, LevelBankRow, LevelEntity, LocalId,
-    MixinKind, MixinParams, ModifierElement, MonsterAffixRow, MonsterRow, MonsterTables,
-    OpenConfigTable, PathHash, PathHashIndex, PathHashRow, ResourcePack, SceneRow, SceneTables,
-    ServerBuffType, ShareCdRow, Sites, SpecialEnergyType, StateResistanceRow, Table, TalentMixin,
-    TeamAbilityZoneRow, TeamAbilityZones, WorldAreaRow, WorldAreaType, ZonePoint, key_hash,
+    FeatureTagGroups, GadgetRow, GadgetTables, GroupOutline, ItemTables, LevelBankRow, LevelEntity,
+    LocalId, MixinKind, MixinParams, ModifierElement, MonsterAffixRow, MonsterRow, MonsterTables,
+    OpenConfigTable, PathHash, PathHashIndex, PathHashRow, ResourcePack, SceneAbilityGroupRow,
+    SceneAbilityGroups, SceneRow, SceneTables, ServerBuffType, ShareCdRow, Sites,
+    SpecialEnergyType, StateResistanceRow, Table, TalentMixin, TeamAbilityZoneRow,
+    TeamAbilityZones, WorldAreaRow, WorldAreaType, ZonePoint, key_hash,
 };
 use open_shen_types::{
     AbilityHash, AvatarId, ClientSeq, ElementType, EntityCategory, EntityId, GadgetId, Guid,
@@ -61,6 +62,8 @@ const BIG_WORLD: SceneId = SceneId(3);
 /// Its level entity config `Level_Test` gives avatars `LEVEL_AVATAR_ABILITY`, the scene
 /// `LEVEL_SCENE_ABILITY` and team entities `LEVEL_TEAM_ABILITY`.
 const LEVEL_DUNGEON: SceneId = SceneId(20020);
+/// Its scene rows give `TEAM_GROUP` and `AVATAR_GROUP`, and `TEAM_GROUP_B` around `IN_ZONE`.
+pub(crate) const GROUP_DUNGEON: SceneId = SceneId(20274);
 const START: UnixMillis = UnixMillis(1_700_000_000_000);
 pub(crate) const AVATAR: AvatarId = AvatarId(10000007);
 pub(crate) const AVATAR_CONFIG: &str = "BinOutput/Avatar/ConfigAvatar_Test.json";
@@ -111,6 +114,8 @@ pub(crate) const TEAM_GROUP: &str = "AbilityGroup_Test_Team";
 /// Gives the team entity `TEAM_GROUP_B_ABILITY`.
 pub(crate) const TEAM_GROUP_B: &str = "AbilityGroup_Test_Team_B";
 pub(crate) const TEAM_GROUP_B_ABILITY: AbilityHash = AbilityHash::of("Group_Test_Team_B");
+/// Names `LEVEL_TEAM_ABILITY`, which `LEVEL_DUNGEON`'s level config gives too.
+pub(crate) const LEVEL_TEAM_GROUP: &str = "AbilityGroup_Test_Level_Team";
 /// Areas: 1 names `TEAM_GROUP`, `AVATAR_GROUP`.
 ///
 /// 2 adds `TEAM_GROUP_B` and avatar `TEAM_GROUP`.
@@ -532,10 +537,18 @@ pub(crate) fn pack() -> ResourcePack {
         ..SceneRow::default()
     };
 
+    let group_dungeon = SceneRow {
+        id: GROUP_DUNGEON,
+        scene_type: SceneType::Dungeon,
+        ..SceneRow::default()
+    };
+
+    let scenes = vec![scene, dungeon, group_dungeon];
     pack.set_scene(SceneTables {
-        scenes: Table::from_rows("SceneExcelConfigData.json", vec![scene, dungeon]).unwrap(),
+        scenes: Table::from_rows("SceneExcelConfigData.json", scenes).unwrap(),
         world_areas: Table::from_rows("WorldAreaConfigData.json", world_areas()).unwrap(),
         team_ability_zones: team_ability_zones(),
+        scene_ability_groups: scene_ability_groups(),
         climate: ClimateConfig { length: 100.0, ..ClimateConfig::default() },
         ..SceneTables::default()
     });
@@ -658,6 +671,29 @@ fn team_ability_zones() -> TeamAbilityZones {
     TeamAbilityZones::from_rows("Server/TeamAbilityZone.json", rows).unwrap()
 }
 
+fn scene_ability_groups() -> SceneAbilityGroups {
+    let square = [(40.0, 40.0), (50.0, 40.0), (50.0, 50.0), (40.0, 50.0)];
+    let whole = SceneAbilityGroupRow {
+        scene_id: GROUP_DUNGEON,
+        team_ability_group_list: vec![TEAM_GROUP.to_owned()],
+        avatar_ability_group_list: vec![AVATAR_GROUP.to_owned()],
+        outline: None,
+    };
+
+    let part = SceneAbilityGroupRow {
+        scene_id: GROUP_DUNGEON,
+        team_ability_group_list: vec![TEAM_GROUP_B.to_owned()],
+        outline: Some(GroupOutline {
+            bottom: 0.0,
+            top: 10.0,
+            points: square.map(|(x, y)| ZonePoint { x, y }).to_vec(),
+        }),
+        ..SceneAbilityGroupRow::default()
+    };
+
+    SceneAbilityGroups::from_rows("Server/SceneAbilityGroup.json", vec![whole, part]).unwrap()
+}
+
 pub(crate) fn ability_groups() -> AbilityGroupTable {
     let group = |target_type: &str, ability: &str| AbilityGroup {
         target_type: target_type.to_owned(),
@@ -678,6 +714,10 @@ pub(crate) fn ability_groups() -> AbilityGroupTable {
         (
             TEAM_GROUP_B.to_owned(),
             group("ABILITY_GROUP_TARGET_TEAM", "Group_Test_Team_B"),
+        ),
+        (
+            LEVEL_TEAM_GROUP.to_owned(),
+            group("ABILITY_GROUP_TARGET_TEAM", "Level_Test_Team"),
         ),
     ];
 
@@ -879,6 +919,14 @@ impl Harness {
     pub fn level_dungeon(&mut self) -> Entity {
         let scene =
             get_or_spawn_scene_of_kind(&mut self.world, LEVEL_DUNGEON, SceneKind::Dungeon).unwrap();
+        self.settle();
+
+        scene
+    }
+
+    pub fn group_dungeon(&mut self) -> Entity {
+        let scene =
+            get_or_spawn_scene_of_kind(&mut self.world, GROUP_DUNGEON, SceneKind::Dungeon).unwrap();
         self.settle();
 
         scene

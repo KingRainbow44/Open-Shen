@@ -387,8 +387,8 @@ pub use excel::item::reliquary_dust::{DustReshape, DustThreshold, ReliquaryDustR
 pub use excel::item::reliquary_lock::{ReliquaryLockOptionRow, ReliquaryLockType};
 pub use excel::item::reliquary_offer::{ReliquaryOfferPurchaseRow, ReliquaryOfferRules};
 pub use excel::item::weapon::{
-    TpsAmmunitionRow, TpsWeaponRow, WeaponCurveRow, WeaponLevelRow, WeaponPromoteRow, WeaponProp,
-    WeaponRow,
+    SnezhnayaEnhanceRow, TpsAccessoryRow, TpsAmmunitionRow, TpsWeaponRow, WeaponCurveRow,
+    WeaponLevelRow, WeaponPromoteRow, WeaponProp, WeaponRow,
 };
 pub use excel::item::wisp_cage::WispCageRules;
 pub use excel::item::{
@@ -578,6 +578,9 @@ pub use server::world::maglev_line::MaglevLineRow;
 pub use server::world::regional_play::{
     PlaySgvNames, RegionalPlayConfig, RegionalPlayConfigs, RegionalPlayType, RegionalPlayVar,
     RegionalPlayVarType,
+};
+pub use server::world::scene_ability_group::{
+    GroupOutline, SceneAbilityGroup, SceneAbilityGroupRow, SceneAbilityGroups,
 };
 pub use server::world::spawn::{WorldSpawn, WorldSpawnRow};
 pub use server::world::team_ability_zone::{TeamAbilityZoneRow, TeamAbilityZones, ZonePoint};

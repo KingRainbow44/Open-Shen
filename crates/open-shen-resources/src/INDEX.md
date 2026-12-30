@@ -398,7 +398,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `isUseRealTime` under its 7.2 key).
 - `excel/item/weapon.rs`: Weapon (with its weapon type, `enhanceRule`, `DestroyRule` and `globalItemLimit`), weapon
   curve, weapon promote (cost, cap, player level) and weapon level rows; the shooter's guns
-  (`TpsWeaponRow`) and ammunition (`TpsAmmunitionRow`).
+  (`TpsWeaponRow`), their accessories (`TpsAccessoryRow`) and ammunition (`TpsAmmunitionRow`);
+  the forms of the Exaiphanes Blade by count of enhancements (`SnezhnayaEnhanceRow`).
 - `excel/item/wisp_cage.rs`: `WispCageRules`, the Crystalfly Trap: the energy of each ore, what it
   needs, how long it collects and the fixed counts of its reward preview.
 - `excel/mail.rs`: `MailRow` (`MailExcelConfigData`: a template's `rewardId`, `expireDays` and `isStar`),
@@ -560,7 +561,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   finishes the accept data orders in a loop (official progress only reaches accepted steps).
 - `formula/drop.rs`: `drop::roll`, official `processDropNode` over the drop overlays with the
   randomness passed in, so tests script each draw; `DropError` for official's failed rolls,
-  `is_item`, `reachable_items`, every item a drop can give, `max_items` (official `checkGrantDropItems`'
+  `is_item` (a gun of the shooter too), `reachable_items`, every item a drop can give, `max_items` (official `checkGrantDropItems`'
   lines: an item once, else `max_drop_item_map`, the most of each item one roll gives), and
   `cycles`, the ids that close a loop, walked through chest materials like official.
 - `formula/gcg_pick.rs`: Card game pick drafts shared by feature-gcg and multi: `find_rule`
@@ -846,6 +847,11 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   subclasses' SGV names as `PlaySgvNames`), read as
   `ExplorationTables::regional_plays`; `RegionalPlayVarType` with its id and name, lookups by
   scene and by var; a scene two plays bind, or a var type two plays list, fails the load.
+- `server/world/scene_ability_group.rs`: `SceneAbilityGroups` over the optional
+  `Server/SceneAbilityGroup.json` (`SceneAbilityGroupRow`: scene, team and avatar ability group
+  names, an optional `GroupOutline`), read as `SceneTables::scene_ability_groups`; `of_scene` lists
+  a scene's rows and `SceneAbilityGroup::holds` checks a position; a row that could hold nothing
+  fails the load.
 - `server/world/spawn.rs`: `WorldSpawnRow` and `WorldSpawn`, the fan-made `Server/WorldSpawns.json`
   overlay (Grasscutter's `Spawns.json` shape, plus an optional `refreshId`) keyed by scene and
   group, required once asked for.

@@ -427,7 +427,7 @@ Mixins (all reached through `on_invoke` unless noted):
 | `ServerFinishWatcherMixin` | 58 | S2 | gadget (049) | `on_owner_killed`, official `AbilityServerFinishWatcherMixin::onKill`: a monster only, not a `Disappear` kill, its predicates with the killer as target and the kill's attack tag; then `WatcherProgressAdded { uid, watcher_id }` for each player official `getEngagedPlayerOnScene` names (the engaged players and the killer, in the scene), which 032 routes to 061's `add_raw(.., 1)` (official `tryAddWatcherProgress(id, 1)`: one step, not a finish); registered from world-gadget, which owns the engaged players; 7.2's `predicatesForeach` is not read |
 | `FieldEntityCountChangeMixin`, `ScenePropSyncMixin`, `MoveStateMixin`, `WindSeedSpawnerMixin` | 79, 12, 1, 0 | S2 | gadget (048) | field entity counts, scene prop sync, move state, wind seeds |
 | `VoxelRockIceExcavationMixin` | 1 | S2 | gadget (048) | the pieces an ice pickaxe broke off a rock, recovered as a bit mask in `data_list` |
-| `DrawPlaySyncMixin` | 11 | S2 | gadget (048) | the shots of paint on an object, recovered in `draw_play_info` (a guest's blank board doesn't replace a painted one); world-gadget serves the synced or saved board and refuses a finished state no shot allows |
+| `DrawPlaySyncMixin` | 11 | S2 | gadget (048) | the shots of paint on an object, recovered in `draw_play_info` (a guest's blank board doesn't replace a painted one; only the authority's client paints, `DrawPlayBulletHitMixin` being `authorityOnly` unless its config says `false`); world-gadget serves the synced or saved board and refuses a finished state no shot allows |
 | `ResistClimateMixin` | 29 | S3 | ability | official `addResistClimateMixin` and `delResistClimateMixin` (also on kill): on an avatar of a player only, a `ClimateResist` (`climateTypes`, `source`, `trend`, `ratio` evaluated once, avatar stage `type`) in the player's `ClimateResists`, 101 at most; `climate_resist_ratio`, installed as 039's `ClimateResistHook`, is official `calcTotalClimateMeterResistRatio`: 1 plus the ratios of the resists of the player's field avatars that count, never below 0; a resist naming a type with no recovered code is not listed (`mixins/climate.rs`) |
 | `FireworksLauncherMixin`, `UGCTimeControlMixin`, `DeathZoneRegionalPlayMixin`, `EraseBrickActivityMixin`, `BreakoutMixin` | 1, 4, 1, 1, 1 | relay only | none | stub-only area (UGC, activities): never executed |
 | `ModifySkillCDByModifierCountMixin` | 2 | S1 | ability | official `handleMixinInvokeEntry`, per client invoke, not behind `recompute_damage` (orchestrator ruling): the skill's oldest charge changed by the evaluated `cdDelta` ("Skill cooldowns") |
@@ -684,6 +684,40 @@ group adds and removes (044's `attach_ability_groups` and `detach_ability_groups
 
 Tests: the WLD-409 catalogue entry lists them (world-ability `area.rs`, resources
 `excel/scene.rs` and `tests/load.rs`); in-game, WLD-409's checks, one per region.
+
+### Scene ability groups
+
+Only the world area rows of scenes 3, 11, 101, 102 and 103 name ability groups, so a dungeon or a
+room got none: in Natlan's dungeons nobody could turn into a saurian. No client table says which scene
+lends what: neither the dungeon's city, its type, its level config nor its scene row splits the
+Natlan dungeons with phlogiston from those without (scenes 20239, 20263, 20269, 20381 and 51171 of
+city 6 have none, 20403 of city 8 has it). It is a server group's region
+(`team_ability_group_list`), which most of these scenes' scripts lack, so the pack says it by scene
+in `Server/SceneAbilityGroup.json` (018).
+
+- Resources, `server/world/scene_ability_group.rs`: `SceneAbilityGroups::of_scene` lists a scene's
+  rows, `SceneAbilityGroup::holds(pos)` checks a row's outline, on x and z between `bottom` and
+  `top`; a row without one holds everywhere.
+- World-ability, `area.rs`: `HeldArea` keeps the `Ground` a player stands on, its scene, its level 1
+  area if that is the scene's own, and the scene rows holding its position. The sync runs on a
+  changed `ScenePresence`, `PlayerLocation` or `CurrentArea` and swaps groups by the rules of the
+  world areas above, so both share the drop on a scene change, and a group both name stays.
+- A mirrored big world's client may report the areas of scene 3. Those lent their groups before;
+  now only an area of the player's scene does, and the mirror has its own rows.
+- Phlogiston, its bar and the saurian transfer have no gate by scene, so the groups are all a
+  dungeon was missing.
+- Scenes whose level config carries the groups (the Nod-Krai dungeons' magnet skills) need no row.
+  Where both name an ability (scene 51327), `team.rs` keeps the first of the two, so the team entity
+  holds it once.
+- A row that lends the frigid cold needs `_WarmArea` zones wherever the player must not freeze: a
+  scene warm throughout has one zone over all of it, scenes 20383 and 51331 only a small one.
+- Known limit: groups are held by name, whoever attached them. When a challenge, a gallery or a
+  script takes back a group a row also lends, it is gone until the player's ground changes, in a
+  whole-scene row until the next entry. No script, challenge or gallery of the pack names one.
+- The rows give a group for the whole visit, though some scenes take it back at a step or lend it
+  only sometimes (079 "World area ability groups").
+
+Tests: the WLD-473 catalogue entry lists them; in-game, WLD-473's checks.
 
 ### Team ability zones
 
@@ -3781,9 +3815,8 @@ check on `exec/damage.rs`, not run; the runtime trace confirming the field stays
   - New `ActionKind::CallPlayerSnezhnayaTrain`, no params. The executor emits
     `PlayerTrainCalled { uid }` for the target avatar's player when that player sent the invoke,
     and nothing for a target that is no avatar or a co-op peer's avatar; the game seam raises the
-    quest's `PlayerTrainCalled` for that player, so `CALL_PLAYER_TRAIN_IN_RANGE` (059) moves. Its
-    mains 7013 and 7016 stay refused at accept until the trigger gadget has a source (059). The
-    GM twin `train call` (034) emits the same event.
+    quest's `PlayerTrainCalled` for that player, so `CALL_PLAYER_TRAIN_IN_RANGE` (059) moves. The
+    call menu raises it too, so mains 7013 and 7016 need no trigger gadget (059). The GM twin `train call` (034) emits the same event.
   - Not built: moving or spawning the player train gadget (73094085 and its variants) and its
     state sync. The state rides on fields and commands the base schema lacks (7.2
     `SceneGadgetInfo` 27, cmd ids 24039 and 27003). Where the call trigger gadget comes from is
@@ -4256,3 +4289,6 @@ seen failing first: resources `kill_self_reads_its_delay_type_and_drop_bans`,
     `EVENT_PLATFORM_REACH_POINT`. A curve that ends where it starts goes round for good.
   - The player's train, the quest trains and the maglev don't ride by `send_along_curve` and are unchanged.
   Tests seen failing first. Not run in the game.
+- [12-30-2026] (00:50:00) Scene ability groups (WLD-473), designed under "Scene ability groups": rows
+  by scene for the dungeons and rooms no world area covers. Tests seen failing first. Not run in the
+  game.

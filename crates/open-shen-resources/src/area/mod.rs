@@ -101,7 +101,8 @@ use crate::excel::item::reliquary_dust::ReliquaryDustRules;
 use crate::excel::item::reliquary_lock::ReliquaryLockOptionRow;
 use crate::excel::item::reliquary_offer::{ReliquaryOfferPurchaseRow, ReliquaryOfferRules};
 use crate::excel::item::weapon::{
-    TpsAmmunitionRow, TpsWeaponRow, WeaponCurveRow, WeaponLevelRow, WeaponPromoteRow, WeaponRow,
+    SnezhnayaEnhanceRow, TpsAccessoryRow, TpsAmmunitionRow, TpsWeaponRow, WeaponCurveRow,
+    WeaponLevelRow, WeaponPromoteRow, WeaponRow,
 };
 use crate::excel::item::wisp_cage::WispCageRules;
 use crate::excel::item::{
@@ -174,6 +175,7 @@ use crate::server::world::gadget_controller::GadgetControllerRow;
 use crate::server::world::gadget_curve::GadgetCurvePathRow;
 use crate::server::world::maglev_line::MaglevLineRow;
 use crate::server::world::regional_play::{RegionalPlayConfigs, read_regional_plays};
+use crate::server::world::scene_ability_group::SceneAbilityGroups;
 use crate::server::world::spawn::WorldSpawnRow;
 use crate::server::world::team_ability_zone::TeamAbilityZones;
 use crate::server::world::viewpoint_oneoff::ViewpointOneoffs;
@@ -345,7 +347,10 @@ const WEAPON_CURVE_EXCEL: &str = "ExcelBinOutput/WeaponCurveExcelConfigData.json
 const WEAPON_PROMOTE_EXCEL: &str = "ExcelBinOutput/WeaponPromoteExcelConfigData.json";
 const WEAPON_LEVEL_EXCEL: &str = "ExcelBinOutput/WeaponLevelExcelConfigData.json";
 const TPS_WEAPON_EXCEL: &str = "ExcelBinOutput/TpsWeaponExcelConfigData.json";
+const TPS_ACCESSORY_EXCEL: &str = "ExcelBinOutput/TpsWeaponAccessoryExcelConfigData.json";
 const TPS_AMMUNITION_EXCEL: &str = "ExcelBinOutput/TpsAmmunitionExcelConfigData.json";
+const SNEZHNAYA_ENHANCE_EXCEL: &str =
+    "ExcelBinOutput/WeaponQuestSnezhnayaEnhanceExcelConfigData.json";
 const GADGET_EXCEL: &str = "ExcelBinOutput/GadgetExcelConfigData.json";
 const GATHER_EXCEL: &str = "ExcelBinOutput/GatherExcelConfigData.json";
 const GATHER_BUNDLE_EXCEL: &str = "ExcelBinOutput/GatherBundleExcelConfigData.json";
@@ -518,6 +523,7 @@ const OPEN_AREA_SUFFIX: &str = "_open_area.json";
 const ENVIRONMENT_SUFFIX: &str = "_environment.json";
 pub const VISION_OVERLAY: &str = "Server/VisionLevel.json";
 const VIEWPOINT_ONEOFF_OVERLAY: &str = "Server/ViewpointOneoff.json";
+const SCENE_ABILITY_GROUP_OVERLAY: &str = "Server/SceneAbilityGroup.json";
 const TEAM_ABILITY_ZONE_OVERLAY: &str = "Server/TeamAbilityZone.json";
 const GADGET_CURVE_OVERLAY: &str = "Server/GadgetCurves.json";
 const MAGLEV_LINE_OVERLAY: &str = "Server/MaglevLine.json";
@@ -637,9 +643,12 @@ pub struct WeaponTables {
     pub promotes: MultiTable<WeaponPromoteRow>,
     /// Keyed by level.
     pub levels: Table<WeaponLevelRow>,
-    /// Read optionally, as `tps_ammunition`: a pack without them has no shooter.
+    /// Read optionally, as the two below: a pack without them has no shooter.
     pub tps_weapons: Table<TpsWeaponRow>,
+    pub tps_accessories: Table<TpsAccessoryRow>,
     pub tps_ammunition: Table<TpsAmmunitionRow>,
+    /// Keyed by count, and read optionally: a pack without it refuses every enhancement.
+    pub snezhnaya_enhances: Table<SnezhnayaEnhanceRow>,
 }
 
 #[derive(Debug, Default)]
@@ -1060,6 +1069,8 @@ pub struct SceneTables {
     pub refresh_cycles: Table<RefreshCycleRow>,
     /// Viewpoints one-off against their script. Empty when the pack has none.
     pub viewpoint_oneoffs: ViewpointOneoffs,
+    /// Empty when the pack has no `Server/SceneAbilityGroup.json`.
+    pub scene_ability_groups: SceneAbilityGroups,
     /// Empty when the pack has no `Server/TeamAbilityZone.json`.
     pub team_ability_zones: TeamAbilityZones,
     /// Empty when the pack has no `Server/MaglevLine.json`.
@@ -1374,7 +1385,9 @@ impl WeaponTables {
             promotes: MultiTable::from_rows(WEAPON_PROMOTE_EXCEL, promotes),
             levels: load.read_table(WEAPON_LEVEL_EXCEL),
             tps_weapons: load.optional_table(TPS_WEAPON_EXCEL),
+            tps_accessories: load.optional_table(TPS_ACCESSORY_EXCEL),
             tps_ammunition: load.optional_table(TPS_AMMUNITION_EXCEL),
+            snezhnaya_enhances: load.optional_table(SNEZHNAYA_ENHANCE_EXCEL),
         };
 
         load.finish(tables)
@@ -1387,7 +1400,9 @@ impl WeaponTables {
             self.promotes.len(),
             self.levels.len(),
             self.tps_weapons.len(),
+            self.tps_accessories.len(),
             self.tps_ammunition.len(),
+            self.snezhnaya_enhances.len(),
         ]
     }
 }
@@ -2479,6 +2494,13 @@ impl SceneTables {
                 ViewpointOneoffs::default()
             });
 
+        let scene_ability_groups = read_rows(pack, SCENE_ABILITY_GROUP_OVERLAY, Presence::Optional)
+            .and_then(|rows| SceneAbilityGroups::from_rows(SCENE_ABILITY_GROUP_OVERLAY, rows))
+            .unwrap_or_else(|error| {
+                load.errors.push(error);
+                SceneAbilityGroups::default()
+            });
+
         let team_ability_zones = read_rows(pack, TEAM_ABILITY_ZONE_OVERLAY, Presence::Optional)
             .and_then(|rows| TeamAbilityZones::from_rows(TEAM_ABILITY_ZONE_OVERLAY, rows))
             .unwrap_or_else(|error| {
@@ -2561,6 +2583,7 @@ impl SceneTables {
             refresh_policies,
             refresh_cycles,
             viewpoint_oneoffs,
+            scene_ability_groups,
             team_ability_zones,
             maglev_lines,
             server_messages,
@@ -2625,6 +2648,7 @@ impl SceneTables {
             self.refresh_policies.len(),
             self.refresh_cycles.len(),
             self.viewpoint_oneoffs.len(),
+            self.scene_ability_groups.len(),
             self.team_ability_zones.len(),
             self.maglev_lines.len(),
             self.server_messages.len(),

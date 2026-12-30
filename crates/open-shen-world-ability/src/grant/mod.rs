@@ -76,6 +76,12 @@ pub(crate) fn default_wanted<'a>(names: impl IntoIterator<Item = &'a String>) ->
         .collect()
 }
 
+/// Keeps the first of each ability under one override.
+pub(crate) fn drop_repeats(wanted: &mut Vec<Wanted>) {
+    let mut seen = HashSet::new();
+    wanted.retain(|want| seen.insert((want.name, want.override_name)));
+}
+
 /// Avatar embryo order: config, its scene's level `avatarAbilities`, defaults, grants, groups.
 pub(crate) fn avatar_wanted(world: &World, avatar: Entity) -> Vec<Wanted> {
     let data = world.resource::<GameData>().0.clone();
@@ -375,8 +381,7 @@ pub fn init_monster_abilities(world: &mut World, monster: Entity, embryos: &Mons
     wanted.extend(default_wanted(affix_names(false)));
 
     // The 7.2 client builds a repeat once and spends no id on it; 3.4 numbers it.
-    let mut seen = HashSet::new();
-    wanted.retain(|want| seen.insert((want.name, want.override_name)));
+    drop_repeats(&mut wanted);
 
     reconcile(world, monster, &wanted);
 }

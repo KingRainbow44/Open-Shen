@@ -131,8 +131,9 @@ authorities read.
   hit), 7.2's heal tag check on `PredicateCtx::heal_tag` (`EKFEGIIACOL`; false outside a heal),
   `FeatureTags` and `GadgetEntityType`.
 - `src/grant/area.rs`: `sync_area_groups`, the 7.2 world area team and avatar ability groups of the
-  player's level 1 `CurrentArea`, held while it stands there (only the groups one side names move,
-  only the names the hold added leave), and `drop_on_scene_change`, the joining hook that drops
+  player's level 1 `CurrentArea` and the groups of its scene's `Server/SceneAbilityGroup.json` rows,
+  held while it stands there (only the groups one side names move, only the names the hold added
+  leave, an area of another scene lends nothing), and `drop_on_scene_change`, the joining hook that drops
   them before a new scene's entities build.
 - `src/grant/group.rs`: `SkillLock` and `set_allow_use_skill`, which sends `CanUseSkillNotify` only on
   a change; `AbilityGroups` on the player (official `PlayerAbilityGroupComp`'s none, team and
@@ -263,4 +264,5 @@ authorities read.
   (official `server_dynamic_value_map_`, never synced) and the server-side global value writes
   the value actions share.
 - `tests/pack.rs`: With `OPEN_SHEN_TEST_PACK`: a 7.2 hilichurl's embryos (the non-humanoid list,
-  then its config abilities).
+  then its config abilities), the scenes whose rows lend the saurian transfer, and the frigid
+  scenes' warm spots.

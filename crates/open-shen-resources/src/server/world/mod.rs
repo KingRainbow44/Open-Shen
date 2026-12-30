@@ -4,6 +4,7 @@ pub(crate) mod gadget_curve;
 pub(crate) mod level_bank;
 pub(crate) mod maglev_line;
 pub(crate) mod regional_play;
+pub(crate) mod scene_ability_group;
 pub(crate) mod spawn;
 pub(crate) mod team_ability_zone;
 pub(crate) mod viewpoint_oneoff;

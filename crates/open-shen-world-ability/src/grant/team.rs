@@ -6,7 +6,7 @@ use open_shen_world_scene::team::entities::TeamEntity;
 
 use crate::grant::group::{GroupTarget, group_wanted};
 use crate::grant::zone::zone_wanted;
-use crate::grant::{Wanted, default_wanted, entries_wanted, reconcile, scene_levels};
+use crate::grant::{Wanted, default_wanted, drop_repeats, entries_wanted, reconcile, scene_levels};
 use crate::instance::Origin;
 use crate::level_bank::bank_wanted;
 
@@ -51,6 +51,9 @@ pub(crate) fn server_entity_wanted(
         && let Some(player) = world.resource::<PlayerIndex>().get(owner)
     {
         wanted.extend(group_wanted(world, player, GroupTarget::Team));
+        // A scene's level config and the groups held there may name the same ability.
+        drop_repeats(&mut wanted);
+
         let zones = zone_wanted(world, player, &wanted);
         wanted.extend(zones);
         let banks = bank_wanted(world, player, &wanted);
@@ -94,12 +97,14 @@ mod tests {
     use open_shen_types::AbilityHash;
 
     use super::*;
+    use crate::grant::group::attach_ability_groups;
     use crate::instance::Abilities;
     use open_shen_world_scene::scene::level_config::add_level_config;
 
     use crate::testing::{
         EXTRA_LEVEL, EXTRA_SCENE_ABILITY, EXTRA_TEAM_ABILITY, Harness, LEVEL_ABILITIES,
-        LEVEL_SCENE_ABILITY, LEVEL_TEAM_ABILITY, MP_LEVEL_ABILITY, OWNER, TEAM_ABILITY,
+        LEVEL_SCENE_ABILITY, LEVEL_TEAM_ABILITY, LEVEL_TEAM_GROUP, MP_LEVEL_ABILITY, OWNER,
+        TEAM_ABILITY,
     };
 
     fn held(harness: &mut Harness, entity: Entity) -> Vec<(u32, AbilityHash)> {
@@ -191,6 +196,21 @@ mod tests {
         let mut harness = Harness::new();
         let dungeon = harness.level_dungeon();
         let team = harness.team_entity(OWNER, dungeon);
+
+        init_server_entity_abilities(&mut harness.world, team, ServerEntity::Team);
+
+        let wanted = [(1, TEAM_ABILITY), (2, LEVEL_TEAM_ABILITY)];
+        assert_eq!(held(&mut harness, team), wanted);
+    }
+
+    #[test]
+    fn an_ability_a_level_config_and_a_held_group_both_name_is_given_once() {
+        let mut harness = Harness::new();
+        let dungeon = harness.level_dungeon();
+        let team = harness.team_entity(OWNER, dungeon);
+        let player = harness.player(OWNER);
+        let groups = [LEVEL_TEAM_GROUP];
+        attach_ability_groups(&mut harness.world, player, GroupTarget::Team, groups);
 
         init_server_entity_abilities(&mut harness.world, team, ServerEntity::Team);
 
