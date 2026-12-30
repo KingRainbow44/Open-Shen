@@ -6,7 +6,7 @@ use open_shen_player_core::intent::UseGainedItem;
 use open_shen_player_core::item::{
     EquipLock, ItemEffect, UsePlan, UseTarget, UseTargets, check_use, consume, gained_effects,
     on_calc_return_items, on_reliquary_upgrade, on_weapon_awaken, on_weapon_promote,
-    on_weapon_upgrade, set_lock, set_locks,
+    on_weapon_quest_snezhnaya_enhance, on_weapon_upgrade, set_lock, set_locks,
 };
 use open_shen_proto::game::{
     CalcWeaponUpgradeReturnItemsReq, CalcWeaponUpgradeReturnItemsRsp, PropChangeReason,
@@ -33,6 +33,7 @@ pub(in crate::seam) fn register(r: &mut Registrar) {
     r.on_request(calc_return_items);
     r.on_request(weapon_promote);
     r.on_request(weapon_awaken);
+    r.on_request(on_weapon_quest_snezhnaya_enhance);
     r.on_request(reliquary_upgrade);
     r.on_request(set_equip_lock_state);
     r.on_request(set_equip_lock_state_batch);

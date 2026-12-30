@@ -4,11 +4,13 @@ use open_shen_ecs::prelude::*;
 use open_shen_protobuf::Message;
 use open_shen_resources::{ItemLimitKey, NewActivityType, TypeName, TypeNamed};
 use open_shen_types::{
-    DropId, FightProp, Guid, ItemId, ItemLimitType, ItemType, RewardId, UnixMillis,
+    DropId, FightProp, Guid, ItemId, ItemLimitType, ItemType, PointId, RewardId, UnixMillis,
 };
 use tracing::{error, warn};
 
-use super::equipment::{ChosenProps, EquipLock, PendingReshape, Reliquary, TrialEquip, Weapon};
+use super::equipment::{
+    ChosenProps, EnhancedAt, EquipLock, PendingReshape, Reliquary, TrialEquip, Weapon,
+};
 use super::expire::{DeleteReturns, MaterialDeletes};
 use super::limits::drop_count::{
     ActivityCounts, DropCounts, LimitTypeCounts, OutputCounts, RewardCounts,
@@ -62,6 +64,7 @@ fn changed(cx: &DirtyCx) -> bool {
         || changed_on_root::<EquipPlans>(cx)
         || changed_on_root::<LockAssistance>(cx)
         || changed_on_objects::<Weapon>(cx)
+        || changed_on_objects::<EnhancedAt>(cx)
         || changed_on_objects::<Reliquary>(cx)
         || changed_on_objects::<TpsWeapon>(cx)
         || changed_on_objects::<ChosenProps>(cx)
@@ -289,7 +292,13 @@ fn load_weapons(
 
         let entity = cx.claim(guid)?;
         let lock = lock_of(weapon.locked);
-        cx.world().entity_mut(entity).insert((
+        let mut object = cx.world().entity_mut(entity);
+        if !weapon.enhanced_points.is_empty() {
+            let points = weapon.enhanced_points.into_iter().map(PointId);
+            object.insert(EnhancedAt(points.collect()));
+        }
+
+        object.insert((
             Weapon {
                 item_id: ItemId(weapon.item_id),
                 level: weapon.level,
@@ -691,6 +700,10 @@ fn weapon_to_bin(guid: Guid, object: EntityRef) -> Option<WeaponBin> {
         promote_level: weapon.promote_level,
         refinement: weapon.refinement,
         locked,
+        enhanced_points: object
+            .get::<EnhancedAt>()
+            .map(EnhancedAt::ids)
+            .unwrap_or_default(),
         ..Default::default()
     })
 }

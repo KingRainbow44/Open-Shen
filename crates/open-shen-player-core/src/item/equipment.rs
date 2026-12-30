@@ -5,7 +5,7 @@ use open_shen_proto::game::{
     Retcode, SetIsAutoUnlockSpecificEquipReq, SetIsAutoUnlockSpecificEquipRsp,
 };
 use open_shen_resources::WeaponRow;
-use open_shen_types::{FightProp, Guid, ItemId};
+use open_shen_types::{FightProp, Guid, ItemId, PointId};
 use tracing::warn;
 
 use super::notify::queue_change;
@@ -24,6 +24,16 @@ pub struct Weapon {
     pub promote_level: u32,
     /// 0 to 4, shown as rank 1 to 5.
     pub refinement: u32,
+}
+
+/// The statues that enhanced the Exaiphanes Blade. Absent on every other weapon.
+#[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
+pub struct EnhancedAt(pub Vec<PointId>);
+
+impl EnhancedAt {
+    pub(super) fn ids(&self) -> Vec<u32> {
+        self.0.iter().map(|point| point.0).collect()
+    }
 }
 
 #[derive(Component, Clone, Debug, PartialEq, Eq)]

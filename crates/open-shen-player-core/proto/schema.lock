@@ -286,3 +286,4 @@ message WeaponBin
   field 5 promote_level uint32 implicit
   field 6 refinement uint32 implicit
   field 7 locked bool implicit
+  field 8 enhanced_points uint32 repeated

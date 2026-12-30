@@ -212,6 +212,11 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   `refine` (one official step per copy or material, each paying `awakenCosts` at the rank it
   starts at), `check_awaken`, `awaken` and the `WeaponAwakenReq` handler with the affix maps and
   the wearer, the `WeaponRefined` event; a worn weapon's avatar props are rebuilt.
+- `weapon/enhance.rs`: `WeaponQuestSnezhnayaEnhanceReq`, the Exaiphanes Blade at the statues of
+  Snezhnaya: each statue a talk offers it at counts once (`EnhancedAt`), and the count picks the
+  level, ascension and rank of the blade; the ascension's player level is checked, and what rose
+  goes out as `WeaponUpgraded`, `WeaponPromoted` (one per ascension) and `WeaponRefined`; a refusal
+  answers too, as the statue's scene waits for it.
 - `weapon/mod.rs`: Weapon upgrade math (food exp, Mora, the wasted food refusal, level walk,
   returned ores) and official `checkWeaponUpgradeAndReturnItems`, `weaponPromote`: `check_upgrade`
   (a missing target `ITEM_NOT_EXIST`; the target, a repeat, a stranger's or an `enhanceRule` food

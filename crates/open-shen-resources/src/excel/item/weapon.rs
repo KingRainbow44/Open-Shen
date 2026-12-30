@@ -110,6 +110,20 @@ pub struct TpsAmmunitionRow {
     pub max_count: u32,
 }
 
+/// `WeaponQuestSnezhnayaEnhanceExcelConfigData`: the Exaiphanes Blade after `count` enhancements.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SnezhnayaEnhanceRow {
+    #[serde(alias = "PJNCMDNGOFM", alias = "AJGHMMNOJAP")]
+    pub count: u32,
+    pub level: u32,
+    #[serde(alias = "GOHOHGIPKIM", alias = "ALAGMNCJHFP")]
+    pub promote_level: u32,
+    /// 0 to 4, shown as rank 1 to 5.
+    #[serde(alias = "NAHPCMCHBEJ", alias = "BPIOHILEGCM")]
+    pub refinement: u32,
+}
+
 impl Row for WeaponRow {
     type Key = ItemId;
     fn key(&self) -> ItemId {
@@ -142,6 +156,13 @@ impl Row for TpsAccessoryRow {
     type Key = u32;
     fn key(&self) -> u32 {
         self.id
+    }
+}
+
+impl Row for SnezhnayaEnhanceRow {
+    type Key = u32;
+    fn key(&self) -> u32 {
+        self.count
     }
 }
 
@@ -194,6 +215,20 @@ mod tests {
             (rows[0].global_item_limit, rows[1].global_item_limit),
             (1, 0)
         );
+    }
+
+    #[test]
+    fn an_enhance_row_reads_the_7_2_and_the_7_3_keys() {
+        let rows: Vec<SnezhnayaEnhanceRow> = serde_json::from_str(
+            r#"[{"level": 1},
+                {"level": 80, "PJNCMDNGOFM": 4, "GOHOHGIPKIM": 5, "NAHPCMCHBEJ": 2},
+                {"level": 80, "AJGHMMNOJAP": 4, "ALAGMNCJHFP": 5, "BPIOHILEGCM": 2}]"#,
+        )
+        .unwrap();
+        assert_eq!((rows[0].count, rows[0].level), (0, 1));
+        for row in &rows[1..] {
+            assert_eq!((row.count, row.promote_level, row.refinement), (4, 5, 2));
+        }
     }
 
     #[test]

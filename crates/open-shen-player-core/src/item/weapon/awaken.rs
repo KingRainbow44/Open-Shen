@@ -136,7 +136,7 @@ pub fn check_awaken(
     })
 }
 
-fn owned_weapon(world: &World, player: Entity, guid: Guid) -> Option<(Entity, Weapon)> {
+pub(super) fn owned_weapon(world: &World, player: Entity, guid: Guid) -> Option<(Entity, Weapon)> {
     let entity = owned_equipment(world, player, guid)?;
     Some((entity, *world.get::<Weapon>(entity)?))
 }

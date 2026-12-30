@@ -11,7 +11,7 @@ use open_shen_proto::game::{
 use open_shen_resources::ResourcePack;
 use open_shen_types::{Guid, ItemId, ItemType};
 
-use super::equipment::{EquipLock, Reliquary, Weapon, chosen_props};
+use super::equipment::{EnhancedAt, EquipLock, Reliquary, Weapon, chosen_props};
 use super::grant::ObtainedItem;
 use super::relic::{dust, offer};
 use super::stacks::{ItemStacks, Stack};
@@ -98,6 +98,10 @@ fn weapon_detail(world: &World, entity: Entity, weapon: &Weapon) -> Option<equip
         exp: weapon.exp,
         promote_level: weapon.promote_level,
         affix_map: summary.affixes.iter().copied().collect(),
+        enhanced_point_id_list: world
+            .get::<EnhancedAt>(entity)
+            .map(EnhancedAt::ids)
+            .unwrap_or_default(),
         ..Default::default()
     }))
 }

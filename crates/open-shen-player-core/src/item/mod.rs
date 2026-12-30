@@ -73,6 +73,7 @@ pub use use_item::{
 pub use weapon::awaken::{
     AwakenPlan, Awakened, Refined, awaken, check_awaken, on_weapon_awaken, refine,
 };
+pub use weapon::enhance::on_weapon_quest_snezhnaya_enhance;
 pub use weapon::tps::TpsWeapon;
 pub(crate) use weapon::tps::{
     carried_weapons, carry, check_carry, grant_tps_weapon, tps_weapons, unlock_accessory,

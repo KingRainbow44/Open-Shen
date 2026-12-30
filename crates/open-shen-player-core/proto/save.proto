@@ -357,6 +357,7 @@ message WeaponBin {
   // 0 to 4, shown as rank 1 to 5.
   uint32 refinement = 6;
   bool locked = 7;
+  repeated uint32 enhanced_points = 8;
 }
 
 message ReliquaryBin {

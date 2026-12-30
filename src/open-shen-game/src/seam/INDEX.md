@@ -48,7 +48,8 @@ and info hooks, and the moderation callout.
   `add_team_buff`, `add_avatar_buff` and `add_satiation`, or world-gadget's `spawn_at_avatar` for
   `MAKE_GADGET`; `use_gained_item` (the `UseGainedItem` executor) applies `gained_effects` the same
   way, on the player's own team. A revive with `is_enter_mp_dungeon_team` then goes to
-  `avatar/team.rs`'s `add_revived_to_share`.
+  `avatar/team.rs`'s `add_revived_to_share`. Player-core's `WeaponQuestSnezhnayaEnhanceReq` handler
+  is registered without the on-scene check.
 - `avatar/mod.rs`: The `InfoHooks::team_avatar` hook: `avatar_info` from player-core, in
   multiplayer only. The `InfoHooks::entity` hook: an avatar's `PROP_LEVEL` pair; world-combat's
   hook fills the fight props. `WorldAvatarView`: the avatar's entity id and scene from world-scene's

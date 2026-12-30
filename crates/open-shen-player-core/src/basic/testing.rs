@@ -2058,7 +2058,7 @@ fn curve_row(curves: &[&str]) -> AvatarCurveRow {
 }
 
 /// 7.2's Dull Blade, Aquila Favonia, Favonius Sword and Hunter's Bow at level 1.
-fn weapon_tables() -> WeaponTables {
+pub(crate) fn weapon_tables() -> WeaponTables {
     let attack = |init_value, grow_curve: &str| WeaponProp {
         prop_type: FightProp::BaseAttack,
         init_value,
@@ -2213,6 +2213,7 @@ fn weapon_tables() -> WeaponTables {
         tps_weapons: Table::from_rows("shooter weapons", guns).unwrap(),
         tps_accessories: Table::from_rows("shooter accessories", vec![magazine]).unwrap(),
         tps_ammunition: Table::from_rows("shooter ammunition", ammunition.into()).unwrap(),
+        snezhnaya_enhances: Table::default(),
     }
 }
 

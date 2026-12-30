@@ -2458,6 +2458,8 @@ public static class Packets
     public static readonly Packet WeaponAwakenRsp = new("weapon_awaken_rsp", 1607);
     public static readonly Packet WeaponPromoteReq = new("weapon_promote_req", 1608);
     public static readonly Packet WeaponPromoteRsp = new("weapon_promote_rsp", 1609);
+    public static readonly Packet WeaponQuestSnezhnayaEnhanceReq = new("weapon_quest_snezhnaya_enhance_req", 2542);
+    public static readonly Packet WeaponQuestSnezhnayaEnhanceRsp = new("weapon_quest_snezhnaya_enhance_rsp", 2543);
     public static readonly Packet WeaponUpgradeReq = new("weapon_upgrade_req", 1610);
     public static readonly Packet WeaponUpgradeRsp = new("weapon_upgrade_rsp", 1611);
     public static readonly Packet WearEquipReq = new("wear_equip_req", 1612);
