@@ -79,7 +79,7 @@ fn bucket(rule: &str) -> String {
 
 #[tokio::test]
 #[ignore = "needs OPEN_SHEN_TEST_JETSTREAM_URL and _CONTAINER; run with --ignored"]
-async fn an_owner_cut_off_from_jetstream_loses_every_partition_by_half_the_ttl() {
+async fn an_owner_cut_off_from_jetstream_loses_every_partition_before_the_ttl_runs_out() {
     let _alone = PAUSE.lock().await;
     let broker = broker().await;
     let leases = Kv::open(&broker, &bucket("owner"), Some(TTL))
@@ -104,8 +104,8 @@ async fn an_owner_cut_off_from_jetstream_loses_every_partition_by_half_the_ttl()
     let paused = Paused::new();
     let cut = Instant::now();
     while serving > 0 {
-        let event = tokio::time::timeout_at(cut + TTL / 2 + MARGIN, events.recv()).await;
-        let event = event.unwrap_or_else(|_| panic!("{serving} still served at ttl / 2"));
+        let event = tokio::time::timeout_at(cut + TTL * 5 / 6 + MARGIN, events.recv()).await;
+        let event = event.unwrap_or_else(|_| panic!("{serving} still served at 5/6 of the ttl"));
         assert!(matches!(event, Some(LeaseEvent::Lost { .. })), "{event:?}");
         serving -= 1;
     }

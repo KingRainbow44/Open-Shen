@@ -111,7 +111,7 @@ pub struct LeaseTerm(NonZeroU64);            // the lease key's revision
 
 pub enum LeaseEvent {
     Won { partition: Partition, term: LeaseTerm },
-    Lost { partition: Partition },           // renew failed past ttl / 2: stop serving at once
+    Lost { partition: Partition },           // renew failed past 5/6 of the ttl: stop serving at once
 }
 
 pub struct Leases { /* kv, ttl, wanted share */ }
@@ -142,7 +142,8 @@ impl Leases {
   - A lease is a key `lease.<service>.<partition>` with the bucket's TTL, created with `create`
     and renewed with `update(revision)`. Its revision is the term.
   - A new owner waits one full ttl after the old lease expired before serving, and an owner that
-    cannot renew within ttl / 2 stops serving that partition.
+    cannot renew within five sixths of its ttl stops serving that partition (half a ttl until
+    12-30, see Progress).
   - The term travels in replies and in started notices, so a caller drops an answer from an
     older term.
   - State writes are compare-and-set too, so a fenced owner that still writes fails instead of
@@ -181,7 +182,7 @@ Size **M**. Tests:
 - Unit: `MemoryKv` semantics (create on a live key fails, update on a stale revision fails, TTL
   expiry, watch order, scan by prefix). The same suite runs against the hub backend and, behind
   the `nats` feature, a JetStream server in CI.
-- Unit: the lease state machine on a fake clock (acquire, renew, lose at ttl / 2, grace before
+- Unit: the lease state machine on a fake clock (acquire, renew, lose at 5/6 of the ttl, grace before
   serving, balance on join and leave, term strictly increases).
 - CI: a compose config check that infra's NATS and the leaf both enable JetStream with a store
   volume.
@@ -1392,3 +1393,23 @@ follow these answers.
   spreads their leaders. Failover of 22 partitions: 12.9 to 18.1 s after (most 13 to 15), 14.5 to
   15.2 s before on the same host; a moved partition serves within 60 ms of being won, the rest is
   the lease runners' tick phase. In-game checks under PLT-367 not run.
+- [12-30-2026] (07:35:00) An owner outlives one bad renewal. `two_multis_on_jetstream_share_the_directory_and_split_the_match_pools`
+  failed now and then: after the other multi died, the survivor's own pools were empty too. The test was
+  right. Renewals go out every ttl / 3 (2 s) and a served partition's deadline was ttl / 2 (3 s) after the
+  last one, so one JetStream answer over 0.75 s late gave up every partition of that instance, with its match
+  pools, duel rooms and node replies, and it won them back empty two ttls later. Now:
+  - the deadline is five sixths of a ttl, so the next renewal still comes in time. Two owners can't overlap:
+    the lease runs out a full ttl after the last renewal that landed, and a new owner waits one more. A lease
+    may also go early (a recreated bucket, a clock stepped forward), so a new owner waits at least as long from
+    its claim as a cut off old one may still serve, however late in its tick the claim landed;
+  - a renewal whose answer got lost may still have landed and moved the revision, so the next one conflicted
+    with our own write. `Kv::renew` reads the key then and goes on when the value is still ours. So an owner's
+    name has to mean one process: a multi's carries its incarnation now, as node's does, or one that stalled
+    past its ttl would take the lease of its restarted self;
+  - open: on a replicated bucket that read may come from a follower a renewal behind. The instance then
+    gives the partition up, as it did before; it never serves one twice.
+  Tests, each seen failing first: `one_renewal_that_never_arrived_loses_no_partition`,
+  `one_renewal_whose_answer_got_lost_loses_no_partition`,
+  `a_partition_claimed_late_in_a_tick_still_waits_as_long_as_its_old_owner_may_serve` and multi's
+  `a_multi_that_stalled_never_takes_the_lease_of_its_restarted_self`. On nats 2.15 a hang of 1.3 s two seconds after
+  the other multi died emptied the survivor's pools before and does nothing now.

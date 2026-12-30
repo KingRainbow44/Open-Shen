@@ -23,6 +23,8 @@ struct Bucket {
     last: u64,
     #[cfg(any(test, feature = "fixtures"))]
     delay: Duration,
+    #[cfg(test)]
+    answer_delay: Duration,
     #[cfg(feature = "fixtures")]
     failing_writes: u32,
 }
@@ -63,6 +65,12 @@ impl MemoryKv {
     #[cfg(any(test, feature = "fixtures"))]
     pub(crate) fn set_delay(&self, delay: Duration) {
         self.bucket().delay = delay;
+    }
+
+    /// Lands every later update at once, but answers it only after `delay`.
+    #[cfg(test)]
+    pub(crate) fn set_answer_delay(&self, delay: Duration) {
+        self.bucket().answer_delay = delay;
     }
 
     /// Fails the next `count` writes as an unreachable JetStream would.
@@ -121,12 +129,22 @@ impl MemoryKv {
         expected: Revision,
     ) -> Result<Revision, KvError> {
         self.settle().await;
-        let mut bucket = self.bucket();
-        if bucket.revision(key) != Some(expected) {
-            return Err(KvError::Conflict);
+        let updated = {
+            let mut bucket = self.bucket();
+            if bucket.revision(key) != Some(expected) {
+                return Err(KvError::Conflict);
+            }
+
+            bucket.write(key, Some(value), self.ttl())
+        };
+
+        #[cfg(test)]
+        {
+            let delay = self.bucket().answer_delay;
+            tokio::time::sleep(delay).await;
         }
 
-        Ok(bucket.write(key, Some(value), self.ttl()))
+        Ok(updated)
     }
 
     pub(crate) async fn delete(

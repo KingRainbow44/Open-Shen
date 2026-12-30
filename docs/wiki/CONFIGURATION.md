@@ -487,8 +487,9 @@ lease_ttl_ms = 6000        # the default
   When an instance dies, its partitions are served again after about 2.4 times this value: the
   lease expires, the survivor sees it on its next renew, and then waits one more ttl before it
   serves. The default of 6000 gives about 14 seconds. A lower value fails over faster, but an
-  instance then gives up its partitions after a shorter stall, since it stops serving half a ttl
-  after its last renew.
+  instance then gives up its partitions after a shorter stall, since it stops serving five sixths of a
+  ttl after its last renew. With the default, one renewal lost to a stall of about two seconds costs
+  nothing.
 - Partition state buckets order their owners by the time JetStream created the bucket. Keep the
   NATS servers' clocks synchronised, and restart the servers after restoring a bucket from a
   backup. Neither affects which writes JetStream accepts, but a stepped-back clock or a restored

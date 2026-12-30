@@ -36,6 +36,7 @@ open-shen-gcg-engine = { workspace = true, features = ["test-catalog"] }
 open-shen-plugin-host = { workspace = true, features = ["fixtures"] }
 open-shen-proto = { workspace = true, features = ["v72"] }
 open-shen-protobuf-compiler = { workspace = true }
+open-shen-transport = { workspace = true, features = ["fixtures"] }
 tokio = { workspace = true, features = ["macros", "rt", "test-util"] }
 toml = { workspace = true }
 

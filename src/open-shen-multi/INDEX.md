@@ -127,7 +127,7 @@ picked by config, the player-keyed ones partitioned by uid over several processe
 - `src/lease.rs`: `Mode` (static on the in-process and hub brokers, else shared leases over
   `<region>_multi_leases` and `<region>_multi_state`) and `Mode::follow` (wins every static
   partition and every replicated service's partition 0 at once, and starts the one `Runner`
-  holding the other services' leases), `Owned` (the held partitions, `check` before every blob
+  holding the other services' leases), `owner_name` (server id and incarnation), `Owned` (the held partitions, `check` before every blob
   write), `PartitionHooks` and `Follower` (serves a partition from `Won`, aborts and forgets it on
   `Lost`); tests of the split, the failover budget and a replicated service on every multi.
 - `src/lib.rs`: `run` (the lease `Mode`, no services refused, the count check, the `alive` guard

@@ -158,7 +158,8 @@ the `Broker` handle and its NATS, hub and in-process backends, the key-value sto
   `hotfix_for`, the entry for the exact client version (no built-in revisions), and
   `check_hotfix`, which refuses an empty or duplicate `version`.
 - `src/hub/`: The socket hub: frames, shared-secret handshake, `serve_hub` and the hub client.
-- `src/kv/lease.rs`: `Lease` and `Kv::acquire`, `renew`, `release`; `StateKv::take_over`, which
+- `src/kv/lease.rs`: `Lease` and `Kv::acquire`, `renew` (a renewal that landed unanswered is found again
+  by its owner), `release`; `StateKv::take_over`, which
   renews the lease, then bumps its fence key (named after the bucket's incarnation); `Tenure`,
   what every `StateKv` write checks; `LeaseTerm` (incarnation and fence revision, `LOCAL` for the all-in-one)
   and `Fence`, which drops an answer from an older term.
@@ -166,7 +167,8 @@ the `Broker` handle and its NATS, hub and in-process backends, the key-value sto
   share of each service's `PartitionMap` (counted among the instances whose one
   `member.<owner>.<services>` key names it, after a grown count held for one ttl, at once after a
   drop, 16 claims at a time, one lease scan), renews all leases at once every ttl / 3, gives each
-  up on its own timer at ttl / 2 after its last renew, serves three ticks after winning, drops and
+  up on its own timer five sixths of a ttl after its last renew (so one bad renewal loses nothing), serves
+  three ticks after winning and no sooner than those five sixths, drops and
   reclaims any partition whose fence moved or belongs to an older bucket incarnation (one fence
   scan per state bucket, all at once), releases on stop. `split` puts partition k's fence in
   state bucket `k % count`.

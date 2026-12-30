@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use open_shen_transport::kv::{Kv, KvConfigError, LeaseEvent, Leases, StateKv, Tenure};
 use open_shen_transport::multi::{Partition, PartitionMap};
-use open_shen_transport::{Broker, Region};
+use open_shen_transport::{Broker, Identity, Region};
 use tokio::sync::mpsc;
 use tokio::task::{AbortHandle, Id, JoinError, JoinSet};
 use tokio_util::sync::CancellationToken;
@@ -81,7 +81,7 @@ impl Mode {
     /// A replicated service is served at once here too. One runner leases the rest until `release`.
     pub(crate) async fn follow(
         &self,
-        owner: &str,
+        identity: &Identity,
         serve: &[Partition],
         followers: Vec<(Follower, PartitionMap)>,
         tasks: &mut Tasks,
@@ -114,7 +114,8 @@ impl Mode {
             senders.append(&mut unleased);
             return Ok(Runner { unleased: senders, leases: None });
         };
-        let leases = Leases::shared(leases.clone(), state.clone(), owner, &contended)?;
+        let owner = owner_name(identity);
+        let leases = Leases::shared(leases.clone(), state.clone(), &owner, &contended)?;
         let mut runner = JoinSet::new();
         runner.spawn(leases.run(senders, release.clone()));
 
@@ -319,6 +320,11 @@ impl Follower {
     }
 }
 
+/// Names this very process: a lease held under our name counts as ours, a restarted multi's too.
+pub(crate) fn owner_name(identity: &Identity) -> String {
+    format!("multi-{}-{}", identity.id.get(), identity.incarnation.get())
+}
+
 fn partition_of(event: &LeaseEvent) -> Partition {
     match event {
         LeaseEvent::Won { partition, .. } | LeaseEvent::Lost { partition } => *partition,
@@ -330,7 +336,8 @@ mod tests {
     use std::num::NonZeroU16;
     use std::time::Duration;
 
-    use open_shen_transport::{BrokerConfig, Identity, InProcessBus, Scope, ServerId, ServiceKind};
+    use open_shen_transport::kv::KvError;
+    use open_shen_transport::{BrokerConfig, InProcessBus, Scope, ServerId, ServiceKind};
     use tokio::time::Instant;
 
     use super::*;
@@ -425,8 +432,8 @@ mod tests {
             let follower = Follower::new(&broker, service, &owned, hooks);
             let mut tasks = Tasks::new();
             let release = CancellationToken::new();
-            let owner = format!("multi-{id}");
-            let followed = mode.follow(&owner, &[], vec![(follower, map)], &mut tasks, &release);
+            let identity = broker.identity();
+            let followed = mode.follow(identity, &[], vec![(follower, map)], &mut tasks, &release);
             let runner = followed.await.unwrap();
 
             Self { owned, served, forgotten, runner, follower: tasks }
@@ -513,6 +520,32 @@ mod tests {
             );
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_multi_that_stalled_never_takes_the_lease_of_its_restarted_self() {
+        let bus = InProcessBus::new();
+        let Mode::Shared { leases, .. } = shared(&bus).await else {
+            unreachable!("shared above");
+        };
+        let owners = [1, 1].map(|id| owner_name(broker(&bus, id).identity()));
+        let [stalled, restarted] = owners;
+        let old = leases.acquire("lease.mail.0", &stalled).await.unwrap();
+        let mut old = old.unwrap();
+
+        // Its last renewal hangs, and the lease runs out before the process wakes again.
+        leases.set_delay(TTL);
+        let hung = tokio::time::timeout(TTL / 6, leases.renew(&mut old)).await;
+        assert!(hung.is_err());
+        leases.set_delay(Duration::ZERO);
+        tokio::time::sleep(TTL).await;
+        let new = leases.acquire("lease.mail.0", &restarted).await.unwrap();
+        let mut new = new.unwrap();
+
+        let woken = leases.renew(&mut old).await;
+
+        assert!(matches!(woken, Err(KvError::Conflict)), "{woken:?}");
+        leases.renew(&mut new).await.unwrap();
     }
 
     #[tokio::test(start_paused = true)]

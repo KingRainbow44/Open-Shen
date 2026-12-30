@@ -1,3 +1,4 @@
+use std::mem;
 use std::num::NonZeroU64;
 
 use bytes::Bytes;
@@ -25,6 +26,8 @@ pub struct Lease {
     key: String,
     owner: String,
     revision: Revision,
+    /// Its last renewal went unanswered, so it may have landed.
+    unanswered: bool,
 }
 
 impl Lease {
@@ -87,6 +90,8 @@ impl Fence {
 
 impl Kv {
     /// `None` while another owner holds `key`.
+    ///
+    /// `owner` names one process, as a renewal goes on with any lease held under that name.
     pub async fn acquire(&self, key: &str, owner: &str) -> Result<Option<Lease>, KvError> {
         let revision = match self.create(key, lease_value(owner)).await {
             Ok(revision) => revision,
@@ -98,13 +103,24 @@ impl Kv {
             key: key.to_owned(),
             owner: owner.to_owned(),
             revision,
+            unanswered: false,
         }))
     }
 
     /// Fails with `Conflict` once the lease expired or another owner took it.
     pub async fn renew(&self, lease: &mut Lease) -> Result<(), KvError> {
         let value = lease_value(&lease.owner);
-        lease.revision = self.update(&lease.key, value, lease.revision).await?;
+        // Set before the call, as a caller's timeout may drop us in the middle of it.
+        let unanswered = mem::replace(&mut lease.unanswered, true);
+        let mut renewed = self.update(&lease.key, value.clone(), lease.revision).await;
+        if unanswered && matches!(renewed, Err(KvError::Conflict)) {
+            let landed = self.get(&lease.key).await?;
+            if let Some(ours) = landed.filter(|entry| entry.value == value) {
+                renewed = self.update(&lease.key, value, ours.revision).await;
+            }
+        }
+        lease.unanswered = !matches!(renewed, Ok(_) | Err(KvError::Conflict));
+        lease.revision = renewed?;
 
         Ok(())
     }

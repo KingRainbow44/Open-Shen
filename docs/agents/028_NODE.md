@@ -626,7 +626,7 @@ all-in-one; a failover of about 15 s is accepted).
   changing every owned partition (reads, the registry's purges) waits for all of them, and fails
   when any partition was lost after it was handled. A single message changing more than 500 keys (a
   game's purge, a big re-announce) can still land in part. A `Lost` already sent by the lease guard
-  (its local deadline, half a ttl after the last renew) fails that partition's replies and every
+  (its local deadline, five sixths of a ttl after the last renew) fails that partition's replies and every
   read handled before it, so an old owner answers nothing past its deadline.
 - **A commit answered `Unavailable` may have landed.** The game then aborts the login, so an
   abort from the game holding the entry drops it even once committed; a gate's abort still only

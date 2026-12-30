@@ -178,11 +178,16 @@ async fn serve(
             (Follower::new(broker, service, &owned, hooks), map)
         })
         .collect();
-    let owner = format!("multi-{}", broker.identity().id.get());
     // Not a child of `stop`: the leases have to outlive the subjects they guard.
     let release = CancellationToken::new();
     let runner = mode
-        .follow(&owner, &config.serve, followers, &mut tasks, &release)
+        .follow(
+            broker.identity(),
+            &config.serve,
+            followers,
+            &mut tasks,
+            &release,
+        )
         .await?;
 
     let served = service::partition::served(&config.serve, map);
@@ -456,6 +461,7 @@ mod tests {
     use open_shen_types::Retcode;
 
     use super::*;
+    use crate::lease::owner_name;
     use crate::limits::MatchSizes;
     use crate::mail::fake::broker;
 
@@ -751,13 +757,14 @@ mod tests {
         crate::mail::fake::fake_dbgate(&bus, Default::default(), &mut fakes).await;
         let store = broker(&bus, ServiceKind::Multi, 99);
         let region = Region::new("dev").unwrap();
-        let mut multis = Vec::new();
+        let (mut multis, mut owners) = (Vec::new(), Vec::new());
         for id in [1, 2] {
             let mode = Mode::shared_in_process(&store, TTL).await;
             let (multi, shutdown) = (
                 broker(&bus, ServiceKind::Multi, id),
                 CancellationToken::new(),
             );
+            owners.push(owner_name(multi.identity()));
             let config = the_replicated_services_and_match();
             let run = run_with(config, multi, region.clone(), mode, shutdown.clone());
             multis.push((tokio::spawn(run), shutdown));
@@ -823,12 +830,10 @@ mod tests {
         let leases = Kv::open(&store, "dev_multi_leases", Some(TTL))
             .await
             .unwrap();
-        let first = match_leases_of(&leases, "multi-1").await;
+        let first = match_leases_of(&leases, &owners[0]).await;
         let half = usize::from(PARTITIONS / 2);
-        assert_eq!(
-            (first.len(), match_leases_of(&leases, "multi-2").await.len()),
-            (half, half)
-        );
+        let second = match_leases_of(&leases, &owners[1]).await;
+        assert_eq!((first.len(), second.len()), (half, half));
 
         answer_alike(&game, &code).await;
 

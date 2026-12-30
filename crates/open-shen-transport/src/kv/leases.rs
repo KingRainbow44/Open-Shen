@@ -57,6 +57,7 @@ struct Held {
     tenure: Tenure,
     /// Counted in ticks, so a slow round trip can't push the grace one tick later.
     acquired: u64,
+    claimed: Instant,
     renewed: Instant,
     serving: bool,
 }
@@ -244,7 +245,7 @@ impl Leases {
         match renewed {
             Ok(()) => {
                 entry.renewed = sent;
-                if entry.serving && !serving.extend(slot, sent + self.ttl / 2) {
+                if entry.serving && !serving.extend(slot, sent + self.serves_for()) {
                     return Ok(Renewed::Late);
                 }
 
@@ -255,9 +256,9 @@ impl Leases {
 
                 Ok(Renewed::Lost)
             }
-            Err(error) if Instant::now() - entry.renewed >= self.ttl / 2 => {
+            Err(error) if Instant::now() - entry.renewed >= self.serves_for() => {
                 warn!(
-                    "lease {} not renewed for half its ttl: {error}",
+                    "lease {} not renewed for most of its ttl: {error}",
                     entry.lease.key()
                 );
                 serving.lose(slot)?;
@@ -272,7 +273,7 @@ impl Leases {
         }
     }
 
-    /// A new owner waits one ttl, by which time a fenced old one has stopped serving.
+    /// A new owner waits one ttl in ticks, and at least as long as a cut off old one may serve.
     fn serve_after_grace(
         &self,
         held: &mut BTreeMap<Slot, Held>,
@@ -281,8 +282,9 @@ impl Leases {
     ) -> Result<(), Closed> {
         let now = Instant::now();
         for (&slot, entry) in held {
-            let deadline = entry.renewed + self.ttl / 2;
-            let waited = tick - entry.acquired >= u64::from(TICKS_PER_TTL);
+            let deadline = entry.renewed + self.serves_for();
+            let waited = tick - entry.acquired >= u64::from(TICKS_PER_TTL)
+                && now - entry.claimed >= self.serves_for();
             if !entry.serving && waited && deadline > now {
                 entry.serving = true;
                 serving.win(slot, entry.tenure.clone(), deadline)?;
@@ -447,11 +449,17 @@ impl Leases {
             lease,
             tenure,
             acquired: tick,
+            claimed: Instant::now(),
             renewed: sent,
             serving: false,
         };
 
         Some((slot, entry))
+    }
+
+    /// How long a renewal keeps a partition served: past one bad renewal, but short of the ttl.
+    fn serves_for(&self) -> Duration {
+        self.ttl * 5 / 6
     }
 
     fn bucket_of(&self, partition: Partition) -> usize {
@@ -783,6 +791,39 @@ mod tests {
         assert!(failover <= TTL * 5 / 2, "{failover:?}");
     }
 
+    /// A lease may go early, with a recreated bucket say, and its cut off owner won't hear of it.
+    #[tokio::test(start_paused = true)]
+    async fn a_partition_claimed_late_in_a_tick_still_waits_as_long_as_its_old_owner_may_serve() {
+        let buckets = Buckets::new();
+        let mut survivor = Instance::shared(&buckets, "multi-1", 4);
+        let dead = Instance::shared(&buckets, "multi-2", 4);
+        tokio::time::sleep(TTL * 4 + TTL / 12).await;
+        assert_eq!(survivor.serving().len(), 2);
+        dead.task.abort();
+
+        // The dead one's leases run out at the fifth ttl, in a tick whose renewals take long.
+        tokio::time::sleep(TTL * 9 / 10).await;
+        buckets.leases.set_delay(TTL * 4 / 25);
+        tokio::time::sleep(TTL / 30).await;
+        let slow = TTL * 3 / 100;
+        let claimed = loop {
+            buckets.leases.set_delay(Duration::ZERO);
+            let held = held_by_owner(&buckets.leases()).await;
+            if held.get("multi-1") == Some(&4) {
+                break Instant::now();
+            }
+
+            buckets.leases.set_delay(slow);
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        };
+        while survivor.serving().len() < 4 {
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+
+        let waited = claimed.elapsed();
+        assert!(waited >= TTL * 5 / 6, "{waited:?}");
+    }
+
     /// A stale owner bumped our fence: we stop serving and claim it again under a newer term.
     #[tokio::test(start_paused = true)]
     async fn a_partition_whose_fence_moved_is_lost_and_claimed_again() {
@@ -866,7 +907,7 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn a_stalled_store_loses_every_partition_by_half_the_ttl() {
+    async fn a_stalled_store_loses_every_partition_before_the_ttl_runs_out() {
         let buckets = Buckets::new();
         let mut owner = Instance::shared(&buckets, "multi-1", 4);
         tokio::time::sleep(TTL * 3).await;
@@ -874,9 +915,40 @@ mod tests {
 
         buckets.leases.set_delay(Duration::from_secs(3600));
         buckets.state.set_delay(Duration::from_secs(3600));
-        tokio::time::sleep(TTL / 2).await;
+        tokio::time::sleep(TTL * 5 / 6).await;
 
         assert!(owner.serving().is_empty());
+    }
+
+    /// An owner of four partitions whose store acts up while one renewal goes out.
+    async fn owner_after_one_bad_renewal(set_delay: fn(&MemoryKv, Duration)) -> Instance {
+        let buckets = Buckets::new();
+        let mut owner = Instance::shared(&buckets, "multi-1", 4);
+        // Between two renewals, so the next one alone falls into the bad stretch.
+        tokio::time::sleep(TTL * 3 + TTL / 12).await;
+        assert_eq!(owner.serving().len(), 4);
+
+        set_delay(&buckets.leases, Duration::from_secs(3600));
+        tokio::time::sleep(TTL / TICKS_PER_TTL).await;
+        set_delay(&buckets.leases, Duration::ZERO);
+        // Too short to win a lost partition back.
+        tokio::time::sleep(TTL).await;
+
+        owner
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn one_renewal_that_never_arrived_loses_no_partition() {
+        let mut owner = owner_after_one_bad_renewal(MemoryKv::set_delay).await;
+
+        assert_eq!(owner.serving().len(), 4);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn one_renewal_whose_answer_got_lost_loses_no_partition() {
+        let mut owner = owner_after_one_bad_renewal(MemoryKv::set_answer_delay).await;
+
+        assert_eq!(owner.serving().len(), 4);
     }
 
     #[tokio::test(start_paused = true)]
