@@ -45,7 +45,7 @@ reads with file-level errors, `Table` lookups and `ResourcePack`.
   ability tables, the Stormterror scene's level avatar ability and specified avatars, player,
   scene (weather and climate areas
   and triggers included), avatar (weapon skins and extra levels
-  included), friendship, expedition and weapon row goldens, gadget, monster and env animal
+  included), friendship, expedition (each reward against its preview) and weapon row goldens, gadget, monster and env animal
   gather rows, story Dvalin's flat bases, material, reliquary, main prop, affix, artifact level,
   set, equip affix and
   furniture rows, the card game rows, the vision, drop and drop material overlay seeds, the 7.2 quest rows (daily task, coop and

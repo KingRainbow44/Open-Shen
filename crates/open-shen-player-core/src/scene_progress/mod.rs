@@ -943,7 +943,8 @@ pub(crate) mod tests {
     /// Scene 3's point 262: Eula's story quest door, which no quest or group script unlocks.
     pub(crate) const PLOT_DOOR: PointId = PointId(17);
     pub(crate) const WIND_RESONANCE_CONFIG: &str = "TeamResonance_Wind_Lv2";
-    pub(crate) const HEXENZIRKEL_AVATAR: AvatarId = AvatarId(10000022);
+    const HEXENZIRKEL_AVATAR: AvatarId = AvatarId(10000022);
+    pub(crate) const HEXENZIRKEL_SKILL: u32 = 225101;
     const MIST_OPEN_AREA: u32 = 1;
     const CLOSED_AREA: u32 = 2;
     const WAYPOINT_GADGET: GadgetId = GadgetId(70110002);
@@ -1182,7 +1183,10 @@ pub(crate) mod tests {
     }
 
     fn hexenzirkel_topics() -> Vec<HexenzirkelTopicRow> {
-        vec![HexenzirkelTopicRow { avatar_id: HEXENZIRKEL_AVATAR }]
+        vec![HexenzirkelTopicRow {
+            avatar_id: HEXENZIRKEL_AVATAR,
+            skill_id: HEXENZIRKEL_SKILL,
+        }]
     }
 
     pub(crate) fn gadget_tables() -> GadgetTables {

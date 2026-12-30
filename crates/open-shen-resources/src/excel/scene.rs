@@ -331,6 +331,8 @@ pub enum TeamResonanceCond {
 #[serde(rename_all = "camelCase", default)]
 pub struct HexenzirkelTopicRow {
     pub avatar_id: AvatarId,
+    /// The proud skill the member's own quest opens.
+    pub skill_id: u32,
 }
 
 #[derive(Debug, Default, Deserialize)]

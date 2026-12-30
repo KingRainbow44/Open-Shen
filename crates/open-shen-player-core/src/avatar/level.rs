@@ -384,8 +384,11 @@ fn set_promote_level(world: &mut World, avatar: Entity, before: AvatarCore, prom
 }
 
 /// Opens the special proud skills that waited on `quest`, now finished.
-pub fn open_special_prouds(world: &mut World, player: Entity, quest: QuestId) {
+///
+/// True when an avatar gained one.
+pub fn open_special_prouds(world: &mut World, player: Entity, quest: QuestId) -> bool {
     let data = world.resource::<GameData>().0.clone();
+    let mut opened = false;
     for avatar in super::avatars(world, player) {
         let depot = world
             .get::<AvatarDepots>(avatar)
@@ -405,7 +408,10 @@ pub fn open_special_prouds(world: &mut World, player: Entity, quest: QuestId) {
         info::write_scene_info(world, avatar);
         send_proud_skill_change(world, avatar);
         skill::notify_extra_levels(world, avatar, &extra_before);
+        opened = true;
     }
+
+    opened
 }
 
 /// The special ones included.
@@ -1053,12 +1059,13 @@ mod tests {
         let (mut harness, avatar, _) = with_avatar();
         let player = harness.player;
         harness.sent();
-        open_special_prouds(&mut harness.world, player, SPECIAL_PROUD_QUEST);
+        let early = open_special_prouds(&mut harness.world, player, SPECIAL_PROUD_QUEST);
         assert!(harness.sent().is_empty());
 
         harness.finish_quest(SPECIAL_PROUD_QUEST.0);
-        open_special_prouds(&mut harness.world, player, SPECIAL_PROUD_QUEST);
-        open_special_prouds(&mut harness.world, player, SPECIAL_PROUD_QUEST);
+        let first = open_special_prouds(&mut harness.world, player, SPECIAL_PROUD_QUEST);
+        let again = open_special_prouds(&mut harness.world, player, SPECIAL_PROUD_QUEST);
+        assert_eq!([early, first, again], [false, true, false]);
 
         let sent = harness.sent();
         let [change] = &sent[..] else {

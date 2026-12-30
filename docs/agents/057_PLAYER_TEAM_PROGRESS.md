@@ -270,24 +270,30 @@ pub fn is_locked(world: &World, player: Entity) -> bool;
 #[derive(Resource, Clone, Debug, Default)]
 pub struct TeamCounterAvatars {
     pub moon_phase: BTreeSet<AvatarId>,
-    pub hexenzirkel: BTreeSet<AvatarId>,
+    /// A Hexenzirkel avatar counts only once its quest opened this passive.
+    pub hexenzirkel: BTreeSet<ProudSkillId>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct CounterLevels { pub moon_phase: u32, pub hexenzirkel: u32 }
-/// Pure: how many of `team` each counter lists.
-pub fn counter_levels(lists: &TeamCounterAvatars, team: &[AvatarId]) -> CounterLevels;
-pub fn notify_counters(world: &mut World, player: Entity);
+/// Pure: how many of `team` each counter lists, the Hexenzirkel ones up to 2.
+pub fn counter_levels(lists: &TeamCounterAvatars, team: &[CounterMember]) -> CounterLevels;
+pub fn notify_counters(
+    world: &mut World,
+    player: Entity,
+    field: &[Entity],
+    blessing: Blessing,
+) -> TeamCounters;
 ```
 
 `notify_counters` sends `TeamMoonPhaseChangeNotify { moon_phase_type, moon_phase_level }`, then
 `TeamHexenzirkelChangeNotify { info { hexenzirkel_level } }` with the hexenzirkel level, for the
 player's active team. It runs from 032's route of 041's `SceneInitFinished` (so both arrive after
 burst row 14, as 041 orders them) and on every scene team change (041's `SceneTeamChanged`). The
-7.2 client sums the info's two counts against a config threshold, so the single level fills the
-first and the second stays unset (009's 11-27 14:40 entry). `moon_phase_type` is
-`MOON_PHASE_CONST_VALUE_MOON_PHASE_TEAM_ID` (10000, AstaPS). The ability global values these
-levels drive are world-ability's, not set here.
+7.2 and 7.3 clients sum the info's two counts against a config threshold, so the single level fills
+the first and the second stays unset (009's 11-27 14:40 entry). `moon_phase_type` is
+`MOON_PHASE_CONST_VALUE_MOON_PHASE_TEAM_ID` (10000, AstaPS). The caller, the game seam's
+`avatar/moon_phase.rs`, puts the returned levels on the team entity as global values.
 
 `fill_avatar_data` fills `avatar_team_map`, `cur_avatar_team_id`, `choose_avatar_guid`,
 `backup_avatar_team_order_list`, `temp_avatar_guid_list` (trial guids) of 056's
@@ -731,7 +737,7 @@ Rows for 017, named in the 7.2 dump unless marked:
   `CONST_VALUE_MAP_MARK_MAX_LENGTH`, `CONST_VALUE_WEEKLY_BOSS_RESIN_DISCOUNT_PARAM` (all three
   values). The mark limit is the code constant, not `CONST_VALUE_MAP_MARK_PARAM`.
 - `WorldAreaConfigData` (`elementType` for 056's traveler switch).
-- `TeamCounterAvatars`: the moon phase and Hexenzirkel avatar id lists come from 7.2 client
+- `TeamCounterAvatars`: the moon phase avatars and Hexenzirkel passives come from 7.2 client
   tables (`TeamCounterAvatars::from_tables`, see the 11-19 22:18 progress line), no overlay.
 
 ## Tests
@@ -1610,3 +1616,16 @@ None.
   refused with 1531 first. Tests `a_missing_default_team_comes_back_empty_on_spawn` and game
   `a_team_set_up_in_a_tower_level_is_refused_before_the_dungeon_check`, each failing first
   against a `todo!()` stub. In-game check under ACC-179, not run.
+- [12-29-2026] ACC-191: the Hexenzirkel level never reached the team entity, so no ability asking
+  for `SGV_HexenzirkelLevel` 2 on the team fired, and it counted every topic avatar.
+  - `HexenzirkelTopicExcelConfigData.skillId` is the passive the avatar's own quest opens
+    (`specialProudSkillOpens`, all twelve); an avatar without it does not count, and
+    `HexenzirkelOverallExcelConfigData` caps the level at 2.
+  - The seam writes it beside the moon phase, and again when a finished quest opens a passive
+    (`open_special_prouds` now says whether one did).
+  - `SGV_HexenzirkelLevel_Temp`, the second key of that row, is read by no ability and stays
+    unset. In-game checks under ACC-191, not run.
+  - The 7.3 notify (3454) went out with an empty info: `TeamHexenzirkelInfo` had no named field in
+    `v73`. Its tag 8 is now `hexenzirkel_level`; the 7.3 client reads tags 8 and 4 only as a sum.
+  - Inferred, not seen: a trial avatar never counts, and a fallen one on the field still does, as
+    for the moon phase.

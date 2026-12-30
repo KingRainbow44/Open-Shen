@@ -1,4 +1,4 @@
-//! The party's moon phase: its own Moonsign characters, or the Damselette's blessing on its ground.
+//! The party's moon phase and Hexenzirkel level, for the client and its team entity.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::team::counters::{Blessing, notify_counters};
@@ -17,6 +17,9 @@ use open_shen_world_scene::team::on_field;
 /// `MOON_PHASE_CONST_VALUE_MOON_PHASE_TYPE_SGV_KEY` and `_LEVEL_SGV_KEY`, on the team entity.
 const TYPE_KEY: &str = "SGV_MoonPhaseType";
 const LEVEL_KEY: &str = "SGV_MoonPhaseLevel";
+
+/// `HexenzirkelOverallExcelConfigData`'s key, on the team entity.
+const HEXENZIRKEL_KEY: &str = "SGV_HexenzirkelLevel";
 
 pub(in crate::seam) fn register(r: &mut Registrar) {
     r.on_event(scene_init_finished);
@@ -62,10 +65,13 @@ fn blessed_ground_changed(world: &mut World, event: &BlessedGroundChanged) {
 }
 
 fn refresh_moon_phase(world: &mut World, intent: RefreshMoonPhase) {
-    let Some(player) = world.resource::<PlayerIndex>().get(intent.uid) else {
-        return;
-    };
+    if let Some(player) = world.resource::<PlayerIndex>().get(intent.uid) {
+        refresh(world, player);
+    }
+}
 
+/// Tells the counters again after a change the team itself did not see.
+pub(super) fn refresh(world: &mut World, player: Entity) {
     let is_in_scene = world.get::<ScenePresence>(player).is_some() && !is_entering(world, player);
     let ran_out = is_in_scene && take_ended_blessing(world, player);
     let otherwise = if ran_out {
@@ -85,10 +91,12 @@ fn tell(world: &mut World, player: Entity, otherwise: Blessing) {
 
     // `ActiveTeam` still lists the avatars co-op cut from the field.
     let field = on_field(world, player);
-    let phase = notify_counters(world, player, &field, blessing);
+    let counters = notify_counters(world, player, &field, blessing);
+    let phase = counters.moon_phase;
     for team in teams {
         set_changed(world, team, TYPE_KEY, phase.kind as f32);
         set_changed(world, team, LEVEL_KEY, phase.level as f32);
+        set_changed(world, team, HEXENZIRKEL_KEY, counters.hexenzirkel as f32);
     }
 }
 
@@ -103,6 +111,7 @@ fn set_changed(world: &mut World, team: Entity, key: &str, value: f32) {
 mod tests {
     use std::sync::Arc;
 
+    use open_shen_player_core::avatar::{AvatarDepots, ProudSkillId};
     use open_shen_player_core::event::{PlayerEventKind, emit_player};
     use open_shen_player_core::team::active_avatars;
     use open_shen_player_core::team::counters::TeamCounterAvatars;
@@ -119,9 +128,17 @@ mod tests {
     use crate::seam::facts::tests::{ANEMO, ELECTRO, HYDRO, PYRO, field_team, resonance_pack};
 
     const OWNER: Uid = Uid(1);
+    const PASSIVE: ProudSkillId = ProudSkillId(225101);
+
+    fn open_passive(world: &mut World, avatar: Entity) {
+        let mut depots = world.get_mut::<AvatarDepots>(avatar).unwrap();
+        let current = depots.current;
+        let state = depots.depots.entry(current).or_default();
+        state.inherent_proud.insert(PASSIVE);
+    }
 
     #[test]
-    fn a_scene_entry_puts_the_party_s_own_phase_on_its_team_entity() {
+    fn a_scene_entry_puts_the_party_s_own_counters_on_its_team_entity() {
         let mut registrar = Registrar::new();
         registrar.add(crate::seam::PLUGIN);
         registrar.persist(LEVEL);
@@ -153,8 +170,8 @@ mod tests {
         );
 
         let values = world.get::<ServerGlobalValues>(team).unwrap();
-        let shown = [TYPE_KEY, LEVEL_KEY].map(|key| values.get(key_hash(key)));
-        assert_eq!(shown, [Some(10000.0), Some(0.0)]);
+        let shown = [TYPE_KEY, LEVEL_KEY, HEXENZIRKEL_KEY].map(|key| values.get(key_hash(key)));
+        assert_eq!(shown, [Some(10000.0), Some(0.0), Some(0.0)]);
     }
 
     #[test]
@@ -165,25 +182,30 @@ mod tests {
         let player = testing::player(&mut world, &registry, OWNER, SceneKind::BigWorld);
         let ids = [PYRO, HYDRO, ELECTRO, ANEMO];
         let team = field_team(&mut world, &registry, player, &ids);
+        for avatar in &team[1..] {
+            open_passive(&mut world, *avatar);
+        }
+
         world.insert_resource(TeamCounterAvatars {
             moon_phase: [ELECTRO, ANEMO].into(),
-            ..TeamCounterAvatars::default()
+            hexenzirkel: [PASSIVE].into(),
         });
         let entity = world.spawn(TeamEntity { owner: OWNER }).id();
-        let level = |world: &World| {
+        let levels = |world: &World| {
             let values = world.get::<ServerGlobalValues>(entity).unwrap();
-            values.get(key_hash(LEVEL_KEY))
+            [LEVEL_KEY, HEXENZIRKEL_KEY].map(|key| values.get(key_hash(key)))
         };
 
         scene_team_changed(&mut world, &SceneTeamChanged { uid: OWNER });
-        let whole = level(&world);
+        let whole = levels(&world);
         for cut in &team[2..] {
             world.entity_mut(*cut).remove::<OnField>();
         }
         scene_team_changed(&mut world, &SceneTeamChanged { uid: OWNER });
 
         assert_eq!(active_avatars(&world, player), team);
-        assert_eq!([whole, level(&world)], [Some(2.0), Some(0.0)]);
+        assert_eq!(whole, [Some(2.0), Some(2.0)]);
+        assert_eq!(levels(&world), [Some(0.0), Some(1.0)]);
     }
 
     /// How often the client was told that the blessing has faded.

@@ -10,7 +10,7 @@ use open_shen_resources::{
     AnimalEntity, Area, AvatarIdentityType, BaseProps, BlossomRefreshType, BlossomRewardType,
     BuffStackType, ChestDropFixRow, CombatProperty, CombineUnlockMethod, ConfigPredicate,
     CookFoodType, CountRange, DailyAttendanceConfig, DailyTaskActionType, DailyTaskConditionType,
-    DestroyRule, DropEntry, DungeonEntryRow, DynamicFloat, ExhibitionSeriesType,
+    DestroyRule, DropEntry, DropRow, DungeonEntryRow, DynamicFloat, ExhibitionSeriesType,
     ExpeditionOpenCondType, ExpireRule, ForgeUnlockMethod, GivingMethod, GroupVarOp,
     HideAndSeekCamp, HideAndSeekSlot, HuntingDifficulty, HuntingPointType, ItemLimitKey,
     ItemLimitRefresh, ItemUseOp, ItemUseTarget, Lang, LimitHpDebtsParams, LocalId, LocalTime,
@@ -40,6 +40,9 @@ const FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/pack-
 ///
 /// `#` lines are notes.
 const ACCEPT_CYCLES: &str = include_str!("fixtures/accept-cycles.txt");
+
+/// A drop row's random type that keeps each entry on its own weight.
+const EACH_ENTRY_ROLLS: u32 = 1;
 
 /// A copy of the fixture pack with some files replaced (`Some`) or removed (`None`).
 struct TempPack {
@@ -535,7 +538,8 @@ fn assert_fixture_monster_rows(resources: &ResourcePack) {
     assert_eq!(resources.scene().team_resonances.len(), 2);
 
     let hexenzirkel = &resources.scene().hexenzirkel_topics;
-    assert!(hexenzirkel.contains(AvatarId(10000022)));
+    let venti = hexenzirkel.get(AvatarId(10000022)).unwrap();
+    assert_eq!(venti.skill_id, 225101);
 }
 
 fn assert_fixture_item_and_drop_rows(resources: &ResourcePack) {
@@ -3807,7 +3811,7 @@ fn the_real_pack_scene_rows_match_the_7_2_data() {
         (2007, Some(250.0))
     );
     assert_eq!(scene.weathers.get(2207).unwrap().max_height, None);
-    assert_eq!(scene.point_arrays.len(), by_client(&resources, 1550, 2592));
+    assert_eq!(scene.point_arrays.len(), by_client(&resources, 1550, 2766));
 
     let seelie = scene.point_arrays.get(SceneId(3), 300200001).unwrap();
     assert!(!seelie.platform_point_list.is_empty());
@@ -4265,6 +4269,56 @@ fn the_real_pack_fetter_and_expedition_rows_match_the_7_2_data() {
     assert_eq!((point.para, point.para2), (7, 3));
     assert_eq!(first.time_reward_vec.len(), 4);
     assert_eq!(first.time_reward_vec[0].reward_drop_id, DropId(205010100));
+}
+
+#[test]
+fn the_real_pack_expeditions_pay_what_their_preview_shows() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Drop]).unwrap();
+    let pack = PackDir::open(&config).unwrap();
+    let read = |file: &str| -> Vec<serde_json::Value> {
+        read_rows(&pack, file, Presence::Required).unwrap()
+    };
+
+    let previews = read("ExcelBinOutput/RewardPreviewExcelConfigData.json");
+    let shown = |id: &serde_json::Value| {
+        let preview = previews.iter().find(|row| row["id"] == *id).unwrap();
+        preview_entries(preview)
+    };
+
+    let mut lengths = 0;
+    let mut wrong = Vec::new();
+    for expedition in read("ExcelBinOutput/ExpeditionDataExcelConfigData.json") {
+        for reward in expedition["timeRewardVec"].as_array().unwrap() {
+            let drop: DropId = serde_json::from_value(reward["rewardDropId"].clone()).unwrap();
+            let row = resources.drops().drops.get(drop);
+            let paid = row.filter(|row| row.random_type == EACH_ENTRY_ROLLS);
+            lengths += 1;
+            if paid.is_none_or(|row| row.entries != shown(&reward["rewardPreview"])) {
+                wrong.push(drop);
+            }
+        }
+    }
+
+    assert_eq!(lengths, 48 * 4);
+    assert!(wrong.is_empty(), "{wrong:?}");
+}
+
+/// The drop entries that always pay what a reward preview shows.
+fn preview_entries(preview: &serde_json::Value) -> Vec<DropEntry> {
+    let slots = preview["previewItems"].as_array().unwrap();
+    let filled = slots.iter().filter(|slot| slot.get("id").is_some());
+
+    filled
+        .map(|slot| DropEntry {
+            id: serde_json::from_value(slot["id"].clone()).unwrap(),
+            count: CountRange::parse(slot["count"].as_str().unwrap()).unwrap(),
+            weight: 10000,
+        })
+        .collect()
 }
 
 #[test]
@@ -5038,19 +5092,52 @@ fn the_real_pack_item_rows_match_the_7_2_data() {
     }
 }
 
+/// The rows that give a gun of the shooter. A pack may have none yet.
+fn gun_drops(resources: &ResourcePack) -> Vec<&DropRow> {
+    let guns = &resources.weapon().tps_weapons;
+    let is_gun = |entry: &DropEntry| guns.get(ItemId(entry.id)).is_some();
+
+    resources
+        .drops()
+        .drops
+        .iter()
+        .filter(|row| row.entries.iter().any(is_gun))
+        .collect()
+}
+
+/// A retried dungeon closes its chests again, and a row past its limit would keep them closed.
+#[test]
+fn a_gun_drop_of_the_real_pack_has_no_count_limit() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Drop, Area::Weapon]).unwrap();
+
+    let limited: Vec<DropId> = gun_drops(&resources)
+        .into_iter()
+        .filter(|row| !row.count_limits.is_unlimited())
+        .map(|row| row.id)
+        .collect();
+    assert!(limited.is_empty(), "{limited:?}");
+}
+
 #[test]
 fn the_real_pack_drop_overlays_match_the_seed() {
     let Some(config) = real_pack() else {
         return;
     };
 
-    let resources = ResourcePack::load(&config, &[Area::Drop]).unwrap();
+    let resources = ResourcePack::load(&config, &[Area::Drop, Area::Weapon]).unwrap();
 
     let drops = resources.drops();
     // Then strongbox recipes, post-3.4 chests, 29 enemy families by level, gate keys, Snezhnaya ice.
     let seeded = 13823 + 1885 + 1252 + 16 + 92 + 29 * 25 + 70 + 2;
-    // Then 39 bosses, 68 enemy families at world level 9, a domain, 8 animals, a dish, 118 finds.
-    assert_eq!(drops.drops.len(), seeded + 8052 + 68 + 58 + 8 + 1 + 118);
+    let guns = gun_drops(&resources).len();
+    // Then 39 bosses, 68 enemy families at world level 9, a domain, 8 animals, a dish, 123 finds.
+    let found = 8052 + 68 + 58 + 8 + 1 + 123;
+    // Then the rewards of 20 expeditions by length.
+    assert_eq!(drops.drops.len(), seeded + found + 20 * 4 + guns);
     assert!(drops.drops.get(DropId(1000100)).unwrap().entries.is_empty());
 
     let empty = drops.drops.iter().filter(|row| row.entries.is_empty());
@@ -5066,8 +5153,8 @@ fn the_real_pack_drop_overlays_match_the_seed() {
             weight: 10000
         }]
     );
-    // Then 48 inferred chest tags, 70 of chests with a gate key and 25 levels of 39 boss chests.
-    assert_eq!(drops.chest_drops.len(), 1797 + 48 + 70 + 39 * 25);
+    // Then 51 inferred chest tags, 70 of chests with a gate key and 25 levels of 39 boss chests.
+    assert_eq!(drops.chest_drops.len(), 1797 + 51 + 70 + 39 * 25);
 
     // A Mondstadt common puzzle chest at script level 25 takes its `minLevel` 21 row.
     let puzzle = drops.chest_drops.find("解谜低级蒙德", 25).unwrap();

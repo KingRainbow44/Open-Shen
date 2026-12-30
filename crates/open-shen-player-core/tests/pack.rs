@@ -3,7 +3,8 @@ use open_shen_player_core::item::{AppliedVirtual, Currency, ItemClass, classify}
 use open_shen_player_core::scene_progress::element_trial_points;
 use open_shen_resources::formula::drop::reachable_items;
 use open_shen_resources::{
-    Area, FetterCond, FetterCondType, ItemUseOp, MaterialType, ResourcePack, ResourcesConfig,
+    Area, FetterCond, FetterCondType, ItemUseOp, MaterialType, QuestCondType, ResourcePack,
+    ResourcesConfig,
 };
 use open_shen_types::{AbilityHash, AvatarId, ItemId, ItemType, PointId, SkillDepotId};
 
@@ -60,6 +61,34 @@ fn every_item_a_common_mondstadt_chest_can_drop_classifies() {
 
     assert!(artifacts > 0);
     assert!(unclassified.is_empty(), "{unclassified:?}");
+}
+
+#[test]
+fn every_hexenzirkel_avatar_waits_on_a_quest_for_the_passive_that_counts_it() {
+    let Some(pack) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
+        eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
+        return;
+    };
+
+    let config = ResourcesConfig { path: pack.into() };
+    let data = ResourcePack::load(&config, &[Area::Avatar, Area::Scene]).unwrap();
+
+    let tables = data.avatar();
+    let topics = &data.scene().hexenzirkel_topics;
+    for topic in topics.iter() {
+        let avatar = tables.avatars.get(topic.avatar_id).unwrap();
+        let depot = tables.skill_depots.get(avatar.skill_depot_id).unwrap();
+        let passive = tables.proud_skills.get(topic.skill_id).unwrap();
+        let opened = depot
+            .special_proud_skill_opens
+            .iter()
+            .any(|open| open.proud_skill_group_id == passive.proud_skill_group_id);
+
+        assert_eq!(passive.level, 1, "{}", topic.avatar_id);
+        assert!(opened, "{}", topic.avatar_id);
+    }
+
+    assert_eq!(topics.len(), 12);
 }
 
 #[test]
@@ -313,6 +342,50 @@ fn every_7_2_item_of_a_7_2_only_unlock_op_is_used_on_gain() {
         let class = classify(&data, row.id);
         assert_eq!(class, Some(ItemClass::UsedOnGain), "{}", row.id.0);
     }
+}
+
+#[test]
+fn the_exaiphanes_blade_has_a_form_for_each_statue_that_enhances_it() {
+    let Some(pack) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
+        eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
+        return;
+    };
+
+    let config = ResourcesConfig { path: pack.into() };
+    let areas = [Area::Item, Area::Weapon, Area::Quest];
+    let data = ResourcePack::load(&config, &areas).unwrap();
+
+    let talks = data.quest().talk.talks.iter();
+    let statues: std::collections::BTreeSet<_> = talks
+        .flat_map(|talk| &talk.begin_cond)
+        .filter(|cond| cond.kind.known() == Some(QuestCondType::SnezhnayaQuestWeaponUpgraded))
+        .filter_map(|cond| cond.number(0))
+        .collect();
+    assert!(statues.contains(&1758), "{statues:?}");
+
+    let blade = data
+        .item()
+        .const_values
+        .u32("CONST_VALUE_SNEZHNAYA_WEAPON_QUEST_PARAM");
+    assert_eq!(blade, Some(11521));
+
+    let enhances = &data.weapon().snezhnaya_enhances;
+    let forms: Vec<_> = (1..=statues.len() as u32)
+        .map(|count| enhances.get(count).unwrap())
+        .map(|form| (form.level, form.promote_level, form.refinement))
+        .collect();
+    assert_eq!(
+        forms,
+        [
+            (20, 0, 0),
+            (40, 1, 1),
+            (60, 3, 1),
+            (80, 5, 2),
+            (90, 6, 2),
+            (90, 6, 3),
+            (90, 6, 4),
+        ]
+    );
 }
 
 #[test]
