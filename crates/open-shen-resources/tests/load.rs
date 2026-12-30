@@ -1035,6 +1035,29 @@ fn train_curves_load_their_scene_and_points_by_route_id() {
 }
 
 #[test]
+fn an_arc_light_is_found_by_the_gadget_it_starts_at_as_scenes_share_curve_ids() {
+    let rows = r#"[
+        {"id": 10001, "sceneId": 20227, "groupId": 220227003, "configId": 3009},
+        {"id": 10001, "sceneId": 20228, "groupId": 220228001, "configId": 1006}
+    ]"#;
+
+    for (name, rows, held) in [("arc-lights", Some(rows), 2), ("no-arc-lights", None, 0)] {
+        let changes = rows.map(|rows| ("Server/ArcLight.json", Some(rows)));
+        let pack = TempPack::new(name, changes.as_slice());
+
+        let resources = pack.load_areas(&[Area::Scene]).unwrap();
+
+        let lights = &resources.scene().arc_lights;
+        assert_eq!(lights.len(), held, "{name}");
+        let light = lights.get((GroupId(220228001), ConfigId(1006)));
+        assert_eq!(
+            light.map(|light| (light.id, light.scene_id)),
+            rows.map(|_| (10001, SceneId(20228)))
+        );
+    }
+}
+
+#[test]
 fn a_gadget_curve_is_found_by_its_scene_and_id_and_may_lack_speeds() {
     let rows = r#"[
         {"sceneId": 2007, "curveId": 10001, "speeds": [1.0, 12.5], "points": [
@@ -3296,6 +3319,20 @@ fn the_waverider_repair_heal_site_matches_the_7_2_client_invoke() {
 }
 
 #[test]
+fn the_real_pack_mains_with_several_spots_in_one_dungeon_count_their_progress() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Quest]).unwrap();
+
+    let quest = resources.quest();
+    for (main, var) in [(3022, 3022), (5028, 502_801), (7037, 703_703)] {
+        assert_eq!(quest.progress_var(MainQuestId(main)), Some(var), "{main}");
+    }
+}
+
+#[test]
 fn the_real_pack_quest_rows_match_the_7_2_data() {
     let Some(config) = real_pack() else {
         return;
@@ -3416,7 +3453,7 @@ fn assert_the_seeded_quest_accept_rows(quest: &QuestTables) {
     assert_eq!(native.params, [35100, 3, 0, 0, 0]);
     assert_eq!(accept(37003).unwrap().conds[0].params, [37005, 2, 0, 0, 0]);
     assert_eq!(accept(35102).unwrap().cond_comb, LogicType::Or);
-    assert!(accept(7722201).is_none());
+    assert!(accept(4009047).is_none());
 
     let sub = |id| quest.subs.get(QuestId(id)).unwrap();
     assert_eq!(sub(35100).finish_cond_comb, LogicType::Or);
@@ -3811,7 +3848,7 @@ fn the_real_pack_scene_rows_match_the_7_2_data() {
         (2007, Some(250.0))
     );
     assert_eq!(scene.weathers.get(2207).unwrap().max_height, None);
-    assert_eq!(scene.point_arrays.len(), by_client(&resources, 1550, 2769));
+    assert_eq!(scene.point_arrays.len(), by_client(&resources, 1550, 2821));
 
     let seelie = scene.point_arrays.get(SceneId(3), 300200001).unwrap();
     assert!(!seelie.platform_point_list.is_empty());
@@ -4914,7 +4951,7 @@ fn the_real_pack_item_rows_match_the_7_2_data() {
         .materials
         .iter()
         .filter(|row| row.auto_enter_bag == Some(true));
-    assert_eq!(auto_enter_bag.count(), by_client(&resources, 1949, 2053));
+    assert_eq!(auto_enter_bag.count(), by_client(&resources, 1949, 2262));
     // The seeded column: a 3.4 food `autoPick` lacks enters the bag, a post-3.4 material does not.
     for (id, auto_enter_bag) in [
         (305, true),
@@ -5132,10 +5169,10 @@ fn the_real_pack_drop_overlays_match_the_seed() {
 
     let drops = resources.drops();
     // Then strongbox recipes, post-3.4 chests, 29 enemy families by level, gate keys, Snezhnaya ice.
-    let seeded = 13823 + 1885 + 1252 + 16 + 92 + 29 * 25 + 70 + 2;
+    let seeded = 13823 + 1885 + 1252 + 16 + 92 + 29 * 25 + 72 + 2;
     let guns = gun_drops(&resources).len();
-    // Then 39 bosses, 68 enemy families at world level 9, a domain, 8 animals, a dish, 123 finds.
-    let found = 8052 + 68 + 58 + 8 + 1 + 123;
+    // Then 39 bosses, 68 families at world level 9, a domain, 8 animals, a dish, 332 finds, Rye.
+    let found = 8052 + 68 + 58 + 8 + 1 + 332 + 1;
     // Then the rewards of 20 expeditions by length.
     assert_eq!(drops.drops.len(), seeded + found + 20 * 4 + guns);
     assert!(drops.drops.get(DropId(1000100)).unwrap().entries.is_empty());
@@ -5153,8 +5190,8 @@ fn the_real_pack_drop_overlays_match_the_seed() {
             weight: 10000
         }]
     );
-    // Then 51 inferred chest tags, 70 of chests with a gate key and 25 levels of 39 boss chests.
-    assert_eq!(drops.chest_drops.len(), 1797 + 51 + 70 + 39 * 25);
+    // Then 52 inferred chest tags, 72 of chests with a gate key and 25 levels of 39 boss chests.
+    assert_eq!(drops.chest_drops.len(), 1797 + 52 + 72 + 39 * 25);
 
     // A Mondstadt common puzzle chest at script level 25 takes its `minLevel` 21 row.
     let puzzle = drops.chest_drops.find("解谜低级蒙德", 25).unwrap();
@@ -6162,8 +6199,14 @@ fn the_real_pack_exhibition_rows_are_3_4s() {
     let resources = ResourcePack::load(&config, &[Area::Activity]).unwrap();
 
     let tables = &resources.activity().exhibition;
+    // Ours count an item's gains, 3.4's never do.
+    let ours = |id| tables.gained_item(id).is_some();
     let counts = [
-        tables.exhibitions.len(),
+        tables
+            .exhibitions
+            .iter()
+            .filter(|row| !ours(row.id))
+            .count(),
         tables.series.len(),
         tables.lua_storage.len(),
         tables.displays.len(),

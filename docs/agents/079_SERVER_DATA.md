@@ -561,6 +561,8 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   and no `dynamic_load` on 892 groups that no quest or activity registers. Still missing: the area of
   a gadget near a border (the nearest map point's is taken), the refresh of bosses and puzzle props,
   and `vision_type`, `business` and `related_level_tag_series_list` of every newer entry.
+- [12-30-2026] FEA-431: group 133607366 (scene 3, near 2099 200 9558) has no script. Step 7611703 of
+  main 76117 plays in it and ends on its `Q7611703`. Packets: as above, through 7611703.
 
 ### Common Lua module bodies
 
@@ -1864,6 +1866,10 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   `RUNNING` stays refused at accept (71139, 059 Progress 11-30 16:35:50). Through 40223, 40224 and
   71162, the down packets after `ACTIVATE_SCENERY` 10100102 and 10100103 up to the next login, and
   any step of 71139 accepted or failed then, name when 101001 leaves `RUNNING` and what moves it.
+- [12-30-2026] The intelligence shop's refresh policy 990211 (`IntelligenceConstExcelConfigData`,
+  FEA-431) is in no policy table either. Its 6 scans come back each Monday at the daily reset hour,
+  by the wiki's tutorial text ("each week"). Missing: the day and hour. `next_refresh_time` of
+  `IntelligenceScanInfoNotify` at any login gives both.
 - [12-01-2026] `TIME_VAR_PASS_REFRESH_POLICY` (059 Progress 12-01 02:36:31, built on a guess):
   its `param_str` names a `RefreshPolicyExcelConfigData` row, and 990210, 200004 and 200005 are in
   no 7.2 or 3.4 policy table, so they read as one daily reset. Through 76046 (7604605's
@@ -1872,14 +1878,12 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   `QuestListUpdateNotify` (down) reports it finished, set against the time var in
   `QuestUpdateQuestTimeVarNotify` or the parent's `time_var_map`, gives each policy's refresh
   rule; two runs set at different hours of the day tell a daily point from an interval.
-- [12-01-2026] `EXHIBITION_ACCUMULATE_GT_EQ` (059 Progress 12-01 02:36:31, built on a guess):
-  74025's 7402526, 7402529, 7402534 and 7402539 wait on the accumulable values of exhibitions
-  13502001, 13503001, 13504001 and 13505001 (300 or 500), which no `Server/PlayerExhibition.json`
-  row names, so no write reaches them and the gate keeps 74025 refused at accept until those rows
-  exist (`NoExhibitionData`). Missing: each id's row
-  (series, key type, trigger key) and its series row. Through 74025, the step's progress in
-  `QuestListUpdateNotify` (down) after each play of the step's minigame, set against what the
-  play scored, gives what each id accumulates and which play writes it.
+- [12-01-2026] `EXHIBITION_ACCUMULATE_GT_EQ` (059 Progress 12-01 02:36:31), settled 12-30-2026:
+  74025's 7402526, 7402529, 7402534 and 7402539 count the Credit Coupons (item 120400) got since
+  the step began (300 or 500). Each of 13502001, 13503001, 13504001 and 13505001 needs a
+  `Server/PlayerExhibition.json` row with the server key `ITEM_GAIN` and the item in its second
+  param; a pack without them keeps 74025 refused at accept (`NoExhibitionData`). The key's name is
+  ours, as is counting in the step instead of in the player's exhibition values.
 - [12-01-2026] `UNREGISTER_DYNAMIC_GROUP`'s 7.2 third param (QST-71, 059 Progress 12-01
   13:49:41) names a `QuestPlaceConfigData` place; 3.4 never reads it, so it is ignored. Missing:
   what the out-of-range unregister does with the place (waits while it is occupied, frees it,
@@ -7417,23 +7421,6 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   event over several players name the suite or state the trigger sets.
 - **Recoverable:** partial: the visible effect of each param; a variable only the script reads is not.
 - **Recorded:** `[12-23-2026]` plan 102, `feat/permanent-page-requests` (WLD-440).
-
-### Lower Difficulty ratios of affix 1061
-
-- **Plans:** `102_PERMANENT_PAGE_REQUESTS.md` ("Lower Difficulty", DUN-123); the pack's group scripts.
-- **Missing:** how much affix `1061` weakens a foe at `SGV_DungeonDifficulty` 1. Its ability takes the ratios
-  from two specials, `MainQuestDungeon_HP` and `MainQuestDungeon_Attack`, which are 0 in the client data. The
-  foes of 39 lowerable dungeons carry it, so today they stay as strong as before; the bosses' own affixes and
-  `1062` hold real values.
-- **Why server-side:** no client file overrides the two specials, so the values, if there are any, come
-  with the foe.
-- **Packets:** in a lowered dungeon, `SceneEntityAppearNotify` (the foe's ability overrides, max HP and
-  attack) and `EntityFightPropUpdateNotify` right after it.
-- **Derivation:** the override under the hash of either special (4142136478 for HP, 2075498742 for attack),
-  else the foe's max HP and attack against the same foe at normal difficulty and level.
-- **Recoverable:** unknown. One lowered entry settles whether the foe comes with an override; if it does,
-  full, from one lowered and one normal entry per dungeon.
-- **Recorded:** `[12-24-2026]` plan 102, `chore/lower-difficulty-retry` (DUN-123).
 
 ### Openers of the glasses' chat topics
 

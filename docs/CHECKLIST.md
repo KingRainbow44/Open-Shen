@@ -443,7 +443,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.20** Obtaining characters (1 test): ACC-126
 - [ ] **ACC 1.21** Character level, ascension and levels 95 to 100 (1 test): ACC-307
 - [ ] **ACC 1.22** Talents and constellations (4 tests): ACC-407, ACC-137, ACC-138
-- [ ] **ACC 1.23** Equipping weapons and artifacts (5 tests): ACC-409
+- [ ] **ACC 1.23** Equipping weapons and artifacts (6 tests): ACC-409
 - [ ] **ACC 1.24** Character stats and the character screen (4 tests): ACC-146, ACC-296
 - [ ] **ACC 1.26** Outfits, gliders, weapon skins and trace effects (4 tests): ACC-156, ACC-158, ACC-265, ACC-285
 - [ ] **ACC 1.27** Friendship (1 test): ACC-160, ACC-336
@@ -468,7 +468,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **WLD 2.5** Entity ids and the scene entity (3 tests): WLD-39, WLD-401, WLD-356
 - [ ] **WLD 2.6** Movement, position and the speed check (5 tests): WLD-47, WLD-48, WLD-51, WLD-54, WLD-415
 - [ ] **WLD 2.7** Sight: appear and disappear (4 tests): WLD-55, WLD-59, WLD-62
-- [ ] **WLD 2.8** Sight: rooms, eye points and group vision types (2 tests): WLD-66, WLD-67
+- [ ] **WLD 2.8** Sight: rooms, eye points and group vision types (4 tests): WLD-66, WLD-67, WLD-361
 - [ ] **WLD 2.9** Entity authority and combat invocation forwarding (1 test): WLD-72
 - [ ] **WLD 2.10** Areas, scene unlocks and forces (15 tests): WLD-74, WLD-78, WLD-409, WLD-473, WLD-417
 - [ ] **WLD 2.11** Weather and climate (7 tests): WLD-80, WLD-81, WLD-398, WLD-86, WLD-423
@@ -483,27 +483,28 @@ Setup batches first, then the rest by sub-area.
 - [ ] **WLD 3.6** Group persistence and dead groups (4 tests): WLD-146, WLD-147, WLD-148, WLD-149
 - [ ] **WLD 3.7** Pattern groups (1 test): WLD-150
 - [ ] **WLD 3.8** Client-driven group events (5 tests): WLD-151, WLD-152, WLD-153, WLD-440, WLD-470
-- [ ] **WLD 3.9** ScriptLib core (1 test): WLD-158
+- [ ] **WLD 3.9** ScriptLib core (2 tests): WLD-158, WLD-159
 - [ ] **WLD 3.10** ScriptLib: groups, variables and suites (1 test): WLD-164
 - [ ] **WLD 3.13** ScriptLib: scene, weather, time and cutscenes (1 test): WLD-175
 - [ ] **WLD 3.14** ScriptLib: players, chains and challenges (2 tests): WLD-186
-- [ ] **WLD 3.15** ScriptLib: gadgets and gadget controllers (12 tests): WLD-190, WLD-191, WLD-192, WLD-197, WLD-198, WLD-199, WLD-200, WLD-201, WLD-195
-- [ ] **WLD 3.16** ScriptLib: monsters and tides (3 tests): WLD-207, WLD-208
-- [ ] **WLD 4.1** Gadget spawn, state and interaction (7 tests): WLD-209, WLD-211, WLD-212, WLD-216, WLD-370, WLD-219
+- [ ] **WLD 3.15** ScriptLib: gadgets and gadget controllers (14 tests): WLD-190, WLD-191, WLD-192, WLD-197, WLD-198, WLD-199, WLD-200, WLD-201, WLD-195
+- [ ] **WLD 3.16** ScriptLib: monsters and tides (4 tests): WLD-207, WLD-208
+- [ ] **WLD 4.1** Gadget spawn, state and interaction (8 tests): WLD-209, WLD-211, WLD-212, WLD-216, WLD-370, WLD-219
 - [ ] **WLD 4.2** Chests and search points (18 tests): WLD-222, WLD-223, WLD-441, WLD-224, WLD-225, WLD-226, WLD-227, WLD-472, WLD-229, WLD-230
 - [ ] **WLD 4.3** Ley line blossoms, boss chests and general rewards (11 tests): WLD-234, WLD-236, WLD-439, WLD-445
 - [ ] **WLD 4.4** Gathering, trees and ore (6 tests): WLD-244, WLD-416, WLD-247, WLD-249, WLD-250, WLD-442
 - [ ] **WLD 4.5** Ground drops and energy particles (6 tests): WLD-253, WLD-254, WLD-255, WLD-256, WLD-257, WLD-252
-- [ ] **WLD 4.6** Client gadgets, ability gadgets and weapons (19 tests): WLD-261, WLD-262, WLD-263, WLD-264, WLD-265, WLD-266, WLD-371, WLD-267, WLD-457, WLD-458, WLD-459
+- [ ] **WLD 4.6** Client gadgets, ability gadgets and weapons (20 tests): WLD-261, WLD-262, WLD-263, WLD-264, WLD-265, WLD-266, WLD-371, WLD-267, WLD-457, WLD-458, WLD-459
 - [ ] **WLD 4.7** Platforms, routes and seelies (11 tests): WLD-271, WLD-272, WLD-273, WLD-274, WLD-277, WLD-278, WLD-275
 - [ ] **WLD 4.8** Worktops (3 tests): WLD-280, WLD-282
 - [ ] **WLD 4.9** Gadget persistence (1 test): WLD-283
 - [ ] **WLD 4.10** Env animals (13 tests): WLD-284, WLD-285, WLD-286
-- [ ] **WLD 4.12** Vehicles (26 tests): WLD-291, WLD-468, WLD-460, WLD-469, WLD-461, WLD-294, WLD-295, WLD-424, WLD-400, WLD-437, WLD-438, WLD-443, WLD-444
+- [ ] **WLD 4.12** Vehicles (30 tests): WLD-291, WLD-468, WLD-460, WLD-469, WLD-461, WLD-476, WLD-294, WLD-295, WLD-424, WLD-400, WLD-437, WLD-438, WLD-443, WLD-444
 - [ ] **WLD 5.1** Monster spawn, names and levels (7 tests): WLD-298, WLD-372, WLD-373, WLD-301, WLD-304, WLD-429, WLD-430, WLD-431, WLD-306
 - [ ] **WLD 5.3** Monster death and drops (9 tests): WLD-311, WLD-312, WLD-314, WLD-317, WLD-318, WLD-319, WLD-411, WLD-315, WLD-433
 - [ ] **WLD 5.5** NPCs (1 test): WLD-322
 - [ ] **WLD 6.1** Galleries (timed minigames) (2 tests): WLD-328, WLD-334, WLD-418
+- [ ] **WLD 6.2** Gallery kinds (3 tests): WLD-474
 - [ ] **WLD 6.3** Multistage plays (10 tests): WLD-345, WLD-387, WLD-419, WLD-383
 - [ ] **WLD 6.4** Seal battles (1 test): WLD-392
 - [ ] **WLD 6.5** Scene play battles (9 tests): WLD-352, WLD-413, WLD-420
@@ -518,10 +519,10 @@ Setup batches first, then the rest by sub-area.
 - [ ] **CMB 7.12** Elemental auras and reactions (1 test): CMB-74
 - [ ] **CMB 7.15** Skill cooldowns and share cooldowns (7 tests): CMB-82, CMB-83, CMB-84, CMB-153
 - [ ] **CMB 7.16** Fight statistics (3 tests): CMB-85, CMB-86
-- [ ] **CMB 7.17** Ability runtime: instances, grants and embryos (10 tests): CMB-88, CMB-91, CMB-95, CMB-166, CMB-169, CMB-97, CMB-98, CMB-178
+- [ ] **CMB 7.17** Ability runtime: instances, grants and embryos (11 tests): CMB-88, CMB-91, CMB-95, CMB-166, CMB-169, CMB-97, CMB-98, CMB-178
 - [ ] **CMB 7.18** Ability actions and values (19 tests): CMB-104, CMB-105, CMB-111, CMB-112, CMB-173, CMB-181, CMB-185, CMB-186
 - [ ] **CMB 7.19** Climate meters, weather and Snezhnaya frigid (6 tests): CMB-114, CMB-115, CMB-116
-- [ ] **CMB 7.20** Ability ScriptLib bindings (2 tests): CMB-117, CMB-118, CMB-119
+- [ ] **CMB 7.20** Ability ScriptLib bindings (5 tests): CMB-117, CMB-187, CMB-118, CMB-119
 - [ ] **DUN 8.1** Group challenges: start, banners, timers and view (4 tests): DUN-1, DUN-3, DUN-4, DUN-5
 - [ ] **DUN 8.2** Group challenge conditions (5 tests): DUN-7, DUN-9, DUN-10, DUN-11, DUN-12, DUN-77, DUN-78
 - [ ] **DUN 8.3** Father and child challenges (3 tests): DUN-13, DUN-14, DUN-15, DUN-111
@@ -530,7 +531,8 @@ Setup batches first, then the rest by sub-area.
 - [ ] **DUN 8.6** The handbook's Domains tab (6 tests): DUN-22, DUN-124
 - [ ] **DUN 8.7** Entering, quitting and restarting a dungeon (5 tests): DUN-28, DUN-29
 - [ ] **DUN 8.8** Dungeon instances, levels and pass rules (2 tests): DUN-31, DUN-32, DUN-89, DUN-114
-- [ ] **DUN 8.9** Death, revive and way points in dungeons (7 tests): DUN-125, DUN-37
+- [ ] **DUN 8.9** Death, revive and way points in dungeons (17 tests): DUN-126, DUN-34, DUN-36,
+  DUN-118, DUN-123, DUN-125, DUN-37
 - [ ] **DUN 8.10** Settle and the result screen (4 tests): DUN-120
 - [ ] **DUN 8.11** Reward tree (statue) claims (6 tests): DUN-42, DUN-44
 - [ ] **DUN 8.12** Co-op domains: candidate teams (4 tests): DUN-46, DUN-49, DUN-50
@@ -540,12 +542,12 @@ Setup batches first, then the rest by sub-area.
 - [ ] **DUN 8.16** Spiral Abyss: chamber runtime (1 test): DUN-62, DUN-63, DUN-64, DUN-66
 - [ ] **DUN 8.17** Spiral Abyss: settle, stars and rewards (3 tests): DUN-68, DUN-70, DUN-107
 - [ ] **DUN 8.18** Envisaged Echoes (2 tests): DUN-122
-- [ ] **QST 9.1** The quest lifecycle: accept, start, finish, fail, cancel, rollback (20 tests): QST-3, QST-9, QST-10, QST-314, QST-13, QST-18, QST-16, QST-297, QST-5, QST-335
+- [ ] **QST 9.1** The quest lifecycle: accept, start, finish, fail, cancel, rollback (21 tests): QST-3, QST-9, QST-10, QST-314, QST-13, QST-18, QST-16, QST-297, QST-5, QST-335
 - [ ] **QST 9.2** The quest log, variables and quest notifies (28 tests): QST-20, QST-22, QST-25, QST-296, QST-27, QST-28, QST-29, QST-311, QST-312, QST-317, QST-320, QST-321, QST-322, QST-323, QST-326, QST-329, QST-330
-- [ ] **QST 9.3** Accept conditions (1 test): QST-32, QST-261
-- [ ] **QST 9.4** Quest objectives (contents) (6 tests): QST-42, QST-44, QST-47, QST-50, QST-212, QST-54, QST-55, QST-248, QST-216
-- [ ] **QST 9.5** Quest effects (execs) (41 tests): QST-217, QST-62, QST-219, QST-64, QST-67, QST-68, QST-69, QST-70, QST-74, QST-75, QST-222, QST-77, QST-71, QST-331, QST-332, QST-333, QST-336, QST-337
-- [ ] **QST 9.6** Quest entities, quest teleports and world routes (6 tests): QST-79, QST-81, QST-82, QST-84
+- [ ] **QST 9.3** Accept conditions (3 tests): QST-32, QST-39, QST-261
+- [ ] **QST 9.4** Quest objectives (contents) (8 tests): QST-42, QST-44, QST-47, QST-50, QST-212, QST-54, QST-55, QST-59, QST-248, QST-216
+- [ ] **QST 9.5** Quest effects (execs) (42 tests): QST-217, QST-62, QST-219, QST-64, QST-67, QST-68, QST-69, QST-70, QST-74, QST-75, QST-222, QST-77, QST-71, QST-331, QST-332, QST-333, QST-336, QST-337
+- [ ] **QST 9.6** Quest entities, quest teleports and world routes (9 tests): QST-79, QST-81, QST-82, QST-84
 - [ ] **QST 9.7** The startability gate and quest accept data (96 tests): QST-87, QST-88, QST-224, QST-225, QST-286, QST-91, QST-92, QST-93, QST-94, QST-276, QST-278, QST-280, QST-284, QST-285, QST-299
 - [ ] **QST 9.8** NPC talks (4 tests): QST-97, QST-99, QST-100, QST-257, QST-294
 - [ ] **QST 9.9** Bargains (3 tests): QST-103, QST-104, QST-105
@@ -557,7 +559,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **QST 9.16** Story co-op (hangouts) (7 tests): QST-130, QST-135, QST-232, QST-134, QST-298
 - [ ] **QST 9.14** Encounter points (6 tests): QST-123, QST-124, QST-125, QST-231
 - [ ] **QST 9.15** Random tasks (2 tests): QST-128
-- [ ] **QST 9.17** Story quests and story keys (4 tests): QST-136, QST-438
+- [ ] **QST 9.17** Story quests and story keys (5 tests): QST-136, QST-438
 - [ ] **QST 9.20** World watchers: the Valiant Chronicles (3 tests): QST-318
 - [ ] **QST 9.19** Client-reported watchers (1 test): QST-147
 - [ ] **QST 9.22** Watcher triggers: items, logins, world level and quests (2 tests): QST-165, QST-239
@@ -578,7 +580,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **FEA 10.17** Matching and drafts (13 tests): FEA-218, FEA-330, FEA-215, FEA-380, FEA-386
 - [ ] **FEA 10.19** The activity calendar and the events menu (1 test): FEA-240
 - [ ] **FEA 10.21** Activity domains: effigy, slab loop, char amusement and mist trial (5 tests): FEA-250, FEA-254, FEA-367, FEA-368
-- [ ] **FEA 10.22** Open-world activities (29 tests): FEA-257, FEA-265, FEA-273, FEA-281, FEA-356, FEA-359, FEA-362, FEA-365, FEA-285
+- [ ] **FEA 10.22** Open-world activities (33 tests): FEA-257, FEA-265, FEA-273, FEA-281, FEA-356, FEA-359, FEA-362, FEA-365, FEA-285, FEA-431
 - [ ] **HOM 11.1** Unlocking the pot and choosing the first realm (1 test): HOM-110
 - [ ] **HOM 11.3** Realm layouts, rooms and scenes (1 test): HOM-20
 - [ ] **HOM 11.7** Companions, animals and the teapot spirit (1 test): HOM-109
@@ -589,6 +591,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **HOM 11.16** Home achievements and handbook targets (1 test): HOM-97
 - [ ] **GCG 12.1** Unlocking the card game and Invokation level (2 tests): GCG-3
 - [ ] **GCG 12.4** Starting a duel (7 tests): GCG-102, GCG-103, GCG-106
+- [ ] **GCG 12.5** The duel table link (1 test): GCG-28
 - [ ] **GCG 12.10** Duel rules engine (3 tests): GCG-57
 - [ ] **MP 13.1** Co-op availability and the co-op screen (13 tests): MP-1, MP-2, MP-6, MP-78
 - [ ] **MP 13.2** Applying, accepting and joining a world (8 tests): MP-10, MP-12, MP-14, MP-18, MP-59, MP-73, MP-74
@@ -774,7 +777,6 @@ queued: builds, client recovery by method, hosts, then server data.
 - [ ] client recovery (static: which 7.2 talk carries a change scene tag action, the only 9987 sender): WLD-434 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: quest 7030's talk action 535 carries sceneTagId 2143, which must sit at config +0x60 for field 6 to be the tag): WLD-434 (test)
 - [ ] client recovery (static: which of the quest module's six retcode-only replies is SceneChangeTagRsp): WLD-434 (test)
-- [ ] client recovery (static: which 7.2 avatar or gadget drives the scan manager that sends 8727): FEA-431 (test)
 - [ ] client recovery (static: which 7.2 UI sends 5776): PRO-332 (test)
 - [ ] client recovery (IDA: 7.2 name map keys the values cannot place, 018's "Entries server plans need"; the dump's shared member names place none of them, 018 Progress 12-06): PLT-287
 - [ ] client recovery (a runtime read of the 7.2 client: the command a running hide and seek play's leave flow sends, `PlayerGetForceQuitBanInfoReq`; no static candidate is left, 009 12-03; noted for lane C 12-06, needs a second player): FEA-331 (test)
@@ -877,7 +879,7 @@ queued: builds, client recovery by method, hosts, then server data.
 - [ ] server data (079 "Scene environment zones": the animal zones of scene 3's level-1 areas with none in the pack, official shapes for the fitted ones, and every scene but 3, 4 and 9): WLD-286
 - [ ] server data (079 "Scene nav data"): WLD-105
 - [ ] server data (079 "Scene point arrays"): WLD-102, WLD-103, WLD-275
-- [ ] server data (079 "Server group, block and scene Lua"): WLD-106, WLD-118, WLD-324, QST-205, PLT-164 (test), CMB-83 (test), DUN-12 (test), FEA-377 (test), FEA-402 (test)
+- [ ] server data (079 "Server group, block and scene Lua"): WLD-106, WLD-118, WLD-324, QST-205, PLT-164 (test), CMB-83 (test), DUN-12 (test), FEA-377 (test), FEA-402 (test), FEA-431 (test)
 - [ ] server data (079 "Shadow Realm places of the Snezhnaya journal"): FEA-436
 - [ ] server data (079 "Sign-in, bonus and op activity schedules", every window but bonus activities 50001 to 50003): FEA-243, FEA-364, WLD-397 (test), PRO-128
 - [ ] server data (079 "Snezhnaya frigid"): CMB-116 (test), WLD-417 (test)
