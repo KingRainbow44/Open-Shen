@@ -129,7 +129,7 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   `GcgArena` with its `ArenaDeck`, `ArenaRun` and `ArenaHistory`, `GcgPve` (each challenge's `PveBest`,
   score, game and affixes, and the running `PveDuel`) with `PveChoice`, `BusinessType` (with `Arena`,
   `PveActivity` and `ActivityJourney`) and its proto number.
-- `src/persist.rs`: The eight `feature-gcg/*` save parts with golden tests.
+- `src/persist.rs`: The nine `feature-gcg/*` save parts with golden tests.
 - `src/progress.rs`: `GcgLeveledUp` (official `GCGLevelUpEvent`, the levels before and after),
   raised by each level-up. Official `addExp` through the level table: none before the level's open
   state (3300) or at the max level, where no notify is sent either; exp capped at what the max

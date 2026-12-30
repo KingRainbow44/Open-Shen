@@ -1,24 +1,25 @@
-//! The eight `feature-gcg/*` save parts, where `GcgDuelLink` is never saved.
+//! The nine `feature-gcg/*` save parts, where `GcgDuelLink` is never saved.
 
 use std::collections::BTreeSet;
 
 use open_shen_ecs::prelude::*;
+use open_shen_proto::game::GCGLevelType;
 use open_shen_protobuf::Message;
 use open_shen_types::UnixMillis;
 
 use crate::activity::pick::GcgPickLink;
 use crate::model::{
     ArenaDeck, ArenaHistory, ArenaRun, BusinessType, ChallengeId, Deck, DeckSlot, GameId,
-    GcgActiveDuel, GcgArena, GcgCardId, GcgChallenges, GcgDeckSystem, GcgProgress, GcgPve,
-    GcgTavern, MatchRecord, OwnedCard, PveBest, PveChoice, PveDuel, TavernScene, WeekGuest,
+    GcgActiveDuel, GcgArena, GcgCardId, GcgChallenges, GcgDeckSystem, GcgPreLevel, GcgProgress,
+    GcgPve, GcgTavern, MatchRecord, OwnedCard, PveBest, PveChoice, PveDuel, TavernScene, WeekGuest,
     WeekState,
 };
 use crate::proto::{
     GcgActiveDuelCompBin, GcgArenaCompBin, GcgArenaDeckBin, GcgArenaHistoryBin, GcgArenaRunBin,
     GcgBossBin, GcgCardBin, GcgChallengeCompBin, GcgDeckBin, GcgDeckSystemCompBin, GcgGuideBin,
-    GcgLevelBin, GcgMatchRecordBin, GcgPickLinkCompBin, GcgProgressCompBin, GcgPveCompBin,
-    GcgPveInfiniteBestBin, GcgPveLevelBin, GcgPveRunBin, GcgTavernCharacterBin, GcgTavernCompBin,
-    GcgTavernRegularBin, GcgTavernSceneBin, GcgWeekChallengeBin, GcgWeekGuestBin,
+    GcgLevelBin, GcgMatchRecordBin, GcgPickLinkCompBin, GcgPreLevelCompBin, GcgProgressCompBin,
+    GcgPveCompBin, GcgPveInfiniteBestBin, GcgPveLevelBin, GcgPveRunBin, GcgTavernCharacterBin,
+    GcgTavernCompBin, GcgTavernRegularBin, GcgTavernSceneBin, GcgWeekChallengeBin, GcgWeekGuestBin,
 };
 
 macro_rules! part {
@@ -106,6 +107,14 @@ part!(
     GcgPickLinkCompBin,
     pick_link_bin,
     pick_link
+);
+part!(
+    PRE_LEVEL,
+    "feature-gcg/pre-level",
+    GcgPreLevel,
+    GcgPreLevelCompBin,
+    pre_level_bin,
+    pre_level
 );
 
 fn deck_system_bin(sys: &GcgDeckSystem) -> GcgDeckSystemCompBin {
@@ -422,6 +431,23 @@ fn pick_link(bin: GcgPickLinkCompBin) -> GcgPickLink {
     GcgPickLink(bin.draft_id)
 }
 
+fn pre_level_bin(level: &GcgPreLevel) -> GcgPreLevelCompBin {
+    GcgPreLevelCompBin {
+        level_type: level.level_type.0,
+        level_id: level.level_id.0,
+        config_id: level.config_id,
+        ..GcgPreLevelCompBin::default()
+    }
+}
+
+fn pre_level(bin: GcgPreLevelCompBin) -> GcgPreLevel {
+    GcgPreLevel {
+        level_type: GCGLevelType(bin.level_type),
+        level_id: GameId(bin.level_id),
+        config_id: bin.config_id,
+    }
+}
+
 fn arena_bin(arena: &GcgArena) -> GcgArenaCompBin {
     GcgArenaCompBin {
         schedule_id: arena.schedule_id,
@@ -696,6 +722,18 @@ mod tests {
     #[test]
     fn the_pick_link_part_encoding_matches_the_golden_bytes() {
         round_trip(&GcgPickLink(9), pick_link_bin, pick_link, &[0x08, 0x09]);
+    }
+
+    #[test]
+    fn the_pre_level_part_encoding_matches_the_golden_bytes() {
+        let level = GcgPreLevel {
+            level_type: GCGLevelType::GUIDE_GROUP,
+            level_id: GameId(300),
+            config_id: 5,
+        };
+
+        let golden = [0x08, 0x08, 0x10, 0xAC, 0x02, 0x18, 0x05];
+        round_trip(&level, pre_level_bin, pre_level, &golden);
     }
 
     #[test]

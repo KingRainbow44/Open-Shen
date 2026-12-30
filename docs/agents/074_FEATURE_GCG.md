@@ -567,8 +567,8 @@ NPC duel (world, boss, character, quest, guide levels):
     from inside it the seam's `EnterDungeon` runs 050's `restart` with `RestartReason::Reenter`,
     the instance reset in place, where official enters a newly created copy. `Continue` is
     `GCG_UNSUPPORT_SETTLE_OPTION` (12118) but after a guide group level, where it starts the
-    group's next level (official `continueGuideLevel`, below). Agent: `GcgPreLevel` is runtime only though official
-    saves it, since a relog leaves the duel table a restart needs; official's
+    group's next level (official `continueGuideLevel`, below). `GcgPreLevel` is saved, as official does
+    (`feature-gcg/pre-level`): a relog mid-duel comes back to the table. Official's
     `DUNGEON_RESULT_NONE` check is not built, as dungeon 2162 settles only when left, and 12116
     covers the running duel.
 
@@ -2341,6 +2341,8 @@ Mode cards (7.2 card and skill tables): 510101 Omnipotent Guide (hidden combat s
 | `feature-gcg/active-duel` | `GcgActiveDuel` | `GcgActiveDuelCompBin` |
 | `feature-gcg/arena` | `GcgArena` | `GcgArenaCompBin` (no official twin; 3.4 has no card game arena) |
 | `feature-gcg/pve` | `GcgPve` | `GcgPveCompBin` (no official twin; 3.4 has no card game PvE activity) |
+| `feature-gcg/pick-link` | `GcgPickLink` | `GcgPickLinkCompBin` |
+| `feature-gcg/pre-level` | `GcgPreLevel` | `GcgPreLevelCompBin` |
 
 All scope `Player`, `SchemaVersion(1)`, each with a golden test. Field shapes follow the official
 `GCGDeckSystemBin`, `GCGBasicBin`, `GCGLevelChallengeBin`, `GCGTavernBin`, `GCGWeekChallengeBin`
@@ -4011,3 +4013,9 @@ proves:
   unnamed on both clients. Named `GCGDSImportDeckCodeReq` and `GCGDSImportDeckCodeRsp` (base 2356
   and 2357, Open Shen names) from the 7.2 client's import step (0x1505D1140), reply handler
   (0x1512CF9C0) and dialog (0x153675520), and answered with the code echoed. In-game check not run.
+- [12-30-2026] (07:35:00) Try Again and "To the next battle" answered -1 after a relog in the duel, as `GcgPreLevel` was
+  runtime only. It is the ninth save part now, `feature-gcg/pre-level`. A tavern character's level also needs
+  its invite, which stays runtime only, so the restart puts it back from the level. Tests:
+  `a_restart_after_a_relog_creates_the_level_started_before_it` and
+  `a_restart_after_a_relog_still_plays_the_invited_tavern_character`, seen failing first, and
+  `the_pre_level_part_encoding_matches_the_golden_bytes`. Not run in the game (GCG-28).

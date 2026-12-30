@@ -324,7 +324,7 @@ impl StartRequest {
     }
 }
 
-/// Runtime only: what a restart plays again.
+/// What a restart plays again. Saved, as a relog mid-duel comes back to the table.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GcgPreLevel {
     pub level_type: GCGLevelType,

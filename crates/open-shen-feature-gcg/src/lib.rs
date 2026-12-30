@@ -46,6 +46,7 @@ fn build(r: &mut Registrar) {
     r.persist(persist::ARENA);
     r.persist(persist::PVE);
     r.persist(persist::PICK_LINK);
+    r.persist(persist::PRE_LEVEL);
     r.init_world(init);
     r.on_event::<PlayerEvent>(on_player_event);
     r.on_event::<ParentQuestStateChanged>(progress::on_parent_quest);

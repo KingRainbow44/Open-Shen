@@ -1722,6 +1722,17 @@ fn restart_level(world: &mut World, ctx: &HandlerCtx) -> Retcode {
         return Retcode::FAIL;
     };
 
+    // A relog drops the invite, and a tavern level starts only against the invited character.
+    let mut player = world.entity_mut(ctx.player);
+    if level.level_type == GCGLevelType::CHARACTER && !player.contains::<GcgTavernInvite>() {
+        player.insert(GcgTavernInvite {
+            character_id: level.config_id,
+            level_id: level.level_id,
+            owner_in_duel: true,
+            ..GcgTavernInvite::default()
+        });
+    }
+
     match create_level(world, ctx, level, None) {
         Ok(()) => Retcode::SUCC,
         Err(error) => {
@@ -1764,6 +1775,7 @@ pub(crate) mod tests {
         GcgWorldLevelRow, NewActivityType, QuestContent, Table, TypeName,
     };
 
+    use open_shen_ecs::persist::WorldRole;
     use open_shen_types::{ClientSeq, ItemId};
 
     use super::*;
@@ -4015,6 +4027,60 @@ pub(crate) mod tests {
 
         assert_eq!(answers.count(), 0);
         assert_eq!(link_state(&harness), Some(LinkState::Loading));
+    }
+
+    fn relog(harness: &mut Harness) {
+        let envelope = harness
+            .registry
+            .extract_player(&mut harness.world, UID)
+            .unwrap();
+        harness.player = harness
+            .registry
+            .restore_player(&mut harness.world, UID, &envelope, WorldRole::Owner)
+            .unwrap();
+        harness.settle();
+    }
+
+    #[test]
+    fn a_restart_after_a_relog_still_plays_the_invited_tavern_character() {
+        let mut harness = Harness::new();
+        with_valid_deck(&mut harness);
+        let level = GcgPreLevel {
+            level_type: GCGLevelType::CHARACTER,
+            level_id: GameId(1),
+            config_id: 4,
+        };
+        let invite = GcgTavernInvite {
+            character_id: 4,
+            level_id: GameId(1),
+            ..GcgTavernInvite::default()
+        };
+        let player = harness.player;
+        harness.world.entity_mut(player).insert((level, invite));
+        relog(&mut harness);
+
+        let restarted = settle_option_answer(&mut harness, GCGSettleOption::OPT_RESTART, true);
+
+        assert_eq!(restarted, Retcode::SUCC);
+        let creates = &harness.captured().creates;
+        let planned: Vec<_> = creates.iter().map(|create| create.plan.business).collect();
+        assert_eq!(planned, [BusinessType::TavernChallenge]);
+        let seated = harness.world.get::<GcgTavernInvite>(harness.player);
+        assert_eq!(seated.map(|invite| invite.character_id), Some(4));
+    }
+
+    #[test]
+    fn a_restart_after_a_relog_creates_the_level_started_before_it() {
+        let mut harness = Harness::new();
+        play_world_one(&mut harness);
+        relog(&mut harness);
+
+        let restarted = settle_option_answer(&mut harness, GCGSettleOption::OPT_RESTART, true);
+
+        assert_eq!(restarted, Retcode::SUCC);
+        let creates = &harness.captured().creates;
+        let planned: Vec<_> = creates.iter().map(|create| create.plan.game_id).collect();
+        assert_eq!(planned, [GameId(1)]);
     }
 
     #[test]

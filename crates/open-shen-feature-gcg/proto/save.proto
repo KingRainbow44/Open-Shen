@@ -178,3 +178,10 @@ message GcgPveRunBin {
 message GcgPickLinkCompBin {
   uint32 draft_id = 1;
 }
+
+// The `feature-gcg/pre-level` part: the last level started, which a restart plays again.
+message GcgPreLevelCompBin {
+  int32 level_type = 1;
+  uint32 level_id = 2;
+  uint32 config_id = 3;
+}

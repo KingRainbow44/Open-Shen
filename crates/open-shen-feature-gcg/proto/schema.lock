@@ -69,6 +69,10 @@ message GcgMatchRecordBin
   field 3 punish_end_ms uint64 implicit
 message GcgPickLinkCompBin
   field 1 draft_id uint32 implicit
+message GcgPreLevelCompBin
+  field 1 level_type int32 implicit
+  field 2 level_id uint32 implicit
+  field 3 config_id uint32 implicit
 message GcgProgressCompBin
   field 1 level uint32 implicit
   field 2 exp uint32 implicit
