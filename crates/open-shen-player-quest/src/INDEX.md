@@ -463,7 +463,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `pages/assignments.rs`: The Secret Tsarist Assignments: which of the 18 a player may take, the wait for the next week,
   the page's `ReputationSnezInfoNotify` and the `player-quest/assignments` save part.
 - `pages/avatar_topic.rs`: The Witch's Homework and Witch's Revelation menus: `UnlockExternalSystemQuestReq` starts a
-  character's quest at the level its row asks; that these menus send it is assumed.
+  character's quest at the level its row asks.
 - `pages/bargain.rs`: Bargains after official `Bargain`, runtime only: `Bargains`, `start` (expected
   price and mood drawn from the row, `BargainStartNotify`), `stop`, pure `offer` (official
   `offerPrice`), `BargainOfferPriceReq` (404, 405, the item paid on a win, content `BARGAIN_SUCC` or
