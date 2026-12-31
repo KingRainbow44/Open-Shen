@@ -469,8 +469,7 @@ impl Duel {
             }
 
             // A defeat, Discover, redraw or reroll it caused is settled before the turn opens anew.
-            let granted = self.pending_redraws.contains(&true) || self.pending_rerolls != [0; 2];
-            if !self.die_queue.is_empty() || !self.discovers.is_empty() || granted {
+            if self.interrupted() {
                 self.hand_turn(catalog);
                 return;
             }
@@ -488,6 +487,14 @@ impl Duel {
         self.wait(Awaiting::Action { who: self.current });
         self.notify_cost(catalog);
         self.plan_newcomers(catalog, self.current);
+    }
+
+    /// A defeat, Discover, redraw or reroll is still to be settled, each in its own phase.
+    pub(crate) fn interrupted(&self) -> bool {
+        !self.die_queue.is_empty()
+            || !self.discovers.is_empty()
+            || self.pending_redraws.contains(&true)
+            || self.pending_rerolls != [0; 2]
     }
 
     /// True when the duel ended or a wait was set, so the turn is not handed over yet.
@@ -1409,6 +1416,7 @@ mod tests {
             duel.apply(&catalog, controller, op, T0).unwrap();
         }
 
+        let round_before = duel.view(Controller::A).round;
         let mut packs = Vec::new();
         for controller in Controller::ALL {
             let character = duel.field(controller).characters[0];
@@ -1416,6 +1424,7 @@ mod tests {
             packs = duel.apply(&catalog, controller, op, T0).unwrap();
         }
 
+        assert_eq!((round_before, duel.view(Controller::A).round), (0, 1));
         let all = msgs(&packs);
         let round = all
             .iter()

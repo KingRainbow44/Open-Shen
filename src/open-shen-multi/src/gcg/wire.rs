@@ -19,16 +19,17 @@ use open_shen_proto::game::{
     GCGMsgDuelDataChange, GCGMsgElementMasteryChange, GCGMsgGameOver, GCGMsgModifyAdd,
     GCGMsgModifyRemove, GCGMsgMoveCard, GCGMsgNewCard, GCGMsgNoDamageSkillResult, GCGMsgOpTimer,
     GCGMsgPVEIntention, GCGMsgPVEIntentionChange, GCGMsgPVEIntentionInfo, GCGMsgPass,
-    GCGMsgPhaseChange, GCGMsgReactionBegin, GCGMsgReactionEnd, GCGMsgRemoveCards,
-    GCGMsgSelectOnStage, GCGMsgSelectOnStageByEffect, GCGMsgSkillResult, GCGMsgTokenChange,
-    GCGMsgUpdateController, GCGMsgUseSkill, GCGMsgUseSkillEnd, GCGMsgWaitingListChange, GCGOpTimer,
-    GCGOperation, GCGPVEIntention, GCGPhase, GCGPhaseDetail, GCGPhaseType, GCGPlayCardCostInfo,
-    GCGPlayerBriefData, GCGPlayerField, GCGReason, GCGSelectOnStageCostInfo, GCGSkillHpChangeType,
-    GCGSkillPreviewCardInfo, GCGSkillPreviewElementReactionInfo, GCGSkillPreviewHpInfo,
-    GCGSkillPreviewInfo, GCGSkillPreviewNotify, GCGSkillPreviewOnstageChangeInfo,
-    GCGSkillPreviewPlayCardInfo, GCGSkillPreviewReactionInfo, GCGSkillPreviewTargetInfo,
-    GCGSkillPreviewTokenChangeInfo, GCGSkillPreviewTokenInfo, GCGToken, GCGWaitingCharacter,
-    GCGZone, GCGZoneType, ProfilePicture, Uint32Pair, gcg_message, gcg_operation, gcg_phase_detail,
+    GCGMsgPhaseChange, GCGMsgPhaseContinue, GCGMsgReactionBegin, GCGMsgReactionEnd,
+    GCGMsgRemoveCards, GCGMsgSelectOnStage, GCGMsgSelectOnStageByEffect, GCGMsgSkillResult,
+    GCGMsgTokenChange, GCGMsgUpdateController, GCGMsgUseSkill, GCGMsgUseSkillEnd,
+    GCGMsgWaitingListChange, GCGOpTimer, GCGOperation, GCGPVEIntention, GCGPhase, GCGPhaseDetail,
+    GCGPhaseType, GCGPlayCardCostInfo, GCGPlayerBriefData, GCGPlayerField, GCGReason,
+    GCGSelectOnStageCostInfo, GCGSkillHpChangeType, GCGSkillPreviewCardInfo,
+    GCGSkillPreviewElementReactionInfo, GCGSkillPreviewHpInfo, GCGSkillPreviewInfo,
+    GCGSkillPreviewNotify, GCGSkillPreviewOnstageChangeInfo, GCGSkillPreviewPlayCardInfo,
+    GCGSkillPreviewReactionInfo, GCGSkillPreviewTargetInfo, GCGSkillPreviewTokenChangeInfo,
+    GCGSkillPreviewTokenInfo, GCGToken, GCGWaitingCharacter, GCGZone, GCGZoneType, ProfilePicture,
+    Uint32Pair, gcg_message, gcg_operation, gcg_phase_detail,
 };
 use open_shen_transport::proto::GcgDuelChallenge;
 
@@ -346,6 +347,7 @@ fn message(msg: &Msg, catalog: &CardCatalog, epoch_ms: u64) -> gcg_message::Mess
             allow_controller_map: allowed_map(allowed),
             ..GCGMsgUpdateController::default()
         }),
+        Msg::PhaseContinue => Out::PhaseContinue(GCGMsgPhaseContinue::default()),
         Msg::DuelDataChange { round } => Out::DuelDataChange(GCGMsgDuelDataChange {
             round: *round,
             ..GCGMsgDuelDataChange::default()
@@ -776,7 +778,7 @@ pub(crate) fn duel_snapshot(
         challenge_list: meta.seats[viewer.index()]
             .challenges
             .iter()
-            .map(|challenge| duel_challenge(challenge, view.round))
+            .map(|challenge| duel_challenge(challenge, duel.round()))
             .collect(),
         intention_list: intention_list(duel),
         ..GCGDuel::default()
@@ -1153,6 +1155,22 @@ mod tests {
             0x0A,
         ];
         assert_eq!(out, golden);
+    }
+
+    #[test]
+    fn a_continued_turn_reaches_the_7_2_client_as_its_phase_continue() {
+        let pack = Pack {
+            action: ActionKind::PlayCard,
+            controller: None,
+            msgs: vec![Msg::PhaseContinue],
+        };
+
+        let notify = pack_notify(&[pack], &test_catalog(), 0, 0);
+
+        let mut out = Vec::new();
+        Version::V72.encode(&notify.into(), &mut out).unwrap();
+        // packs 10 { messages 12 { phase continue 1281 {} } action 2 }
+        assert_eq!(out, [0x52, 0x07, 0x62, 0x03, 0x8A, 0x50, 0x00, 0x10, 0x09]);
     }
 
     #[test]
