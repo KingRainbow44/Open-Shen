@@ -11175,8 +11175,10 @@ Crates: player-quest (`notify.rs`, `vars/mod.rs`, `vars/time.rs`, `chapter/mod.r
     `a_main_outside_the_menus_is_refused`; resources
     `an_avatar_topic_reads_its_quest_and_its_scrambled_level`,
     `an_avatar_topic_reads_the_level_of_a_released_7_2_pack`,
-    `an_avatar_topic_without_its_level_is_refused`
-  - partial: the start and its refusals / a quest an older build started too early stays in the log
+    `an_avatar_topic_without_its_level_is_refused`; pack test
+    `a_character_topic_is_startable_exactly_when_the_pack_has_its_accept_row`
+  - partial: the start and its refusals / a quest an older build started too early stays in the log; a 7.2 pack
+    lacks most of the accept rows, so its menus refuse those quests
   - [x] **In-game:** on a 7.3 pack, which has the accept rows of all 19, own Venti (10000022) below level 70
     without quest 1000701, then finish step 7007001; no character's homework quest joins the log, and the
     Witch's Homework menu (gadget 220126) does not let a character below level 70 start theirs (seen with
@@ -18314,12 +18316,11 @@ Crates: feature-gcg (`duel.rs`, `intent.rs`), game (`multi/gcg.rs`), multi (`gcg
   - unit-tested: gcg-engine `only_a_fast_action_that_keeps_the_turn_continues_the_phase`, `completing_the_opening_choice_announces_round_one_before_the_dice`; multi `a_continued_turn_reaches_the_7_2_client_as_its_phase_continue`, `a_round_challenge_counts_round_one_while_the_opening_shows_round_zero`
   - unit-tested: gcg-engine `a_scripted_round_gives_the_first_side_its_dice_and_rerolls`, `scripted_dice_round_trip_through_the_setup_bin`; multi `a_guide_game_s_dice_allow_every_step_of_its_tutorial`, `a_guide_game_s_dice_go_to_the_player_s_side_only`
   - partial: the guide games' `isIgnoreRedraw` and `isIgnoreDeckShuffle` skip the opening redraw and keep the deck list's order (official `GCGPhaseDraw`, `GCGPhaseStart`), and a side with an empty deck never redraws / which of the two scrambled 7.2 keys is which is not recovered (both are set on every row that sets one); the player's preset opening character comes from the pack's `initOnstageCharacterIndex`, inferred from the client's tutorial scripts for 30102 (Kaeya) and 30104 (Diluc); the games' starting field cards and the enemy's preset character are server-only (079 "GCG game opening setup")
-  - [x] **In-game:** on a fresh account `prop @<uid> player_level 32`, `quest accept @<uid> 7066503 force` and talk to Prince at the Cat's Tail; after plot 7066504 Diona's talk ends in `GCGStartChallengeByCheckRewardReq` (`GUIDE_GROUP`, config 7066505), answered retcode 0, and the duel table loads guide level 30101.
+  - [ ] **In-game:** on a fresh account `prop @<uid> player_level 32`, `quest accept @<uid> 7066503 force` and talk to Prince at the Cat's Tail; after plot 7066504 Diona's talk ends in `GCGStartChallengeByCheckRewardReq` (`GUIDE_GROUP`, config 7066505), answered retcode 0, and the duel table loads guide level 30101.
   - [x] **In-game:** in guide level 30101, the table goes from the deal straight to choosing the active character, with no Switch Hand screen; `GCGAskDuelRsp` shows phase `ON_STAGE`, and picking a character starts round 1.
   - [x] **In-game:** on a pack whose game 30102 sets `initOnstageCharacterIndex` to 2, with 30101 won, start guide level 30102 from Prince; round 1 starts with Kaeya already active and no character choice, and he can attack once the dice are rolled.
   - [x] **In-game:** on that pack, play guide level 30102 on from there; a switch to Diluc goes through, and the duel can be won.
   - [x] **In-game:** on that pack, win guide level 30101 and pick continue on the settle screen; 30102 starts with Kaeya already active, and he can attack once the dice are rolled.
-    - FAIL 12-27-2026 GCG-113: stuck after the roll in round 1 with Kaeya active and no controls shown.
   - [x] **In-game:** on a pack whose game 30104 sets `initOnstageCharacterIndex` to 1, win guide level 30102 and pick continue; 30104 opens on Diluc with no character choice and no Switch Hand screen, and can be won.
   - [x] **In-game:** on a pack whose game 30105 clears `PPJGIDMKFIE` (read as `isIgnoreRedraw`), play guide level 30105 from 30104's continue to its settle screen; Diona asks for a Switch Hand of two cards, and choosing the active character goes through after it.
   - [x] **In-game:** play guide level 30101 following Diona; the first roll is 4 Pyro, 2 Omni, a Cryo and an Electro, she speaks on through both rounds, and every die and move she asks for is accepted.
@@ -18328,11 +18329,10 @@ Crates: feature-gcg (`duel.rs`, `intent.rs`), game (`multi/gcg.rs`), multi (`gcg
   - [x] **In-game:** log out in the middle of a guide level and in again; no dialog offers to go back to
     the duel, and accepting the quest's duel starts that level from its beginning.
   - [x] **In-game:** win guide level 30101 and pick continue on the settle screen; `GCGSettleOptionRsp` answers retcode 0 and the table loads 30102; win and continue again through 30104 and 30105.
-    - FAIL 2026-12-29 FF-1: 30101 won by an attack, continue loads 30102, which stops after the first roll; the
-      attack that ended 30101 never got its `UseSkillEnd`, and the table keeps the old duel's open skill.
-  - [x] **In-game:** win the last guide level 30105; quest 7066505 (`GCG_GUIDE_PROGRESS` 1 at 4) finishes on that win and main 70665 moves on to 7066506.
+  - [ ] **In-game:** win the last guide level 30105; quest 7066505 (`GCG_GUIDE_PROGRESS` 1 at 4) finishes on that win and main 70665 moves on to 7066506.
   - [ ] **In-game:** with guide levels 30101 to 30104 won and 30105 not, `quest accept @<uid> 7052602 force` and accept Prince's duel; a `GUIDE_GROUP` start for config 7052602 is answered retcode 0 and loads guide level 30105, and winning it finishes 7052602. If the 7.2 client sends `QUEST` instead, it is answered 12132.
   - [x] **In-game:** duel a world card game NPC; the table shows round 1 once both characters are chosen, and after a played card and after a fast switch it is still your turn with the controls shown.
+  - [ ] **In-game:** duel another player; after a played card and after a fast switch the acting player still has the controls, and the other client still shows it as the opponent's turn.
 - [x] **GCG-29** Engine output maps onto the base client messages: elements in dice side order (physical and piercing 0), hidden cards with id 0, dice changes by index, a stopped timer, a discover offer.
   - unit-tested: multi `pack_notify_encoding_matches_the_golden_bytes`, `a_hidden_card_keeps_its_guid_and_shows_id_zero`, `a_new_or_updated_card_lists_its_skills_as_the_snapshot_does`, `add_dice_names_only_the_changed_slots_and_counts_the_change`, `a_discover_phase_change_lists_the_allowed_side_and_offers_its_cards`, `a_stopped_timer_maps_to_a_zero_time_stamp_without_phase_or_begin`, `a_no_damage_result_names_the_reaction_skill_on_no_card`
   - [x] **In-game:** in a duel, deal elemental damage; the client shows the element the engine dealt
@@ -18343,10 +18343,11 @@ Crates: feature-gcg (`duel.rs`, `intent.rs`), game (`multi/gcg.rs`), multi (`gcg
   - unit-tested: gcg-engine `a_hit_that_ends_the_duel_still_ends_its_skill_before_the_character_dies`
   - [x] **In-game:** defeat the opponent's last character with a skill; the attack and its damage play in full, then the card dies and the duel ends.
   - [x] **In-game:** defeat an opposing character that is not the last one with a skill; the attack and its damage play in full, then the card dies and the opponent picks its next one.
-- [x] **GCG-117** A summon, status or support in play whose trigger runs while no skill is open sends its own `UseSkill` and `UseSkillEnd` around its effects, so the client plays its animation. One that makes a character use a skill leaves both to that skill.
-  - unit-tested: gcg-engine `a_card_s_hit_outside_a_skill_is_framed_as_its_skill`, `a_card_s_hit_during_a_skill_opens_no_frame_inside_it`, `a_card_that_makes_a_character_use_a_skill_opens_no_frame_of_its_own`
+- [x] **GCG-117** A card in play (summon, status, support, equipment or a character's passive) whose trigger runs while no skill is open sends its own `UseSkill` and `UseSkillEnd` around its effects, so the client plays its animation. One that makes a character use a skill, or plays another card for free, sends none of its own.
+  - unit-tested: gcg-engine `a_card_s_hit_outside_a_skill_is_framed_as_its_skill`, `a_card_s_hit_during_a_skill_opens_no_frame_inside_it`, `a_card_that_makes_a_character_use_a_skill_opens_no_frame_of_its_own`, `a_card_that_plays_another_for_free_opens_no_frame_around_a_character_s_skill`
   - [x] **In-game:** use Kaeya's Glacial Waltz, then switch characters; Icicle's animation plays with its damage.
   - [x] **In-game:** use Sucrose's Elemental Burst, then end the round; the Large Wind Spirit's animation plays with its damage.
+  - [ ] **In-game:** duel with an equipment card that acts outside a skill, such as a talent that heals in the End Phase; it plays once, no character attacks, and the duel goes on.
 - [x] **GCG-96** Every shown card (new, updated, turned by a henshin, and in the asked board) lists its tags as the client's `GCGTagType` values, ascending, as official `GCGCardDetailInfo::toClient`.
   - unit-tested: gcg-engine `tags_take_the_client_enum_values_and_an_unknown_name_takes_none`; multi `a_shown_card_lists_its_tags_in_client_order_live_and_when_asked`
   - partial: skills and tags / `skill_limits_list` stays empty: the engine keeps no notified skill limits (7.2's `GCGLimitsInfo` maps `limit_type` 4 and `limit_value` 13)
