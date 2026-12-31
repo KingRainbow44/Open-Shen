@@ -24,6 +24,9 @@ message DuelSetupBin
   field 10 last_round uint32 implicit
   field 11 mode_skip_redraw bool implicit
   field 12 mode_keep_deck_order bool implicit
+message FixedRollBin
+  field 1 roll uint32 repeated
+  field 2 reroll uint32 repeated
 message GmAddHandBin
   field 1 card uint32 implicit
 message GmSetDiceBin
@@ -80,6 +83,7 @@ message SeatSetupBin
   reserved 8
   field 9 reserve ReserveCardBin repeated
   field 10 opening uint32 implicit
+  field 11 fixed_rolls FixedRollBin repeated
   field 12 pve_rule PveRuleBin implicit
 message SelectOnStageBin
   field 1 character uint32 implicit

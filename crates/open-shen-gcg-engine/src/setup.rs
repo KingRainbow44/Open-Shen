@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use crate::dice::DieFace;
 use crate::ids::{CardId, Controller, RuleId};
 
 /// Three characters and 30 cards when built.
@@ -49,6 +50,8 @@ pub struct SeatSetup {
     ///
     /// `None` leaves the choice to the side.
     pub opening: Option<usize>,
+    /// This side's dice from round 1 on; later rounds are random.
+    pub fixed_rolls: Vec<FixedRoll>,
 }
 
 /// A reserve entry.
@@ -116,6 +119,14 @@ pub struct PhaseTimers {
     pub round_bonus_ms: u64,
 }
 
+/// The dice a scripted round gives instead of random ones.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FixedRoll {
+    pub roll: Vec<DieFace>,
+    /// For the rerolled dice in order; any past its end stay random.
+    pub reroll: Vec<DieFace>,
+}
+
 /// Any game row's own rules for both sides: Heated Battle Mode cards and the skipped steps.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct DuelMode {
@@ -127,7 +138,7 @@ pub struct DuelMode {
     pub skip_reroll: bool,
     /// The game row's `isIgnoreRedraw`: the opening hands are kept as dealt.
     pub skip_redraw: bool,
-    /// The game row's `isIgnoreDeckShuffle`: the deck list's last card is drawn first.
+    /// The game row's `isIgnoreDeckShuffle`: the deck list's first card is drawn first.
     pub keep_deck_order: bool,
     /// Automatic Artistry (`PVE_ABC`): a preparation, then a battle whose turns play themselves.
     pub automatic: bool,

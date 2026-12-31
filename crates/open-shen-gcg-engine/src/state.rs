@@ -13,8 +13,8 @@ use crate::script::effect::Created;
 use crate::script::trigger::ScriptCtx;
 use crate::script::{CardMark, Place};
 use crate::setup::{
-    DeckList, DuelMode, DuelSetup, FirstHand, PhaseTimers, PveRule, ReserveCard, SeatKind,
-    SeatSetup,
+    DeckList, DuelMode, DuelSetup, FirstHand, FixedRoll, PhaseTimers, PveRule, ReserveCard,
+    SeatKind, SeatSetup,
 };
 use crate::view::output::{ActionKind, CardSnapshot, Msg, Pack, Reason};
 use crate::view::preview::Attach;
@@ -214,6 +214,8 @@ pub(crate) struct Seat {
     pub(crate) field_show: u32,
     pub(crate) pve_rule: Option<PveRule>,
     pub(crate) reserve: Vec<ReserveCard>,
+    /// The side's scripted dice, by round.
+    pub(crate) fixed_rolls: Vec<FixedRoll>,
     /// Reserve cards that have entered so far.
     pub(crate) reserve_taken: usize,
 }
@@ -357,6 +359,7 @@ impl Duel {
                 field_show: seat.field_show,
                 pve_rule: seat.pve_rule,
                 reserve: seat.reserve,
+                fixed_rolls: seat.fixed_rolls,
                 reserve_taken: 0,
             }),
             first_hand: setup.first,
@@ -415,7 +418,10 @@ impl Duel {
 
         for controller in Controller::ALL {
             let mut deck = setup.seats[controller.index()].deck.cards.clone();
-            if !setup.mode.keep_deck_order {
+            // Draws take the last card.
+            if setup.mode.keep_deck_order {
+                deck.reverse();
+            } else {
                 self.rng.shuffle(&mut deck);
             }
 
@@ -1123,7 +1129,7 @@ mod tests {
     }
 
     #[test]
-    fn a_game_keeping_its_deck_order_deals_from_the_end_of_the_list() {
+    fn a_game_keeping_its_deck_order_deals_from_the_start_of_the_list() {
         let catalog = CardCatalog::for_tests().build();
         let mut setup = setup();
         setup.mode.keep_deck_order = true;
@@ -1136,10 +1142,9 @@ mod tests {
         };
 
         let field = duel.field(Controller::A);
-        let dealt: Vec<CardId> = list.iter().rev().take(field.hand.len()).copied().collect();
-        assert_eq!(field.hand.len(), 5);
-        assert_eq!(ids(&field.hand), dealt);
-        assert_eq!(ids(&field.deck), list[..list.len() - 5]);
+        let left: Vec<CardId> = list[5..].iter().rev().copied().collect();
+        assert_eq!(ids(&field.hand), list[..5]);
+        assert_eq!(ids(&field.deck), left);
     }
 
     #[test]

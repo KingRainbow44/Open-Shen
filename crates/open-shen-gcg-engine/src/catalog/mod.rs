@@ -23,7 +23,7 @@ use crate::script::{CardTag, DeclaredValues, SkillScript};
 use crate::setup::{DeckList, PhaseTimers};
 
 /// Bump when an engine change alters the outcome of some operation list, so 037 settles rooms.
-pub const RULES_REVISION: u32 = 31;
+pub const RULES_REVISION: u32 = 32;
 
 /// A monster character without an AI row, as most rows say.
 const DEFAULT_MAX_INTENTIONS: usize = 2;
@@ -1588,7 +1588,7 @@ mod tests {
         assert!(support.is_playable(TestCatalog::UNWRITTEN));
     }
 
-    const GOLDEN_FINGERPRINT: u64 = 0x5a5f_8af0_8600_1d0b;
+    const GOLDEN_FINGERPRINT: u64 = 0x173e_48f0_06bc_a8ec;
 
     #[test]
     fn the_fingerprint_is_stable_across_two_loads_of_the_same_tables() {

@@ -5,8 +5,8 @@ use crate::ops::Operation;
 use crate::ops::gm::GmChange;
 use crate::proto::{self, operation_bin::Op};
 use crate::setup::{
-    DeckList, DiceCurve, DuelMode, DuelSetup, FirstHand, PhaseTimers, PveRule, ReserveCard,
-    SeatKind, SeatSetup,
+    DeckList, DiceCurve, DuelMode, DuelSetup, FirstHand, FixedRoll, PhaseTimers, PveRule,
+    ReserveCard, SeatKind, SeatSetup,
 };
 
 impl DuelSetup {
@@ -50,7 +50,7 @@ impl DuelSetup {
         };
 
         let count = bin.seats.len();
-        let seats: [proto::SeatSetupBin; 2] = bin
+        let [first_seat, second_seat]: [proto::SeatSetupBin; 2] = bin
             .seats
             .try_into()
             .map_err(|_| StoreError::Invalid { field: "seats", value: count as u64 })?;
@@ -64,7 +64,7 @@ impl DuelSetup {
         Ok(Self {
             rule: RuleId(bin.rule),
             first,
-            seats: seats.map(seat_setup),
+            seats: [seat_setup(first_seat)?, seat_setup(second_seat)?],
             timers,
             mode: DuelMode {
                 combat_statuses: bin.mode_combat_statuses.into_iter().map(CardId).collect(),
@@ -82,6 +82,30 @@ impl DuelSetup {
             last_round: (bin.last_round > 0).then_some(bin.last_round),
         })
     }
+}
+
+fn fixed_roll_bin(fixed: &FixedRoll) -> proto::FixedRollBin {
+    let sides = |faces: &[DieFace]| faces.iter().map(|face| face.wire()).collect();
+
+    proto::FixedRollBin {
+        roll: sides(&fixed.roll),
+        reroll: sides(&fixed.reroll),
+        ..Default::default()
+    }
+}
+
+fn fixed_roll(bin: proto::FixedRollBin) -> Result<FixedRoll, StoreError> {
+    let faces = |sides: Vec<u32>| {
+        sides
+            .into_iter()
+            .map(|side| {
+                DieFace::from_wire(side)
+                    .ok_or(StoreError::Invalid { field: "fixed roll", value: u64::from(side) })
+            })
+            .collect::<Result<Vec<_>, _>>()
+    };
+
+    Ok(FixedRoll { roll: faces(bin.roll)?, reroll: faces(bin.reroll)? })
 }
 
 fn seat_bin(seat: &SeatSetup) -> proto::SeatSetupBin {
@@ -102,6 +126,7 @@ fn seat_bin(seat: &SeatSetup) -> proto::SeatSetupBin {
         opening: seat.opening.map_or(0, |slot| {
             u32::try_from(slot + 1).expect("a character slot fits u32")
         }),
+        fixed_rolls: seat.fixed_rolls.iter().map(fixed_roll_bin).collect(),
         ..Default::default()
     }
 }
@@ -133,14 +158,14 @@ fn dice_curve_bin(curve: DiceCurve) -> proto::DiceCurveBin {
     }
 }
 
-fn seat_setup(bin: proto::SeatSetupBin) -> SeatSetup {
+fn seat_setup(bin: proto::SeatSetupBin) -> Result<SeatSetup, StoreError> {
     let kind = if bin.fixed_deck {
         SeatKind::Fixed
     } else {
         SeatKind::Built
     };
 
-    SeatSetup {
+    Ok(SeatSetup {
         kind,
         deck: DeckList {
             characters: bin.characters.into_iter().map(CardId).collect(),
@@ -157,7 +182,12 @@ fn seat_setup(bin: proto::SeatSetupBin) -> SeatSetup {
         pve_rule: bin.pve_rule.map(pve_rule),
         reserve: bin.reserve.into_iter().map(reserve_card).collect(),
         opening: bin.opening.checked_sub(1).map(|slot| slot as usize),
-    }
+        fixed_rolls: bin
+            .fixed_rolls
+            .into_iter()
+            .map(fixed_roll)
+            .collect::<Result<_, _>>()?,
+    })
 }
 
 fn reserve_card(bin: proto::ReserveCardBin) -> ReserveCard {
@@ -304,7 +334,8 @@ mod tests {
     use crate::error::OpError;
     use crate::ids::{CardGuid, CardId, Controller, DuelTime, RuleId, SkillId};
     use crate::setup::{
-        DeckList, DiceCurve, DuelMode, FirstHand, PhaseTimers, PveRule, SeatKind, SeatSetup,
+        DeckList, DiceCurve, DuelMode, FirstHand, FixedRoll, PhaseTimers, PveRule, SeatKind,
+        SeatSetup,
     };
     use crate::state::Duel;
     use crate::testing::{T0, timed};
@@ -329,6 +360,7 @@ mod tests {
             pve_rule: None,
             reserve: Vec::new(),
             opening: None,
+            fixed_rolls: Vec::new(),
         };
         let fixed = SeatSetup {
             kind: SeatKind::Fixed,
@@ -340,6 +372,7 @@ mod tests {
             pve_rule: None,
             reserve: Vec::new(),
             opening: None,
+            fixed_rolls: Vec::new(),
         };
 
         DuelSetup {
@@ -403,6 +436,23 @@ mod tests {
             keep_deck_order: true,
             ..DuelMode::default()
         };
+
+        let bytes = setup.to_bin().encode_to_vec();
+
+        let decoded = proto::DuelSetupBin::decode(bytes.as_slice()).unwrap();
+        assert_eq!(DuelSetup::from_bin(decoded), Ok(setup));
+    }
+
+    #[test]
+    fn scripted_dice_round_trip_through_the_setup_bin() {
+        let mut setup = golden_setup();
+        setup.seats[0].fixed_rolls = vec![
+            FixedRoll::default(),
+            FixedRoll {
+                roll: vec![DieFace::Omni; 8],
+                reroll: vec![DieFace::Of(Element::Geo)],
+            },
+        ];
 
         let bytes = setup.to_bin().encode_to_vec();
 

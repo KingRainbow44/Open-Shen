@@ -397,10 +397,17 @@ impl Duel {
             u8::try_from(selected.len()).expect("a handful of dice"),
             &mut self.rng,
         );
+        let mut faces = rolled.faces().to_vec();
+        if let Some(fixed) = self.fixed_roll(who) {
+            for (face, fixed) in faces.iter_mut().zip(&fixed.reroll) {
+                *face = *fixed;
+            }
+        }
+
         let priority = self.dice_priority(who);
         let dice = &mut self.fields[who.index()].dice;
         let slots = dice.slots_of(&selected);
-        for (die, face) in selected.iter().zip(rolled.faces()) {
+        for (die, face) in selected.iter().zip(&faces) {
             dice.set(*die as usize, *face);
         }
 
@@ -1266,9 +1273,16 @@ impl Duel {
     /// A granted extra action is spent on the fast action that earned it.
     fn after_fast_action(&mut self, catalog: &CardCatalog) {
         self.fields[self.current.index()].round_vars.act_again = false;
-        if self.outcome.is_none() {
-            self.hand_turn(catalog);
+        if self.outcome.is_some() {
+            return;
         }
+
+        // The client's tutorials wait for this. An interrupt changes back to `Main` by itself.
+        if self.phase == Phase::Main && !self.interrupted() {
+            self.emit(Msg::PhaseContinue);
+        }
+
+        self.hand_turn(catalog);
     }
 }
 
@@ -1570,6 +1584,33 @@ mod tests {
 
         assert_eq!(duel.awaiting(), &Awaiting::Action { who: Controller::B });
         assert_eq!(duel.field(Controller::A).dice.len(), 4);
+    }
+
+    #[test]
+    fn only_a_fast_action_that_keeps_the_turn_continues_the_phase() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        give_omni(&mut duel, Controller::A, 8);
+        duel.fields[0].dice.set(7, DieFace::Of(Element::Geo));
+        let hand = duel.field(Controller::A).hand.clone();
+        let play = Operation::PlayCard {
+            card: hand[0],
+            dice: vec![0],
+            targets: Vec::new(),
+            replace: None,
+        };
+        let tune = Operation::Tune { card: hand[1], die: 6 };
+        let attack = Operation::Attack { skill: SkillId(11011), dice: vec![0, 1, 2] };
+
+        let continued = [play, tune, attack].map(|op| {
+            let packs = duel.apply(&catalog, Controller::A, op, T0).unwrap();
+            let all = msgs(&packs);
+            all.iter()
+                .filter(|msg| ***msg == Msg::PhaseContinue)
+                .count()
+        });
+
+        assert_eq!(continued, [1, 1, 0]);
     }
 
     #[test]

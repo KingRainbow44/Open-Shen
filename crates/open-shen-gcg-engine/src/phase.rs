@@ -8,7 +8,7 @@ use crate::ops::Operation;
 use crate::resolve::{Action, SkillUse};
 use crate::script::trigger::Event;
 use crate::script::{CardMark, TriggerPoint};
-use crate::setup::{FirstHand, PhaseTimers};
+use crate::setup::{FirstHand, FixedRoll, PhaseTimers};
 use crate::state::{Clock, Deadline, Duel, EndReason, Life};
 use crate::view::output::{ActionKind, CostRevise, Msg, Pack, PerformKind, Reason};
 
@@ -384,6 +384,12 @@ impl Duel {
         for controller in Controller::ALL {
             self.open_pack(ActionKind::Roll, Some(controller));
             let mut faces = Dice::roll(ROLL_DICE, &mut self.rng).faces().to_vec();
+            if let Some(fixed) = self.fixed_roll(controller) {
+                for (face, fixed) in faces.iter_mut().zip(&fixed.roll) {
+                    *face = *fixed;
+                }
+            }
+
             for (face, fixed) in faces.iter_mut().zip(self.fixed_faces(catalog, controller)) {
                 *face = fixed;
             }
@@ -408,6 +414,12 @@ impl Duel {
         self.set_clocks(|timers| timers.roll_bonus_ms);
         let left = Controller::ALL.map(|side| self.rerolls(catalog, side, REROLLS));
         self.wait(Awaiting::Reroll { who: both(), left });
+    }
+
+    /// The side's scripted dice this round.
+    pub(crate) fn fixed_roll(&self, side: Controller) -> Option<&FixedRoll> {
+        let index = self.round.checked_sub(1)?;
+        self.seats[side.index()].fixed_rolls.get(index as usize)
     }
 
     /// Round-start triggers, first side then the other, then `current` acts.
@@ -469,8 +481,7 @@ impl Duel {
             }
 
             // A defeat, Discover, redraw or reroll it caused is settled before the turn opens anew.
-            let granted = self.pending_redraws.contains(&true) || self.pending_rerolls != [0; 2];
-            if !self.die_queue.is_empty() || !self.discovers.is_empty() || granted {
+            if self.interrupted() {
                 self.hand_turn(catalog);
                 return;
             }
@@ -488,6 +499,14 @@ impl Duel {
         self.wait(Awaiting::Action { who: self.current });
         self.notify_cost(catalog);
         self.plan_newcomers(catalog, self.current);
+    }
+
+    /// A defeat, Discover, redraw or reroll is still to be settled, each in its own phase.
+    pub(crate) fn interrupted(&self) -> bool {
+        !self.die_queue.is_empty()
+            || !self.discovers.is_empty()
+            || self.pending_redraws.contains(&true)
+            || self.pending_rerolls != [0; 2]
     }
 
     /// True when the duel ended or a wait was set, so the turn is not handed over yet.
@@ -989,7 +1008,7 @@ mod tests {
     use crate::error::SetupError;
     use crate::ids::CardId;
     use crate::script::{Effect, Place, Side, Target};
-    use crate::setup::{DuelMode, DuelSetup, SeatKind};
+    use crate::setup::{DuelMode, DuelSetup, FixedRoll, SeatKind};
     use crate::testing::{
         T0, TestCatalog, create, give_omni, in_main, msgs, pass_round, run, setup, started, timed,
         to_main, with_card,
@@ -1409,6 +1428,7 @@ mod tests {
             duel.apply(&catalog, controller, op, T0).unwrap();
         }
 
+        let round_before = duel.view(Controller::A).round;
         let mut packs = Vec::new();
         for controller in Controller::ALL {
             let character = duel.field(controller).characters[0];
@@ -1416,6 +1436,7 @@ mod tests {
             packs = duel.apply(&catalog, controller, op, T0).unwrap();
         }
 
+        assert_eq!((round_before, duel.view(Controller::A).round), (0, 1));
         let all = msgs(&packs);
         let round = all
             .iter()
@@ -1486,6 +1507,27 @@ mod tests {
             _ => None,
         });
         assert_eq!(allowed, Some(Controller::ALL.to_vec()));
+    }
+
+    #[test]
+    fn a_scripted_round_gives_the_first_side_its_dice_and_rerolls() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut setup = setup();
+        let geo = DieFace::Of(Element::Geo);
+        let fixed = FixedRoll { roll: vec![geo; 8], reroll: vec![DieFace::Omni; 2] };
+        setup.seats[0].fixed_rolls = vec![fixed];
+        let mut duel = started(&catalog, setup, 1);
+        to_dice(&catalog, &mut duel);
+
+        let rolls = Controller::ALL.map(|side| duel.field(side).dice.faces().to_vec());
+        let reroll = Operation::Reroll { dice: vec![2, 5] };
+        duel.apply(&catalog, Controller::A, reroll, T0).unwrap();
+
+        assert_eq!(rolls[0], [geo; 8]);
+        assert_ne!(rolls[1], [geo; 8]);
+        let mut rerolled = vec![geo; 8];
+        rerolled[..2].fill(DieFace::Omni);
+        assert_eq!(duel.field(Controller::A).dice.faces(), rerolled);
     }
 
     #[test]
