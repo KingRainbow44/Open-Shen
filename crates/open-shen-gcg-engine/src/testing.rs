@@ -592,6 +592,7 @@ mod duels {
             pve_rule: None,
             reserve: Vec::new(),
             opening: None,
+            fixed_rolls: Vec::new(),
         };
 
         DuelSetup {

@@ -2177,6 +2177,7 @@ pub struct SeatSetup {
     pub card_back: u32,
     pub field_show: u32,
     pub hp_override: Vec<u32>,                 // per slot, 0 keeps the card's HP; host-filled
+    pub fixed_rolls: Vec<FixedRoll>,           // this side's scripted dice by round
 }
 /// `Built`: a player-built deck, limits checked. `Fixed`: a `GCGDeckExcelConfigData` deck,
 /// an NPC's or a game row's `cardGroupId` deck for a player, one to four characters only.
@@ -4467,3 +4468,13 @@ proves; 037 (duel play) and 074 (player side) have their own:
   stage, so the tutorials see the change to round 1; a round challenge still counts from round 1.
   Tests seen failing first. A whole duel against 30111 passed in-game before 0.1.21, and one
   against 11003 on 12-31-2026 on 0.1.23, both on 7.3 (GCG-113).
+- [12-27-2026] `fix/gcg-tutorial-guide`: the guide levels' client tutorials
+  (`BinOutput/GCG/Gcg_Guide`) run their steps in order, and each waits for its own trigger and
+  often for one exact operation, dice included. Built from them: `SeatSetup::fixed_rolls` (seat bin
+  field 11) gives a side a round's roll and reroll, filled by multi for the player in 30101, 30102
+  and 30104 (`079#gcg-tutorial-dice`); and a game that keeps its deck order deals from the start of
+  the list, which puts the four cards 30104 names in the opening hand. 30105 waits for a Switch
+  Hand, so the pack clears its row's `PPJGIDMKFIE`; which scrambled key is the redraw stays the
+  same guess. `RULES_REVISION` is 32 for the deal order. Tests seen failing first, except the setup
+  bin round trip and multi's dice test. 30101, 30102, 30104 and 30105 passed in-game on 7.3, before
+  0.1.21 and on 12-31-2026 on 0.1.23, both with `fix/game-gcg-fresh-table` included (GCG-113).

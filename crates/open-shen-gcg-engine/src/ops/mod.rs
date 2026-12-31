@@ -397,10 +397,17 @@ impl Duel {
             u8::try_from(selected.len()).expect("a handful of dice"),
             &mut self.rng,
         );
+        let mut faces = rolled.faces().to_vec();
+        if let Some(fixed) = self.fixed_roll(who) {
+            for (face, fixed) in faces.iter_mut().zip(&fixed.reroll) {
+                *face = *fixed;
+            }
+        }
+
         let priority = self.dice_priority(who);
         let dice = &mut self.fields[who.index()].dice;
         let slots = dice.slots_of(&selected);
-        for (die, face) in selected.iter().zip(rolled.faces()) {
+        for (die, face) in selected.iter().zip(&faces) {
             dice.set(*die as usize, *face);
         }
 

@@ -2,8 +2,9 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use open_shen_gcg_engine::{
-    CardCatalog, CardId, Controller, DeckId, DeckList, DiceCurve, DuelMode, DuelSetup, FirstHand,
-    PhaseTimers, PveRule, ReserveCard, RuleId, SeatKind, SeatSetup, SetupError,
+    CardCatalog, CardId, Controller, DeckId, DeckList, DiceCurve, DieFace, DuelMode, DuelSetup,
+    Element, FirstHand, FixedRoll, PhaseTimers, PveRule, ReserveCard, RuleId, SeatKind, SeatSetup,
+    SetupError,
 };
 use open_shen_resources::{GcgDiceCurve, GcgFestivalMode, GcgGameRow, GcgInitHand, GcgTables};
 use open_shen_transport::ServerId;
@@ -15,6 +16,9 @@ use super::think::ThinkTimes;
 use super::wire::SeatShow;
 use crate::config::GcgConfig;
 
+const TUTORIAL_1_1: u32 = 30_101;
+const TUTORIAL_1_2: u32 = 30_102;
+const TUTORIAL_1_4: u32 = 30_104;
 /// Omnipotent Guide's mode card. Its skill fixes each roll to eight Omni.
 const OMNIPOTENT_GUIDE: CardId = CardId(510_101);
 /// Practice's combat status: the first card each round costs 2 less.
@@ -82,6 +86,7 @@ pub(crate) fn plan(
 
             let (seat, show, mut setup) = player_seat(one, sender)?;
             setup.opening = preset_opening(game);
+            setup.fixed_rolls = guide_rolls(game.id);
 
             [(seat, show, setup), ai]
         }
@@ -294,6 +299,42 @@ fn duel_mode(game: &GcgGameRow) -> Result<DuelMode, Retcode> {
     })
 }
 
+/// A guide game's dice, inferred from its client tutorial, which takes no others.
+///
+/// Dice its steps never name are a guess.
+fn guide_rolls(game: u32) -> Vec<FixedRoll> {
+    const OMNI: DieFace = DieFace::Omni;
+    const CRYO: DieFace = DieFace::Of(Element::Cryo);
+    const HYDRO: DieFace = DieFace::Of(Element::Hydro);
+    const PYRO: DieFace = DieFace::Of(Element::Pyro);
+    const ELECTRO: DieFace = DieFace::Of(Element::Electro);
+    const ANEMO: DieFace = DieFace::Of(Element::Anemo);
+    const GEO: DieFace = DieFace::Of(Element::Geo);
+    const DENDRO: DieFace = DieFace::Of(Element::Dendro);
+
+    match game {
+        TUTORIAL_1_1 => vec![
+            FixedRoll {
+                roll: vec![PYRO, PYRO, PYRO, PYRO, OMNI, OMNI, CRYO, ELECTRO],
+                reroll: Vec::new(),
+            },
+            FixedRoll {
+                roll: vec![PYRO, HYDRO, ELECTRO, ELECTRO, GEO, GEO, GEO, DENDRO],
+                reroll: vec![PYRO, PYRO, HYDRO, HYDRO, OMNI, OMNI, CRYO],
+            },
+        ],
+        TUTORIAL_1_2 => vec![FixedRoll {
+            roll: vec![CRYO, CRYO, ELECTRO, ELECTRO, GEO, GEO, DENDRO, DENDRO],
+            reroll: vec![CRYO, HYDRO, PYRO, PYRO, OMNI, ELECTRO],
+        }],
+        TUTORIAL_1_4 => vec![FixedRoll {
+            roll: vec![DENDRO, DENDRO, DENDRO, GEO, GEO, ANEMO, ANEMO, HYDRO],
+            reroll: vec![HYDRO, ELECTRO, GEO, GEO, DENDRO, DENDRO, ANEMO, ANEMO],
+        }],
+        _ => Vec::new(),
+    }
+}
+
 /// The game's `initHand`.
 ///
 /// The player is the first seat.
@@ -340,6 +381,7 @@ fn player_setup(player: &GcgPlayerData) -> SeatSetup {
         pve_rule: None,
         reserve: Vec::new(),
         opening: None,
+        fixed_rolls: Vec::new(),
     }
 }
 
@@ -354,6 +396,7 @@ fn fixed(deck: DeckList) -> SeatSetup {
         pve_rule: None,
         reserve: Vec::new(),
         opening: None,
+        fixed_rolls: Vec::new(),
     }
 }
 
@@ -851,6 +894,69 @@ mod tests {
             ..DuelMode::default()
         };
         assert_eq!(mode, Ok(expected));
+    }
+
+    /// `GCGDiceSideType` values, as the client's tutorial scripts write them.
+    struct TutorialRound {
+        rerolled: &'static [u32],
+        spent: &'static [u32],
+    }
+
+    fn take(held: &mut Vec<u32>, sides: &[u32]) {
+        for side in sides {
+            let index = held.iter().position(|die| die == side);
+            held.remove(index.unwrap_or_else(|| panic!("no die {side} in {held:?}")));
+        }
+    }
+
+    fn assert_dice_allow(game: u32, rounds: &[TutorialRound]) {
+        let sides =
+            |faces: &[DieFace]| -> Vec<u32> { faces.iter().map(|face| face.wire()).collect() };
+        let rolls = guide_rolls(game);
+        assert_eq!(rolls.len(), rounds.len());
+
+        for (fixed, round) in rolls.iter().zip(rounds) {
+            let mut held = sides(&fixed.roll);
+            assert_eq!(held.len(), 8);
+            assert_eq!(fixed.reroll.len(), round.rerolled.len());
+
+            take(&mut held, round.rerolled);
+            held.extend(sides(&fixed.reroll));
+            take(&mut held, round.spent);
+        }
+    }
+
+    #[test]
+    fn a_guide_game_s_dice_allow_every_step_of_its_tutorial() {
+        let first = [
+            TutorialRound { rerolled: &[], spent: &[3, 3, 3, 3, 8, 8] },
+            TutorialRound {
+                rerolled: &[2, 4, 4, 5, 5, 5, 6],
+                spent: &[3, 2, 2, 3, 3, 8, 8],
+            },
+        ];
+        let second = [TutorialRound {
+            rerolled: &[4, 4, 5, 5, 6, 6],
+            spent: &[1, 1, 1, 2, 3, 3, 8],
+        }];
+        let fourth = [TutorialRound {
+            rerolled: &[6, 6, 6, 5, 5, 7, 7, 2],
+            spent: &[2, 4, 5, 5, 6, 6, 7, 7],
+        }];
+
+        assert_dice_allow(TUTORIAL_1_1, &first);
+        assert_dice_allow(TUTORIAL_1_2, &second);
+        assert_dice_allow(TUTORIAL_1_4, &fourth);
+    }
+
+    #[test]
+    fn a_guide_game_s_dice_go_to_the_player_s_side_only() {
+        let guide = request(TUTORIAL_1_2, vec![player(1)]);
+
+        let setup = planned(&guide, &GcgConfig::default()).unwrap().setup;
+
+        let rolls = setup.seats.map(|seat| seat.fixed_rolls);
+        assert_eq!(rolls, [guide_rolls(TUTORIAL_1_2), Vec::new()]);
     }
 
     #[test]
