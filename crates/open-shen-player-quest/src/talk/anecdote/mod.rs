@@ -468,7 +468,7 @@ mod tests {
     fn deleted(id: u32, reason: wire::AnecdoteDeleteReason) -> wire::AnecdoteDelNotify {
         wire::AnecdoteDelNotify {
             anecdote_id_list: vec![id],
-            reason: reason.into(),
+            reason,
             ..Default::default()
         }
     }
