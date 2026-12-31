@@ -1016,6 +1016,7 @@ pub(crate) mod tests {
             hp_override: Vec::new(),
             pve_rule: None,
             reserve: Vec::new(),
+            opening: None,
         }
     }
 

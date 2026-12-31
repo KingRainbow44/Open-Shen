@@ -41,6 +41,7 @@ fn seat(deck: DeckList, hp_override: Vec<u32>, pve_rule: Option<PveRule>) -> Sea
         hp_override,
         pve_rule,
         reserve: Vec::new(),
+        opening: None,
     }
 }
 

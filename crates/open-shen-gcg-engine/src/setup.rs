@@ -45,6 +45,10 @@ pub struct SeatSetup {
     ///
     /// Empty for a seat with no deck.
     pub reserve: Vec<ReserveCard>,
+    /// The slot of the character the game opens this side with.
+    ///
+    /// `None` leaves the choice to the side.
+    pub opening: Option<usize>,
 }
 
 /// A reserve entry.
