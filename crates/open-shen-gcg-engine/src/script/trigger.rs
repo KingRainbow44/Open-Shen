@@ -418,14 +418,16 @@ impl Duel {
             actions.push(Action::Consume { card, count: trigger.consume });
         }
 
-        // The client animates a card's skill only between its `UseSkill` and `UseSkillEnd`.
-        // A character's skill sends its own pair, which must not sit inside the card's.
+        // Frames can't nest, and a card played for free can make a character use a skill too.
         let character_acts = trigger.then.iter().any(|effect| {
             matches!(
                 effect,
-                Effect::UseSkill { .. } | Effect::UseNormalAttack { .. }
+                Effect::UseSkill { .. }
+                    | Effect::UseNormalAttack { .. }
+                    | Effect::PlayHighest { .. }
             )
         });
+        // The client only animates a card between its `UseSkill` and `UseSkillEnd`.
         if !trigger.then.is_empty() && !character_acts && !self.skill_open && self.in_play(card) {
             self.open_skill(card, skill);
             actions.push(Action::CardSkillEnd { card, skill });
@@ -1570,6 +1572,32 @@ mod tests {
 
         let frames = skill_frames(&packs);
         assert_eq!(frames, [("use", 11012), ("hit", 11012), ("end", 11012)]);
+    }
+
+    #[test]
+    fn a_card_that_plays_another_for_free_opens_no_frame_around_a_character_s_skill() {
+        let plays = r#""usage": {"count": 1}, "triggers": [{"point": "EndPhase", "consume": 1,
+            "then": [{"type": "PlayHighest"}]}]"#;
+        let acts = format!(
+            r#""on_use": [{{"type": "UseSkill", "skill": 11012, "by": {}}}]"#,
+            TestCatalog::deck().characters[0].0
+        );
+        let tests = with_card(CardCatalog::for_tests(), CARD, GcgCardType::State, plays);
+        let catalog = with_card(tests, OTHER, GcgCardType::Event, &acts).build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        create(&mut duel, &catalog, Controller::A, CARD, ON_CHARACTER);
+        let free = duel.add_card(CardId(OTHER), Controller::A, Zone::Hand);
+        duel.fields[0].hand = vec![free];
+
+        let packs = pass_round(&catalog, &mut duel);
+
+        let kinds: Vec<&str> = skill_frames(&packs).iter().map(|(kind, _)| *kind).collect();
+        assert_eq!(duel.cards[&free].zone, Zone::Removed);
+        assert!(
+            !kinds.windows(2).any(|pair| pair == ["use", "use"]),
+            "{kinds:?}"
+        );
+        assert!(kinds.contains(&"hit"), "{kinds:?}");
     }
 
     #[test]

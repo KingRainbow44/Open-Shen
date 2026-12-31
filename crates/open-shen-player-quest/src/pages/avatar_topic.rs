@@ -13,7 +13,6 @@ use crate::{api, tables};
 /// Starts a character's quest from its menu.
 ///
 /// The client sends unlock type 1 from Witch's Homework, 2 from Witch's Revelation.
-/// The type is not checked.
 pub(crate) fn on_start(
     world: &mut World,
     ctx: &HandlerCtx,

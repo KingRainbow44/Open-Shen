@@ -50,7 +50,9 @@ pub struct SeatSetup {
     ///
     /// `None` leaves the choice to the side.
     pub opening: Option<usize>,
-    /// This side's dice from round 1 on; later rounds are random.
+    /// This side's scripted dice, one entry per round from round 1.
+    ///
+    /// Later rounds are random.
     pub fixed_rolls: Vec<FixedRoll>,
 }
 
@@ -123,7 +125,9 @@ pub struct PhaseTimers {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct FixedRoll {
     pub roll: Vec<DieFace>,
-    /// For the rerolled dice in order; any past its end stay random.
+    /// For the rerolled dice in order.
+    ///
+    /// Any past its end stay random.
     pub reroll: Vec<DieFace>,
 }
 
