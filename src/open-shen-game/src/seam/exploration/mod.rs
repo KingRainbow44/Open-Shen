@@ -1993,20 +1993,21 @@ mod tests {
     use open_shen_player_core::dungeon_records::count_boss_chest_take;
     use open_shen_player_quest::daily::DailyTasks;
     use open_shen_proto::game::{
-        DeathZoneInfoNotify, GroupLinkAllNotify, InvestigationQuestDailyNotify,
-        RegionalPlayInfoNotify, WorldAllRoutineTypeNotify, WorldOwnerBlossomBriefInfoNotify,
-        WorldOwnerDailyTaskNotify,
+        DeathZoneInfoNotify, GroupLinkAllNotify, InvestigationQuestDailyNotify, MaterialHintNotify,
+        MaterialHintReq, RegionalPlayInfoNotify, WorldAllRoutineTypeNotify,
+        WorldOwnerBlossomBriefInfoNotify, WorldOwnerDailyTaskNotify,
     };
     use open_shen_resources::{
-        AbilityTables, AreaPolygon, AvatarTables, CityLevelupAction, CityLevelupRow, CityRow,
-        CommonPolygon, CommonPolygons, DeathZoneConfig, DropTables, DungeonTables,
-        ExplorationTables, GadgetRow, GadgetTables, GroupLinksBundleRow, HuntingClueGatherRow,
-        HuntingClueMonsterRow, HuntingGroupRow, ItemTables, MonsterRow, MonsterTables, PolygonKind,
-        QuestTables, RefreshPolicyRow, RefreshType, RegionalPlayConfig, RegionalPlayConfigs,
-        RegionalPlayType, ResourcePack, SceneRow, SceneTables, Table, WatcherTables, WeaponTables,
-        WorldAreaAction,
+        AbilityTables, AnimalEntity, AreaPolygon, AvatarTables, CityLevelupAction, CityLevelupRow,
+        CityRow, CommonPolygon, CommonPolygons, DeathZoneConfig, DropTables, DungeonTables,
+        EnvAnimalGatherRow, ExplorationTables, GadgetRow, GadgetTables, GroupLinksBundleRow,
+        HuntingClueGatherRow, HuntingClueMonsterRow, HuntingGroupRow, ItemTables, MonsterRow,
+        MonsterTables, PolygonKind, QuestTables, RefreshPolicyRow, RefreshType, RegionalPlayConfig,
+        RegionalPlayConfigs, RegionalPlayType, ResourcePack, SceneRow, SceneTables, Table,
+        WatcherTables, WeaponTables, WidgetTables, WorldAreaAction,
     };
-    use open_shen_types::{SceneType, UnixMillis, Vec2};
+    use open_shen_types::{ClientSeq, ItemCount, ItemId, SceneType, UnixMillis, Vec2};
+    use open_shen_world_gadget::interact::EnvAnimalCaught;
     use open_shen_world_gadget::kill_monster;
     use open_shen_world_group::api::member;
     use open_shen_world_group::group::GroupOrigin;
@@ -2022,6 +2023,7 @@ mod tests {
     use open_shen_world_scene::world::{OwnedWorld, SceneLocation};
 
     use super::*;
+    use crate::preset::sought_members;
 
     const OWNER: Uid = Uid(1);
     const GUEST: Uid = Uid(2);
@@ -2038,6 +2040,8 @@ mod tests {
     /// Holds the camp's block `area`.
     const CAMP_CITY: CityId = CityId(1);
     const HILI: MonsterId = MonsterId(21010101);
+    /// What the pack's animal row has a catch of `HILI` give.
+    const ANIMAL_ITEM: ItemId = ItemId(101225);
     /// In the camp's second suite, which the first load leaves unspawned.
     const LATE_HILI: ConfigId = ConfigId(2);
     const AREA: u32 = 1;
@@ -2166,8 +2170,16 @@ suites = {
             ..MonsterRow::default()
         };
 
+        let animal = EnvAnimalGatherRow {
+            animal_id: HILI.0,
+            entity_type: AnimalEntity::Monster,
+            gather_items: vec![ItemCount { item: ANIMAL_ITEM, count: 1 }],
+            ..EnvAnimalGatherRow::default()
+        };
+
         pack.set_monster(MonsterTables {
             monsters: Table::from_rows("monsters", vec![hili]).unwrap(),
+            env_animal_gathers: Table::from_rows("animals", vec![animal]).unwrap(),
             ..MonsterTables::default()
         });
 
@@ -2200,6 +2212,7 @@ suites = {
         });
 
         pack.set_watcher(WatcherTables::default());
+        pack.set_widget(WidgetTables::default());
         pack.set_quest(QuestTables::default());
 
         pack
@@ -2235,6 +2248,7 @@ suites = {
         levels.gadgets.insert(INACTIVE_WIND, normal);
         levels.gadgets.insert(ACTIVE_WIND, normal);
         levels.monsters.insert(HILI, normal);
+        levels.sought = sought_members(&pack());
         let config = GroupLoadConfig::default();
 
         load_scene_scripts(
@@ -2272,6 +2286,7 @@ suites = {
             let mut registrar = Registrar::new();
             registrar.add(open_shen_script_world_gadget::PLUGIN);
             registrar.add(open_shen_feature_exploration::PLUGIN);
+            material_hint::register(&mut registrar);
             let registry = Arc::new(registrar.finish().unwrap());
             let init = WorldInit {
                 owner: OWNER,
@@ -2344,6 +2359,33 @@ suites = {
                 config_id: CHEST_CONFIG,
             };
             chest_opened(&mut self.world, &opened);
+        }
+
+        /// The owner tracks an item; answers each marked area's count.
+        fn track(&mut self, item: ItemId) -> Vec<u32> {
+            self.world.resource_mut::<Outbox>().take();
+            let ctx = HandlerCtx {
+                uid: OWNER,
+                player: self.owner,
+                client_seq: ClientSeq(1),
+                sent_ms: None,
+            };
+            let req = MaterialHintReq { item_id: item.0, ..MaterialHintReq::default() };
+            material_hint::on_material_hint(&mut self.world, &ctx, req);
+
+            self.marked()
+        }
+
+        /// The areas of the one hint sent, as how many each still holds.
+        fn marked(&mut self) -> Vec<u32> {
+            let sent = self.world.resource_mut::<Outbox>().take();
+            let mut hints = sent
+                .into_iter()
+                .filter_map(|sent| MaterialHintNotify::try_from(sent.packet).ok());
+            let hint = hints.next().expect("a hint is sent");
+            assert!(hints.next().is_none());
+
+            hint.hints.iter().map(|area| area.collectible).collect()
         }
 
         fn gather(&mut self, uid: Uid) {
@@ -2596,6 +2638,64 @@ suites = {
         assert!(!unloaded.is_alive);
         let next = loaded + u64::from(REFRESH_SECS);
         assert_eq!(u64::from(unloaded.next_refresh_secs), next);
+    }
+
+    #[test]
+    fn go_to_collect_marks_an_animal_that_stands_until_its_catch() {
+        let mut harness = Harness::new();
+        let marked = harness.track(ANIMAL_ITEM);
+        let caught = EnvAnimalCaught {
+            uid: OWNER,
+            animal_id: HILI.0,
+            group_id: CAMP,
+            config_id: ConfigId(1),
+        };
+        material_hint::on_animal_caught(&mut harness.world, &caught);
+
+        assert_eq!(marked, [1]);
+        assert!(harness.marked().is_empty());
+    }
+
+    #[test]
+    fn go_to_collect_drops_a_killed_animal_whoever_killed_it() {
+        let mut harness = Harness::new();
+        let marked = harness.track(ANIMAL_ITEM);
+        let animal = member(
+            &harness.world,
+            harness.camp,
+            MemberKind::Monster,
+            ConfigId(1),
+        );
+        kill_monster(&mut harness.world, animal.unwrap(), Some(GUEST));
+        harness.settle();
+
+        assert_eq!(marked, [1]);
+        assert!(harness.marked().is_empty());
+    }
+
+    #[test]
+    fn go_to_collect_marks_a_caught_animal_again_once_its_group_is_due() {
+        let mut harness = Harness::new();
+        let animal = member(
+            &harness.world,
+            harness.camp,
+            MemberKind::Monster,
+            ConfigId(1),
+        );
+        kill_monster(&mut harness.world, animal.unwrap(), Some(OWNER));
+        harness.settle();
+        unload_group(&mut harness.world, harness.camp, UnloadReason::OutOfRange);
+        harness.settle();
+        let before = harness.track(ANIMAL_ITEM);
+
+        let mut clock = harness.world.resource_mut::<WallClock>();
+        let due = clock
+            .now()
+            .saturating_add(Duration::from_secs(u64::from(REFRESH_SECS)));
+        clock.set(due);
+
+        assert!(before.is_empty());
+        assert_eq!(harness.track(ANIMAL_ITEM), [1]);
     }
 
     #[test]

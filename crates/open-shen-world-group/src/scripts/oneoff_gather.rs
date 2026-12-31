@@ -101,7 +101,7 @@ pub fn dead_oneoff_gadgets(world: &World, scene: SceneId, group: GroupId) -> BTr
 
 /// Which of a group's dead lists a read takes.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Deaths {
+pub(super) enum Deaths {
     Oneoff,
     Any,
 }
@@ -149,8 +149,12 @@ pub(super) fn saved_state(
 }
 
 /// Dead, or a chest opened.
-pub(super) fn saved_gone(bin: &GroupStateCompBin, kind: MemberKind) -> BTreeSet<ConfigId> {
-    let mut gone = saved_dead(bin, Deaths::Any, kind);
+pub(super) fn saved_gone(
+    bin: &GroupStateCompBin,
+    deaths: Deaths,
+    kind: MemberKind,
+) -> BTreeSet<ConfigId> {
+    let mut gone = saved_dead(bin, deaths, kind);
     if kind == MemberKind::Gadget {
         gone.extend(bin.opened_chests.iter().copied().map(ConfigId));
     }

@@ -16,7 +16,9 @@ use open_shen_player_core::basic::profile::audit::AuditRules;
 use open_shen_player_core::item::{BagOverrides, LegendaryKeyLimit, Limit};
 use open_shen_player_core::team::TeamLimits;
 use open_shen_player_quest::{QuestConfig, QuestExecFailures, QuestScripts};
-use open_shen_resources::{Area, GadgetRow, MonsterRow, ResourcePack, SceneMetaScript, VisionRows};
+use open_shen_resources::{
+    AnimalEntity, Area, GadgetRow, MonsterRow, ResourcePack, SceneMetaScript, VisionRows,
+};
 use open_shen_types::SceneId;
 use open_shen_world_ability::AbilityConfig;
 use open_shen_world_combat::{CombatConfig, CombatLimits};
@@ -467,15 +469,18 @@ pub fn member_levels<'a>(
     levels
 }
 
-/// What a page or gadget asks the world for by id: compass targets and Local Legends.
+/// What a page or gadget asks the world for by id: compass targets, Local Legends and animals.
 pub fn sought_members(data: &ResourcePack) -> BTreeSet<(MemberKind, u32)> {
     let gadgets = data.widget().sought_gadgets().into_iter();
     let legends = data.watcher().local_legends.iter();
-    let monsters = legends.flat_map(|legend| legend.monster_id_list.iter());
+    let legends = legends.flat_map(|legend| legend.monster_id_list.iter());
+    let animals = data.monster().env_animal_gathers.iter();
+    let animals = animals.filter(|animal| animal.entity_type == AnimalEntity::Monster);
 
     gadgets
         .map(|gadget| (MemberKind::Gadget, gadget.0))
-        .chain(monsters.map(|monster| (MemberKind::Monster, monster.0)))
+        .chain(legends.map(|monster| (MemberKind::Monster, monster.0)))
+        .chain(animals.map(|animal| (MemberKind::Monster, animal.animal_id)))
         .collect()
 }
 

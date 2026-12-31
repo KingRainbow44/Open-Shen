@@ -1,14 +1,21 @@
 //! "Go to collect": the item a player tracks, and the areas their map marks for it.
 
+use std::collections::BTreeSet;
+
 use open_shen_ecs::prelude::*;
 use open_shen_feature_exploration::material_hint::{Spot, TrackedSpecialty};
 use open_shen_proto::game::{
     MaterialHint, MaterialHintNotify, MaterialHintReq, MaterialHintRsp, VectorPlane,
 };
-use open_shen_types::{GroupId, ItemId, SceneId, Uid, Vec2};
+use open_shen_resources::AnimalEntity;
+use open_shen_types::{ConfigId, GroupId, ItemId, SceneId, Uid, Vec2};
+use open_shen_world_gadget::MonsterDied;
 use open_shen_world_gadget::gather::Gathered;
-use open_shen_world_group::scripts::SceneScripts;
+use open_shen_world_gadget::interact::EnvAnimalCaught;
+use open_shen_world_group::group::MemberKind;
 use open_shen_world_group::scripts::oneoff_gather::dead_gadgets;
+use open_shen_world_group::scripts::sought::Standing;
+use open_shen_world_group::scripts::{SceneGroups, SceneScripts};
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::entity::Transform;
 use open_shen_world_scene::team::current_avatar;
@@ -21,10 +28,16 @@ const MAIN_WORLD: SceneId = SceneId(3);
 pub(in crate::seam) fn register(r: &mut Registrar) {
     r.on_request(on_material_hint);
     r.on_event(on_gathered);
+    r.on_event(on_animal_caught);
+    r.on_event(on_animal_killed);
 }
 
 /// The client sends its tracked item again at each scene entry, 0 for none or to stop.
-fn on_material_hint(world: &mut World, ctx: &HandlerCtx, req: MaterialHintReq) -> MaterialHintRsp {
+pub(super) fn on_material_hint(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: MaterialHintReq,
+) -> MaterialHintRsp {
     let rsp = MaterialHintRsp {
         client_params: req.client_params.clone(),
         ..MaterialHintRsp::default()
@@ -65,9 +78,26 @@ fn on_material_hint(world: &mut World, ctx: &HandlerCtx, req: MaterialHintReq) -
     rsp
 }
 
-/// A pick in a marked area lowers its count, and the last one there marks the next area.
 fn on_gathered(world: &mut World, event: &Gathered) {
-    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+    collected(world, event.uid, event.group_id, event.config_id);
+}
+
+pub(super) fn on_animal_caught(world: &mut World, event: &EnvAnimalCaught) {
+    collected(world, event.uid, event.group_id, event.config_id);
+}
+
+/// A dead animal is gone for everyone in its world, not only for who killed it.
+fn on_animal_killed(world: &mut World, event: &MonsterDied) {
+    let players = world.resource::<PlayerIndex>().iter();
+    let uids: Vec<Uid> = players.map(|(uid, _)| uid).collect();
+    for uid in uids {
+        collected(world, uid, event.group_id, event.config_id);
+    }
+}
+
+/// A pick in a marked area lowers its count, and the last one there marks the next area.
+fn collected(world: &mut World, uid: Uid, group: GroupId, config: ConfigId) {
+    let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
         return;
     };
 
@@ -75,13 +105,15 @@ fn on_gathered(world: &mut World, event: &Gathered) {
         return;
     };
 
-    if !tracked.pick(event.group_id, event.config_id) {
+    if !tracked.pick(group, config) {
         return;
     }
 
-    let spots = spots(world, tracked.scene, tracked.item).unwrap_or_default();
+    let mut spots = spots(world, tracked.scene, tracked.item).unwrap_or_default();
+    // A killed animal still stands while its death is told.
+    spots.retain(|spot| (spot.group, spot.config) != (group, config));
     tracked.refill(from(world, player), &spots);
-    notify(world, event.uid, &tracked);
+    notify(world, uid, &tracked);
     world.entity_mut(player).insert(tracked);
 }
 
@@ -113,7 +145,7 @@ fn scene_to_mark(
         .unwrap_or((MAIN_WORLD, Vec::new()))
 }
 
-/// The item's gather points in the scene that are not picked, `None` where it never grows.
+/// Where the item can be had in the scene now, `None` where it never grows or lives.
 fn spots(world: &World, scene: SceneId, item: ItemId) -> Option<Vec<Spot>> {
     if !is_player_scene(world, scene) {
         return None;
@@ -125,6 +157,22 @@ fn spots(world: &World, scene: SceneId, item: ItemId) -> Option<Vec<Spot>> {
         .get(&scene)
         .cloned()?;
 
+    let points = points_left(world, scene, &groups, item);
+    let animals = animals_left(world, scene, &groups, item);
+    if points.is_none() && animals.is_none() {
+        return None;
+    }
+
+    Some(points.into_iter().chain(animals).flatten().collect())
+}
+
+/// The item's gather points that are not picked, `None` without any.
+fn points_left(
+    world: &World,
+    scene: SceneId,
+    groups: &SceneGroups,
+    item: ItemId,
+) -> Option<Vec<Spot>> {
     let data = &world.resource::<GameData>().0;
     let mut spots: Vec<Spot> = data
         .gadget()
@@ -153,6 +201,43 @@ fn spots(world: &World, scene: SceneId, item: ItemId) -> Option<Vec<Spot>> {
     });
 
     Some(spots)
+}
+
+/// The animals a catch gives the item for that stand now, `None` without any in the scripts.
+///
+/// A dynamic group's are left out, as its gather points are.
+fn animals_left(
+    world: &World,
+    scene: SceneId,
+    groups: &SceneGroups,
+    item: ItemId,
+) -> Option<Vec<Spot>> {
+    let data = &world.resource::<GameData>().0;
+    let givers: BTreeSet<u32> = data
+        .monster()
+        .env_animal_gathers
+        .iter()
+        .filter(|row| row.entity_type == AnimalEntity::Monster)
+        .filter(|row| row.gather_items.iter().any(|given| given.item == item))
+        .map(|row| row.animal_id)
+        .collect();
+
+    let mut placed = groups
+        .sought
+        .iter()
+        .filter(|member| member.kind == MemberKind::Monster && !member.is_dynamic)
+        .filter(|member| givers.contains(&member.id))
+        .peekable();
+    placed.peek()?;
+
+    let standing = placed.filter(|member| matches!(member.standing(world, scene), Standing::Up(_)));
+    let spots = standing.map(|member| Spot {
+        group: member.group,
+        config: member.config,
+        pos: member.pos.xz(),
+    });
+
+    Some(spots.collect())
 }
 
 fn from(world: &World, player: Entity) -> Vec2 {

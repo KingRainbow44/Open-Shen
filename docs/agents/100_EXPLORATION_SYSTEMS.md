@@ -121,7 +121,12 @@ is shared with 60-odd dungeon and activity groups, so it is not edited.
 5. **Go Collect** (feature-exploration): `MaterialHintReq` answered by `MaterialHintRsp` and
    `MaterialHintNotify` with up to three circles over the item's living gather points; a pick
    lowers the count and an emptied circle moves on. Item 0 stops. Unit tests on the clustering.
-   Waits on the protocol names.
+   Waits on the protocol names. An item an animal gives (`env_animal_gathers`, entity type Monster)
+   takes its spots from the scripts' monsters through `SceneGroups::sought`, whose `Standing` leaves
+   out the dead and what no current suite spawns. `EnvAnimalCaught` carries the group and config, so
+   a catch counts like a pick. A saved group past its `refresh_id` policy reads as its next load
+   leaves it, so the animals of a day before are back. Tests on the standing, the event and the hint;
+   the circles are an in-game check.
 6. **World bosses** (world-gadget, world-group, pack): a boss blossom's end brings its group back
    after a configured delay; the newer groups get a blossom and a refresh entry in the pack.
 7. **Moth rings** (as 2): the built-in summons vehicle 45003201 at the caller and seats them.
@@ -188,3 +193,5 @@ client's own ability already sends. No vehicle rule was added to the stamina tim
 - [12-30-2026] Arc lights are open while their gadget stands (WLD-476). A light the 7.3 client isn't told
   about stays shut: 74 of the 76 that name a gadget. It polls that every frame of a flight and lets go of
   whoever is on a light that shuts, so an unloading group shuts none.
+- [12-30-2026] Go Collect marks animals too (FEA-433): Scarab, Subdetection Unit, Etherwing Moth and every
+  other item a scripted animal gives. A gather point's own respawn still shows only once its group loads.

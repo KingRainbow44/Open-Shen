@@ -76,7 +76,7 @@ mod tests {
     use open_shen_proto::game::{
         DropHintNotify, LifeStateChangeNotify, SceneEntityDisappearNotify, VisionType,
     };
-    use open_shen_types::{ConfigId, GadgetId, ItemCount, LifeState, MonsterId, Vec3};
+    use open_shen_types::{ConfigId, GadgetId, GroupId, ItemCount, LifeState, MonsterId, Vec3};
     use open_shen_world_group::group::{Group, MemberKind};
     use open_shen_world_group::load::{UnloadReason, unload_group};
     use open_shen_world_group::records::GroupRecords;
@@ -174,13 +174,18 @@ mod tests {
     }
 
     #[test]
-    fn a_caught_env_animal_tells_its_catcher_its_monster_id() {
+    fn a_caught_env_animal_tells_its_catcher_its_monster_id_and_place() {
         let (mut harness, _, lizard) = loaded(LIZARD);
         let planned = try_catch(&harness, lizard, InteractOp::Finish).unwrap();
         interact::apply(&mut harness.world, planned);
         harness.settle();
 
-        let caught = EnvAnimalCaught { uid: OWNER, animal_id: LIZARD.0 };
+        let caught = EnvAnimalCaught {
+            uid: OWNER,
+            animal_id: LIZARD.0,
+            group_id: GroupId(7),
+            config_id: ConfigId(1),
+        };
         assert_eq!(harness.events::<EnvAnimalCaught>(), [caught]);
     }
 

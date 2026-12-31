@@ -224,6 +224,9 @@ pub struct EnvAnimalCaught {
     pub uid: Uid,
     /// The gadget id, or the monster id for a monster env animal.
     pub animal_id: u32,
+    /// 0 outside any group, as is `config_id`.
+    pub group_id: GroupId,
+    pub config_id: ConfigId,
 }
 
 impl Event for EnvAnimalCaught {}
@@ -456,7 +459,7 @@ pub fn apply(world: &mut World, plan: InteractPlan) -> InteractApplied {
     let interact_id = world
         .get::<Gadget>(gadget)
         .and_then(|held| held.interact_id);
-    let caught = caught(world, &plan);
+    let caught = caught(world, &plan, from);
     // Env animal comps hint the items before the death.
     if caught.is_some() {
         gather::hint_drop(world, gadget, plan.uid, plan.reward.items());
@@ -511,7 +514,7 @@ pub fn apply(world: &mut World, plan: InteractPlan) -> InteractApplied {
 }
 
 /// Read before the capture, which despawns a monster env animal.
-fn caught(world: &World, plan: &InteractPlan) -> Option<EnvAnimalCaught> {
+fn caught(world: &World, plan: &InteractPlan, from: Option<FromGroup>) -> Option<EnvAnimalCaught> {
     if plan.effect != InteractEffect::Capture {
         return None;
     }
@@ -521,7 +524,12 @@ fn caught(world: &World, plan: &InteractPlan) -> Option<EnvAnimalCaught> {
         _ => return None,
     };
 
-    Some(EnvAnimalCaught { uid: plan.uid, animal_id })
+    Some(EnvAnimalCaught {
+        uid: plan.uid,
+        animal_id,
+        group_id: from.map_or(GroupId(0), |from| from.group_id),
+        config_id: from.map_or(ConfigId(0), |from| from.config_id),
+    })
 }
 
 pub(crate) fn kind_of(world: &World, gadget: Entity) -> InteractKind {

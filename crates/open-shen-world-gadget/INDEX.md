@@ -266,7 +266,7 @@ monster weapons and the monster death pipeline.
 - `src/interact/mod.rs`: `InteractPlan`, `plan` and `apply`, the two halves of 032's
   `GadgetInteractReq`, `reachable` (the visibility and distance checks alone, for the seam's
   statue and blossom chest paths), `GadgetInteracted` (with the script's interact row) and
-  `EnvAnimalCaught` (a finished env animal catch, the gadget or monster id); a
+  `EnvAnimalCaught` (a finished env animal catch, the gadget or monster id, its group and config); a
   monster target goes to `monster/env_animal.rs`, a gadget env animal to `env_animal/gadget.rs`, and
   a
   trifle plans its pickup (`PickItem`) with no distance check; a quest gadget (`QuestGadget`) dies on a `Finish`, out of its group, and its

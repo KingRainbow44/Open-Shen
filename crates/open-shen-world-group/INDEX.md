@@ -168,7 +168,8 @@ and the save parts.
   dead one-off gadgets, from its loaded `GroupRecords` or its saved state in the block store)
   and `dead_gadgets` (the same with the gadgets dead but not one-off).
 - `src/scripts/sought.rs`: `SoughtMember`, each gadget or monster of a scene a page or gadget asks for by
-  id (`MemberLevels::sought`), and its `Standing`: up, hidden or gone, from the loaded group, its save or
+  id (`MemberLevels::sought`), and its `Standing`: up, hidden or gone, from the loaded group, its save
+  (as its next load leaves it, once its refresh is due) or
   its first suite.
 - `src/scripts/timer.rs`: `ScriptTimers`, group timers and millisecond time axes on the scene clock.
 - `src/scripts/vm.rs`: `ScriptInputs`, `ScriptVm`, `CurrentCall` (with its trigger), `VmInstallers`,

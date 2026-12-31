@@ -359,7 +359,7 @@ mod tests {
         SceneEntityDisappearNotify,
     };
     use open_shen_resources::ConstValueRow;
-    use open_shen_types::{ConfigId, ItemCount};
+    use open_shen_types::{ConfigId, GroupId, ItemCount};
     use open_shen_world_group::group::MemberKind;
     use open_shen_world_group::records::GroupRecords;
 
@@ -669,7 +669,12 @@ mod tests {
         interact::apply(&mut fixture.harness.world, planned);
         fixture.harness.settle();
 
-        let caught = EnvAnimalCaught { uid: OWNER, animal_id: BUTTERFLY.0 };
+        let caught = EnvAnimalCaught {
+            uid: OWNER,
+            animal_id: BUTTERFLY.0,
+            group_id: GroupId(7),
+            config_id: ConfigId(1),
+        };
         assert_eq!(fixture.harness.events::<EnvAnimalCaught>(), [caught]);
     }
 

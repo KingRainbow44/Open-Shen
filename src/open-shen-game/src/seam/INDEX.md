@@ -231,8 +231,8 @@ and info hooks, and the moderation callout.
   `natlan::bounty::on_monster_killed`).
 - `exploration/material_hint.rs`: With feature-exploration and world-gadget, "Go to collect":
   `MaterialHintReq` answered with the item's areas in `MaterialHintNotify` (the player's scene, then
-  the main world, another only for an item the main world never grows), sent again as `Gathered`
-  empties them.
+  the main world, another only for an item the main world never grows), from its gather points and
+  the animals that give it, sent again as `Gathered` or `EnvAnimalCaught` empties them.
 - `exploration/mod.rs`: Explore points from `ChestOpened`, `Gathered`, temple `GadgetInteracted` and
   items obtained in an owned domain, `GetInvestigationMonsterReq` (with a group's next refresh,
   loaded or saved, and a boss chest's resin with the weekly boss discount), `InvestigationMonsterUpdateNotify` to a tracker on `MonsterDied` and `GroupsReplaced`,

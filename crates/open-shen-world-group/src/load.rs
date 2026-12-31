@@ -1255,19 +1255,21 @@ fn refresh_expired(world: &World, group: Entity) -> bool {
             .is_none_or(|records| now.saturating_since(records.last_refresh) >= interval);
     }
 
-    let Some(refresh_id) = held.entry.refresh_id else {
-        return false;
-    };
+    let last = world
+        .get::<GroupRecords>(group)
+        .map_or(UnixMillis(0), |records| records.last_refresh);
 
+    policy_expired(world, held.entry.refresh_id, last)
+}
+
+/// Whether the policy of a block entry's `refresh_id` is due again since `last`.
+pub(crate) fn policy_expired(world: &World, refresh_id: Option<u32>, last: UnixMillis) -> bool {
     let data = &world.resource::<GameData>().0;
-    let Some(policy) = data.scene().refresh_policies.get(refresh_id) else {
+    let Some(policy) = refresh_id.and_then(|id| data.scene().refresh_policies.get(id)) else {
         return false;
     };
 
     let secs = |at: UnixMillis| i64::try_from(at.0 / 1000).unwrap_or(i64::MAX);
-    let last = world
-        .get::<GroupRecords>(group)
-        .map_or(0, |records| secs(records.last_refresh));
     let now = secs(world.resource::<WallClock>().now());
     let zone = world
         .get_resource::<RefreshZone>()
@@ -1275,7 +1277,7 @@ fn refresh_expired(world: &World, group: Entity) -> bool {
         .unwrap_or_default();
 
     policy
-        .next_refresh(last, zone.timezone)
+        .next_refresh(secs(last), zone.timezone)
         .is_some_and(|next| now >= next)
 }
 
