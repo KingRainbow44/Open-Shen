@@ -243,7 +243,7 @@ pub struct AvatarTopicRow {
     pub quest_id: QuestId,
     pub avatar_id: AvatarId,
     /// Scrambled in 7.2 and 7.3. No default: a renamed column would let any level pass.
-    #[serde(alias = "OJCKEJLDJPP")]
+    #[serde(alias = "OJCKEJLDJPP", alias = "JJMAPNCNMLH")]
     pub need_avatar_level: u32,
 }
 
@@ -533,6 +533,14 @@ mod tests {
             (row.avatar_id, row.need_avatar_level),
             (AvatarId(10000131), 70)
         );
+    }
+
+    #[test]
+    fn an_avatar_topic_reads_the_level_of_a_released_7_2_pack() {
+        let row = r#"{"JJMAPNCNMLH": 70, "avatarId": 10000131, "questId": 7615901}"#;
+        let row: AvatarTopicRow = serde_json::from_str(row).unwrap();
+
+        assert_eq!(row.need_avatar_level, 70);
     }
 
     #[test]

@@ -11167,6 +11167,7 @@ Crates: player-quest (`notify.rs`, `vars/mod.rs`, `vars/time.rs`, `chapter/mod.r
     `a_topic_of_a_character_not_owned_is_refused`, `a_topic_whose_accept_conds_fail_is_refused`,
     `a_main_outside_the_menus_is_refused`; resources
     `an_avatar_topic_reads_its_quest_and_its_scrambled_level`,
+    `an_avatar_topic_reads_the_level_of_a_released_7_2_pack`,
     `an_avatar_topic_without_its_level_is_refused`
   - partial: the start and its refusals / a quest an older build started too early stays in the log
   - [x] **In-game:** on a 7.3 pack, which has the accept rows of all 19, own Venti (10000022) below level 70

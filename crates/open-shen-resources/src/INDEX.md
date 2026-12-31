@@ -469,7 +469,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   and its quest chapter), `QuickLaunchRow` (`QuestQuickLaunchExcelConfigData`: the step, its main,
   the open state name, the accept cond skip flag, the scrambled 7.2 `NONGFANODMO`, and the scene
   and point, the scrambled 7.2 `KBKANJBFLHG`), `AvatarTopicRow` (`AvatarEnhanceTopicExcelConfigData`: a character's
-  quest and level, the scrambled 7.2 `OJCKEJLDJPP`), `QuestGlobalVarRow` (`groups`, the scrambled 7.2 `HHPODGKCNCF`), `QuestCond` (at least five params, a blank one 0,
+  quest and level, the scrambled `OJCKEJLDJPP` or `JJMAPNCNMLH`), `QuestGlobalVarRow` (`groups`, the scrambled 7.2 `HHPODGKCNCF`), `QuestCond` (at least five params, a blank one 0,
   as official's loader),
   `QuestContent` (`target`, the scrambled 7.2 `param_str`), `QuestExec`, `MainQuestType`,
   `PlayMode`, and `LogicType` with `eval`, official `evaluateLogicComb`, and `excel_name`.
