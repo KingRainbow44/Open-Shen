@@ -79,6 +79,7 @@ message SeatSetupBin
   field 7 fixed_deck bool implicit
   reserved 8
   field 9 reserve ReserveCardBin repeated
+  field 10 opening uint32 implicit
   field 12 pve_rule PveRuleBin implicit
 message SelectOnStageBin
   field 1 character uint32 implicit

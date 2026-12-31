@@ -4435,6 +4435,16 @@ proves; 037 (duel play) and 074 (player side) have their own:
   a skill frame, so their `EFFECT` HP changes are applied and stay as they are; GCG-72 gains an
   unticked check for each. In-game: the GCG-81 Horned Crocodile check is reworded for a rerun,
   not run.
+- [12-26-2026] `fix/gcg-engine-preset-opening`: guide level 30102 could not be finished when the
+  player opened with Diluc. Its 7.3 client script (`GcgGuide_Tutorial_1_2`) has no opening choice
+  step, starts on Kaeya's skill 11032 and then asks for a switch to Diluc. `SeatSetup::opening`
+  (seat bin field 10) now presets a side's opening character: `OnStage` allows only the sides
+  without one, and both characters go on stage together as before. Multi fills it for the player
+  from the game row's `initOnstageCharacterIndex`, a server-only column the pack infers for 30102
+  and 30104 (`079#gcg-game-opening-setup`). `RULES_REVISION` stays as it is, since a stored setup
+  without the field plays as before. Tests seen failing first. In-game on 7.3 (GCG-113): 30102 passed
+  when started from Prince; continuing into 30102 and 30104 passed on 12-31-2026 on 0.1.23 with
+  `fix/gcg-tutorial-guide` and `fix/game-gcg-fresh-table` included.
 - [12-29-2026] PvE intentions are planned, not replayed (`fix/s18-cards`, GCG-68). An opponent with
   rows idled in every round without one, and the other `PVE` games showed no intention.
   `ai/planner.rs` is official `PVEIntentionMgr::genIntention`; a `PVE` game's AI seat always is a
