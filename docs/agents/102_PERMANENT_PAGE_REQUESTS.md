@@ -278,3 +278,5 @@ toasts are in-game checks in the catalogue.
   `a_fight_lowered_as_it_goes_weakens_the_foes_in_sight`; on the real pack
   `the_real_affixes_change_a_foe_by_their_override_rows_and_leave_its_bar_full`. Not run in the game
   (DUN-123, CMB-169).
+- [12-27-2026] `fix/player-quest-avatar-topic-start`: `QuestTables::starts_from_page` is now
+  `page_start_skips_conds`, as a character topic starts from a page but still checks its conds.
