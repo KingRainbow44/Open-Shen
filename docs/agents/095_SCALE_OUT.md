@@ -141,9 +141,9 @@ impl Leases {
 - **Fencing.**
   - A lease is a key `lease.<service>.<partition>` with the bucket's TTL, created with `create`
     and renewed with `update(revision)`. Its revision is the term.
-  - A new owner waits one full ttl after the old lease expired before serving, and an owner that
-    cannot renew within five sixths of its ttl stops serving that partition (half a ttl until
-    12-30, see Progress).
+  - A new owner waits five sixths of a ttl after its claim before serving, as long as an owner that
+    cannot renew goes on serving that partition (one full ttl and half a ttl until 12-30, see
+    Progress).
   - The term travels in replies and in started notices, so a caller drops an answer from an
     older term.
   - State writes are compare-and-set too, so a fenced owner that still writes fails instead of
@@ -1125,7 +1125,8 @@ follow these answers.
     Measured on nats:2.15 with a 6 s ttl: cold start 12.0 s (2 ttl), failover after an owner
     dies 14.0 s (2.33 ttl, JetStream's expiry lag included), under the 15 s the human allowed;
   - claims run 16 at a time within the tick's budget; a claim the budget cuts short leaves its
-    lease to expire.
+    lease to expire (until 12-30: on a store slower than some 130 ms a call no claim ever came
+    through).
 - [12-12-2026] (17:20:00) Phase 7, final fixes: `StateKv::take_over` renews the lease right
   before bumping the fence and refuses when the renew conflicts or the takeover ran past half a
   ttl, so an owner whose lease expired can't fence out the one that took it. Each tick the
@@ -1413,3 +1414,20 @@ follow these answers.
   `a_partition_claimed_late_in_a_tick_still_waits_as_long_as_its_old_owner_may_serve` and multi's
   `a_multi_that_stalled_never_takes_the_lease_of_its_restarted_self`. On nats 2.15 a hang of 1.3 s two seconds after
   the other multi died emptied the survivor's pools before and does nothing now.
+- [12-31-2026] (01:15:00) A takeover no longer stalls. `a_dead_node_s_partitions_move_within_the_failover_budget_on_jetstream`
+  took up to 18 s in CI, of 15 s agreed. Four causes, all in `kv/leases.rs`:
+  - claims ran inside a tick's budget, so on a store that answers in some 130 ms a call none ever came through. They
+    run beside the ticks now and are kept across them;
+  - the grace was only looked at every ttl / 3. It ends on a timer of its own, five sixths of a ttl after the claim;
+  - free leases were only looked for at the renewals. A second look falls halfway between two, and stops where the
+    next renewal is due, so a slow one can't cost a served partition;
+  - a scan of the members can miss one that renews just then. Its return counted as a join, which holds every claim
+    back for one ttl. Only a member not seen for one ttl has joined now. That ttl is counted in scans that came
+    through, six of them: an outage then makes nobody new, and a member a look saw first settles as late as any other.
+  Tests, each seen failing first: `a_slow_store_does_not_hold_a_failover_up_for_another_tick`,
+  `claims_longer_than_a_tick_all_come_through`, `a_grace_that_ends_inside_a_tick_is_not_missed`,
+  `a_lease_that_runs_out_just_after_a_renewal_is_claimed_before_the_next`,
+  `a_look_between_two_renewals_never_holds_the_next_one_up`, `an_outage_makes_no_member_count_as_new`,
+  `an_instance_restarted_between_two_renewals_costs_the_survivor_nothing`. The scan is covered by
+  `a_member_one_scan_missed_has_not_joined_anew`. Before the last three, on nats 2.15 with two busy
+  cores: 60 runs, median 12.0 s, longest 14.1 s; before the whole change, 2 of 30 took more than 15 s.

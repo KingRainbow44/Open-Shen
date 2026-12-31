@@ -166,9 +166,9 @@ the `Broker` handle and its NATS, hub and in-process backends, the key-value sto
 - `src/kv/leases.rs`: `Leases` (`shared`, `split`, `run`) and `LeaseEvent`: one runner claims its
   share of each service's `PartitionMap` (counted among the instances whose one
   `member.<owner>.<services>` key names it, after a grown count held for one ttl, at once after a
-  drop, 16 claims at a time, one lease scan), renews all leases at once every ttl / 3, gives each
+  drop, 16 claims at a time beside the renewals, one lease scan), renews all leases at once every ttl / 3, gives each
   up on its own timer five sixths of a ttl after its last renew (so one bad renewal loses nothing), serves
-  three ticks after winning and no sooner than those five sixths, drops and
+  as long after winning, on a timer of its own, looks for free leases every ttl / 6, drops and
   reclaims any partition whose fence moved or belongs to an older bucket incarnation (one fence
   scan per state bucket, all at once), releases on stop. `split` puts partition k's fence in
   state bucket `k % count`.

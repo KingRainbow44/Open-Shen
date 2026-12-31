@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use futures_util::StreamExt;
 use futures_util::future::join_all;
+use futures_util::stream::{self, BoxStream};
 use tokio::sync::{Notify, mpsc};
 use tokio::time::{Instant, MissedTickBehavior};
 use tokio_util::sync::CancellationToken;
@@ -45,27 +46,32 @@ struct Service {
 /// A service, by its index in `Leases::services`, and one of its partitions.
 type Slot = (usize, Partition);
 
-struct State {
+struct State<'a> {
     held: BTreeMap<Slot, Held>,
+    /// Claims under way, kept across ticks: cut short, one leaves a lease nobody serves.
+    claims: BoxStream<'a, Option<(Slot, Held)>>,
+    claiming: bool,
     member: Option<Lease>,
     members: Vec<Members>,
-    tick: u64,
 }
 
 struct Held {
     lease: Lease,
     tenure: Tenure,
-    /// Counted in ticks, so a slow round trip can't push the grace one tick later.
-    acquired: u64,
     claimed: Instant,
     renewed: Instant,
     serving: bool,
 }
 
-/// The live member count, acted on only once it has held still for one ttl.
+/// The live members, acted on only once none has joined for one ttl.
+///
+/// Time counts in scans that came through, so an outage makes nobody new.
+#[derive(Default)]
 struct Members {
-    live: usize,
-    since: u64,
+    scans: u32,
+    /// The scan each member was last seen in: one can miss a member that renews just then.
+    seen: BTreeMap<String, u32>,
+    joined: u32,
 }
 
 enum Renewed {
@@ -75,8 +81,10 @@ enum Renewed {
     Late,
 }
 
-/// Renewals per ttl; the grace and the member count's settling both last this many ticks.
 const TICKS_PER_TTL: u32 = 3;
+
+/// One in each tick and one in each look between two.
+const SCANS_PER_TTL: u32 = TICKS_PER_TTL * 2;
 
 /// Claims in flight at once, so 64 partitions don't queue behind each other.
 const CLAIM_FAN_OUT: usize = 16;
@@ -152,21 +160,48 @@ impl Leases {
         let serving = Serving::new(events);
         let mut state = State {
             held: BTreeMap::new(),
+            claims: stream::empty().boxed(),
+            claiming: false,
             member: None,
-            members: self
-                .services
-                .iter()
-                .map(|_| Members { live: 0, since: 0 })
-                .collect(),
-            tick: 0,
+            members: self.services.iter().map(|_| Members::default()).collect(),
         };
 
         let work = async {
-            let mut ticks = tokio::time::interval(self.ttl / TICKS_PER_TTL);
+            let period = self.ttl / TICKS_PER_TTL;
+            let mut ticks = tokio::time::interval(period);
             ticks.set_missed_tick_behavior(MissedTickBehavior::Delay);
+            // Looks for free leases between two renewals too, so a failover waits half as long.
+            let mut looks = tokio::time::interval_at(Instant::now() + period / 2, period);
+            looks.set_missed_tick_behavior(MissedTickBehavior::Delay);
             loop {
-                ticks.tick().await;
-                if self.tick(&mut state, &serving).await.is_err() {
+                let grace_over = self.next_grace_end(&state.held);
+                let wake = grace_over.unwrap_or_else(Instant::now);
+                let done = tokio::select! {
+                    _ = ticks.tick() => self.tick(&mut state, &serving).await,
+                    _ = looks.tick() => {
+                        let balanced = self.balance(&mut state, &serving);
+                        let looked = tokio::select! {
+                            looked = tokio::time::timeout(self.ttl / 6, balanced) => {
+                                Some(looked.unwrap_or(Ok(())))
+                            }
+                            // A slow look must not hold the renewals up.
+                            _ = ticks.tick() => None,
+                        };
+                        match looked {
+                            Some(looked) => looked,
+                            None => self.tick(&mut state, &serving).await,
+                        }
+                    }
+                    claimed = state.claims.next(), if state.claiming => {
+                        state.claiming = claimed.is_some();
+                        state.held.extend(claimed.flatten());
+                        Ok(())
+                    }
+                    () = tokio::time::sleep_until(wake), if grace_over.is_some() => {
+                        self.serve_after_grace(&mut state.held, &serving)
+                    }
+                };
+                if done.is_err() {
                     return;
                 }
             }
@@ -182,10 +217,9 @@ impl Leases {
         self.release_all(state).await;
     }
 
-    async fn tick(&self, state: &mut State, serving: &Serving) -> Result<(), Closed> {
-        state.tick += 1;
+    async fn tick<'a>(&'a self, state: &mut State<'a>, serving: &Serving) -> Result<(), Closed> {
         self.renew_held(&mut state.held, serving).await?;
-        self.serve_after_grace(&mut state.held, state.tick, serving)?;
+        self.serve_after_grace(&mut state.held, serving)?;
 
         let budget = self.ttl / 6;
         let rest = async {
@@ -273,18 +307,16 @@ impl Leases {
         }
     }
 
-    /// A new owner waits one ttl in ticks, and at least as long as a cut off old one may serve.
+    /// A new owner waits as long as a cut off old one may still serve.
     fn serve_after_grace(
         &self,
         held: &mut BTreeMap<Slot, Held>,
-        tick: u64,
         serving: &Serving,
     ) -> Result<(), Closed> {
         let now = Instant::now();
         for (&slot, entry) in held {
             let deadline = entry.renewed + self.serves_for();
-            let waited = tick - entry.acquired >= u64::from(TICKS_PER_TTL)
-                && now - entry.claimed >= self.serves_for();
+            let waited = now - entry.claimed >= self.serves_for();
             if !entry.serving && waited && deadline > now {
                 entry.serving = true;
                 serving.win(slot, entry.tenure.clone(), deadline)?;
@@ -292,6 +324,15 @@ impl Leases {
         }
 
         Ok(())
+    }
+
+    /// Skips a partition past its deadline, which only a renewal can bring back.
+    fn next_grace_end(&self, held: &BTreeMap<Slot, Held>) -> Option<Instant> {
+        let now = Instant::now();
+        held.values()
+            .filter(|entry| !entry.serving && entry.renewed + self.serves_for() > now)
+            .map(|entry| entry.claimed + self.serves_for())
+            .min()
     }
 
     /// Drops every partition whose fence moved: a recreated bucket, or a stale owner took over.
@@ -348,7 +389,7 @@ impl Leases {
         };
     }
 
-    async fn balance(&self, state: &mut State, serving: &Serving) -> Result<(), Closed> {
+    async fn balance<'a>(&'a self, state: &mut State<'a>, serving: &Serving) -> Result<(), Closed> {
         let members = match self.leases.scan(MEMBER_PREFIX).await {
             Ok(members) => members,
             Err(error) => {
@@ -362,26 +403,26 @@ impl Leases {
             let live = members
                 .iter()
                 .filter(|member| runs(&member.key, &service.name))
-                .count();
-            if let Some(live) = state.members[index].settled(live.max(1), state.tick) {
+                .map(|member| member.key.as_str());
+            if let Some(live) = state.members[index].settled(live) {
                 let share = usize::from(service.map.count()).div_ceil(live);
                 shares.push((index, share));
             }
         }
 
-        let held = &mut state.held;
         let short = shares
             .iter()
-            .any(|&(index, share)| held_of(held, index) < share);
-        if short {
-            self.claim(held, &shares, state.tick).await;
+            .any(|&(index, share)| held_of(&state.held, index) < share);
+        if short && !state.claiming {
+            self.claim(state, &shares).await;
         }
+        let held = &mut state.held;
         for (index, share) in shares {
             while held_of(held, index) > share {
                 let newest = held
                     .iter()
                     .filter(|((service, _), _)| *service == index)
-                    .max_by_key(|(_, entry)| entry.acquired);
+                    .max_by_key(|(_, entry)| entry.claimed);
                 let newest = *newest.expect("over its share, so not empty").0;
                 let entry = held.remove(&newest).expect("found in the held map");
                 serving.lose(newest)?;
@@ -394,8 +435,8 @@ impl Leases {
         Ok(())
     }
 
-    /// One scan for every service short of its share; a claim the budget cuts short expires.
-    async fn claim(&self, held: &mut BTreeMap<Slot, Held>, shares: &[(usize, usize)], tick: u64) {
+    /// Starts a claim on every free partition the services lack, after one scan for all of them.
+    async fn claim<'a>(&'a self, state: &mut State<'a>, shares: &[(usize, usize)]) {
         let taken: BTreeSet<String> = match self.leases.scan(LEASE_PREFIX).await {
             Ok(leases) => leases.into_iter().map(|entry| entry.key).collect(),
             Err(error) => {
@@ -404,6 +445,7 @@ impl Leases {
             }
         };
 
+        let held = &state.held;
         let mut wanted = Vec::new();
         for &(index, share) in shares {
             let free = self.services[index]
@@ -413,17 +455,15 @@ impl Leases {
                 .filter(|slot| !held.contains_key(slot) && !taken.contains(&self.lease_key(*slot)));
             wanted.extend(free.take(share.saturating_sub(held_of(held, index))));
         }
-        let claims = futures_util::stream::iter(wanted)
-            .map(|slot| self.claim_one(slot, tick))
-            .buffer_unordered(CLAIM_FAN_OUT);
-        let claimed: Vec<_> = claims.collect().await;
 
-        for (slot, entry) in claimed.into_iter().flatten() {
-            held.insert(slot, entry);
-        }
+        state.claiming = !wanted.is_empty();
+        state.claims = stream::iter(wanted)
+            .map(|slot| self.claim_one(slot))
+            .buffer_unordered(CLAIM_FAN_OUT)
+            .boxed();
     }
 
-    async fn claim_one(&self, slot: Slot, tick: u64) -> Option<(Slot, Held)> {
+    async fn claim_one(&self, slot: Slot) -> Option<(Slot, Held)> {
         let key = self.lease_key(slot);
         let sent = Instant::now();
         let mut lease = match self.leases.acquire(&key, &self.owner).await {
@@ -448,7 +488,6 @@ impl Leases {
         let entry = Held {
             lease,
             tenure,
-            acquired: tick,
             claimed: Instant::now(),
             renewed: sent,
             serving: false,
@@ -470,7 +509,7 @@ impl Leases {
         format!("{}{}", self.services[index].lease_prefix, partition.0)
     }
 
-    async fn release_all(&self, state: State) {
+    async fn release_all(&self, state: State<'_>) {
         let leases = state.held.into_values().map(|entry| entry.lease);
         let releases = leases
             .chain(state.member)
@@ -493,14 +532,22 @@ fn runs(member_key: &str, service: &str) -> bool {
 }
 
 impl Members {
-    /// `None` for one ttl after the count grows; a drop acts at once, the leaver expires anyway.
-    fn settled(&mut self, live: usize, tick: u64) -> Option<usize> {
-        if live > self.live {
-            self.since = tick;
+    /// The live count, `None` for one ttl after a join.
+    ///
+    /// A drop acts at once, the leaver's leases expire anyway.
+    fn settled<'a>(&mut self, live: impl Iterator<Item = &'a str>) -> Option<usize> {
+        self.scans += 1;
+        let now = self.scans;
+        self.seen.retain(|_, seen| now - *seen <= SCANS_PER_TTL);
+        let mut count = 0;
+        for member in live {
+            count += 1;
+            if self.seen.insert(member.to_owned(), now).is_none() {
+                self.joined = now;
+            }
         }
-        self.live = live;
 
-        (tick - self.since >= u64::from(TICKS_PER_TTL)).then_some(live)
+        (now - self.joined >= SCANS_PER_TTL).then_some(count.max(1))
     }
 }
 
@@ -624,6 +671,32 @@ mod tests {
 
     fn map(count: u16) -> PartitionMap {
         PartitionMap::new(NonZeroU16::new(count).unwrap())
+    }
+
+    #[test]
+    fn a_member_one_scan_missed_has_not_joined_anew() {
+        /// What the last of a ttl's worth of scans after the first says.
+        fn after_one_ttl(members: &mut Members, live: [&str; 2]) -> Option<usize> {
+            let mut settled = None;
+            for _ in 0..SCANS_PER_TTL {
+                assert_eq!(settled, None);
+                settled = members.settled(live.into_iter());
+            }
+
+            settled
+        }
+
+        let mut members = Members::default();
+        let both = ["member.a.mail", "member.b.mail"];
+        assert_eq!(members.settled(both.into_iter()), None);
+        assert_eq!(after_one_ttl(&mut members, both), Some(2));
+
+        assert_eq!(members.settled(["member.a.mail"].into_iter()), Some(1));
+        assert_eq!(members.settled(both.into_iter()), Some(2));
+
+        let restarted = ["member.a.mail", "member.c.mail"];
+        assert_eq!(members.settled(restarted.into_iter()), None);
+        assert_eq!(after_one_ttl(&mut members, restarted), Some(2));
     }
 
     struct Instance {
@@ -789,6 +862,162 @@ mod tests {
 
         let failover = died.elapsed();
         assert!(failover <= TTL * 5 / 2, "{failover:?}");
+    }
+
+    /// Kills one of two owners of `count` partitions on a slow store and times the takeover.
+    async fn failover_on_a_slow_store(count: u16, delay: Duration) -> Duration {
+        let buckets = Buckets::new();
+        let mut survivor = Instance::shared(&buckets, "multi-1", count);
+        let dead = Instance::shared(&buckets, "multi-2", count);
+        tokio::time::sleep(TTL * 4).await;
+        assert_eq!(survivor.serving().len(), usize::from(count) / 2);
+
+        buckets.leases.set_delay(delay);
+        buckets.state.set_delay(delay);
+        tokio::time::sleep(TTL).await;
+        dead.task.abort();
+        let died = Instant::now();
+        while survivor.serving().len() < usize::from(count) && died.elapsed() < TTL * 20 {
+            tokio::time::sleep(TTL / 100).await;
+        }
+
+        died.elapsed()
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_slow_store_does_not_hold_a_failover_up_for_another_tick() {
+        // The expiry, one tick and the grace, then the claim itself.
+        let failover = failover_on_a_slow_store(4, TTL / 45).await;
+
+        assert!(failover <= TTL * 12 / 5, "{failover:?}");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_grace_that_ends_inside_a_tick_is_not_missed() {
+        let call = TTL / 200;
+        // The claim falls to a tick or to a look between two, by when the other one died.
+        for died_after in [TTL * 5, TTL * 31 / 6] {
+            let buckets = Buckets::new();
+            let mut survivor = Instance::shared(&buckets, "multi-1", 4);
+            let dead = Instance::shared(&buckets, "multi-2", 4);
+            buckets.leases.set_delay(call);
+            tokio::time::sleep(died_after).await;
+            assert_eq!(survivor.serving().len(), 2);
+            dead.task.abort();
+
+            let claimed = loop {
+                tokio::time::sleep(call).await;
+                if held_by_owner(&buckets.leases()).await.get("multi-1") == Some(&4) {
+                    break Instant::now();
+                }
+            };
+            // Slower from here on, so whatever runs as the grace ends is still busy then.
+            buckets.leases.set_delay(call * 8);
+            while survivor.serving().len() < 4 {
+                tokio::time::sleep(call).await;
+            }
+
+            let waited = claimed.elapsed();
+            assert!(
+                waited < TTL * 9 / 10,
+                "died after {died_after:?}: {waited:?}"
+            );
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn claims_longer_than_a_tick_all_come_through() {
+        let failover = failover_on_a_slow_store(128, TTL / 60).await;
+
+        assert!(failover <= TTL * 5 / 2, "{failover:?}");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_lease_that_runs_out_just_after_a_renewal_is_claimed_before_the_next() {
+        let buckets = Buckets::new();
+        let _survivor = Instance::shared(&buckets, "multi-1", 4);
+        tokio::time::sleep(TTL / 30).await;
+        let dead = Instance::shared(&buckets, "multi-2", 4);
+        tokio::time::sleep(TTL * 4).await;
+
+        dead.task.abort();
+        let mut free = Duration::ZERO;
+        let step = TTL / 300;
+        loop {
+            tokio::time::sleep(step).await;
+            let held = held_by_owner(&buckets.leases()).await;
+            if held.get("multi-1") == Some(&4) {
+                break;
+            }
+            if held.values().sum::<usize>() < 4 {
+                free += step;
+            }
+        }
+
+        assert!(free > Duration::ZERO && free < TTL / 5, "{free:?}");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_outage_makes_no_member_count_as_new() {
+        for ticks in 1..=8 {
+            let buckets = Buckets::new();
+            let mut first = Instance::shared(&buckets, "multi-1", 4);
+            let mut second = Instance::shared(&buckets, "multi-2", 4);
+            tokio::time::sleep(TTL * 5).await;
+            assert_eq!((first.serving().len(), second.serving().len()), (2, 2));
+
+            // Longer than any call may take, so nothing gets through.
+            buckets.leases.set_delay(TTL / 5);
+            buckets.state.set_delay(TTL / 5);
+            tokio::time::sleep(TTL * ticks / TICKS_PER_TTL).await;
+            buckets.leases.set_delay(Duration::ZERO);
+            buckets.state.set_delay(Duration::ZERO);
+            tokio::time::sleep(TTL * 3 / 2).await;
+
+            let served = first.serving().len() + second.serving().len();
+            assert_eq!(served, 4, "after {ticks} ticks");
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_instance_restarted_between_two_renewals_costs_the_survivor_nothing() {
+        let period = TTL / TICKS_PER_TTL;
+        let buckets = Buckets::new();
+        let mut survivor = Instance::shared(&buckets, "multi-1", 6);
+        tokio::time::sleep(period * 3 / 10).await;
+        let dead = Instance::shared(&buckets, "multi-2", 6);
+        // Its last renewal is just out, and the survivor's look at the members comes next.
+        tokio::time::sleep(TTL * 8 + period / 20).await;
+        assert_eq!(survivor.serving().len(), 3);
+        dead.task.abort();
+        let _restarted = Instance::shared(&buckets, "multi-3", 6);
+
+        for _ in 0..90 {
+            tokio::time::sleep(TTL / 30).await;
+            assert!(survivor.serving().len() >= 3);
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_look_between_two_renewals_never_holds_the_next_one_up() {
+        let period = TTL / TICKS_PER_TTL;
+        for phase in 0..40 {
+            let buckets = Buckets::new();
+            let mut owner = Instance::shared(&buckets, "multi-1", 4);
+            tokio::time::sleep(TTL * 3).await;
+            buckets.leases.set_delay(period * 3 / 10);
+            buckets.state.set_delay(period * 3 / 10);
+            tokio::time::sleep(TTL * 4 + period * phase / 20).await;
+            assert_eq!(owner.serving().len(), 4);
+
+            buckets.leases.set_delay(Duration::from_secs(3600));
+            tokio::time::sleep(period * 3 / 5).await;
+            buckets.leases.set_delay(period * 3 / 10);
+            for _ in 0..30 {
+                tokio::time::sleep(period / 10).await;
+                assert_eq!(owner.serving().len(), 4, "phase {phase}");
+            }
+        }
     }
 
     /// A lease may go early, with a recreated bucket say, and its cut off owner won't hear of it.
