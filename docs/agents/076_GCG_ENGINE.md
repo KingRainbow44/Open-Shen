@@ -458,6 +458,7 @@ pub(crate) enum Action {
    phase if an active character fell. The engine checks per action, official per skill, so one
    skill that defeats both sides' last characters (a self-hit after the lethal one) draws
    officially and goes to the first hit here (agent); no pack script does that.
+   A skill or reaction the lethal hit cut short still sends its end, before `CharDie`.
 6. More than 4,096 actions in one resolve ends the duel with `EndReason::Effect` and an
    `error!` naming the last card (agent): an infinite trigger loop is a content bug.
 
@@ -4478,3 +4479,18 @@ proves; 037 (duel play) and 074 (player side) have their own:
   same guess. `RULES_REVISION` is 32 for the deal order. Tests seen failing first, except the setup
   bin round trip and multi's dice test. 30101, 30102, 30104 and 30105 passed in-game on 7.3, before
   0.1.21 and on 12-31-2026 on 0.1.23, both with `fix/game-gcg-fresh-table` included (GCG-113).
+- [12-27-2026] `fix/gcg-lethal-hit-animation`: a hit that defeated a side's last character faded
+  the card with no attack. The win check runs per action, so it dropped the queued `SkillEnd`, and
+  the client holds a skill's hits until its `UseSkillEnd` (the C-44 entry above).
+  `end_open_skills` now ends the running skills and reactions before `CharDie`, energy gain
+  included, as official checks for the win only at a skill's end. A reaction that had not begun
+  gets no end. Test seen failing first. In-game checks under GCG-115 passed
+  in the duel against Sucrose (30111).
+- [12-28-2026] `fix/gcg-lethal-hit-animation`: summons and statuses dealt damage with no animation,
+  since only a character's skill sent `UseSkill`. `run_trigger` now opens a frame for the card's own
+  skill when none is open, and `CardSkillEnd` closes it. Frames never nest: a trigger that makes a
+  character use a skill (Gaming's Wushou Arts) opens none. `SetHp` now runs inside such a frame,
+  where the client drops an `EFFECT` HP change, so `set_hp` (`EqualizeHp` too) sends
+  `REFRESH_LIFE_TOKEN`. This replaces the C-44 entry's note that both stay as they are. Tests seen
+  failing first. In-game checks under GCG-117 passed on a 7.3 client; the `SetHp` card was not
+  run.

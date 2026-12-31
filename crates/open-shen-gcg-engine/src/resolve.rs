@@ -51,6 +51,11 @@ pub(crate) enum Action {
         source: CardGuid,
         skill: SkillId,
     },
+    /// The `UseSkillEnd` of a card's trigger.
+    CardSkillEnd {
+        card: CardGuid,
+        skill: SkillId,
+    },
     /// Queued just before the reaction skill.
     ReactionBegin {
         card: CardGuid,
@@ -120,7 +125,7 @@ impl Duel {
             }
 
             let triggered = self.run(catalog, action);
-            if self.finish_if_beaten(catalog) {
+            if self.finish_if_beaten(catalog, triggered.iter().chain(&queue)) {
                 return;
             }
 
@@ -150,6 +155,10 @@ impl Duel {
             Action::Damage(damage) => self.deal(catalog, damage),
             Action::SkillEnd { source, skill } => {
                 self.end_skill(catalog, source, skill);
+                Vec::new()
+            }
+            Action::CardSkillEnd { card, skill } => {
+                self.close_skill(card, skill);
                 Vec::new()
             }
             Action::ReactionBegin { card, skill } => {
@@ -256,7 +265,7 @@ impl Duel {
         }
 
         if use_kind != SkillUse::Effect {
-            self.emit(Msg::UseSkill { card: source, skill });
+            self.open_skill(source, skill);
             let owner = self.owner(source).index();
             let uses = &mut self.fields[owner].round_vars.skill_uses;
             *uses.entry((source, skill)).or_default() += 1;
@@ -345,7 +354,17 @@ impl Duel {
             }
         }
 
-        self.emit(Msg::UseSkillEnd { card: source, skill });
+        self.close_skill(source, skill);
+    }
+
+    pub(crate) fn open_skill(&mut self, card: CardGuid, skill: SkillId) {
+        self.skill_open = true;
+        self.emit(Msg::UseSkill { card, skill });
+    }
+
+    fn close_skill(&mut self, card: CardGuid, skill: SkillId) {
+        self.skill_open = false;
+        self.emit(Msg::UseSkillEnd { card, skill });
     }
 
     /// Defeats, removals, then reserves if `reserve`, held for any pick due.
@@ -408,8 +427,12 @@ impl Duel {
         fired
     }
 
-    /// A side with no living character ends the duel, dropping the queue.
-    fn finish_if_beaten(&mut self, catalog: &CardCatalog) -> bool {
+    /// A side with no living character ends the duel, dropping the `pending` actions.
+    fn finish_if_beaten<'a>(
+        &mut self,
+        catalog: &CardCatalog,
+        pending: impl Iterator<Item = &'a Action>,
+    ) -> bool {
         if self.fresh_defeats.is_empty() {
             return false;
         }
@@ -422,11 +445,34 @@ impl Duel {
             return false;
         }
 
+        self.end_open_skills(catalog, pending);
         // Finishing clears every queued action, the defeat's own triggers included.
         self.defeat_fresh(catalog, false);
         self.finish_beaten(&beaten);
 
         true
+    }
+
+    /// Ends the skills and reactions still running in `pending`.
+    ///
+    /// The client plays a skill's hits only at its end.
+    fn end_open_skills<'a>(
+        &mut self,
+        catalog: &CardCatalog,
+        pending: impl Iterator<Item = &'a Action>,
+    ) {
+        // A reaction whose begin is still queued never started, so skip its end.
+        let mut not_begun = 0;
+        for action in pending {
+            match *action {
+                Action::SkillEnd { source, skill } => self.end_skill(catalog, source, skill),
+                Action::CardSkillEnd { card, skill } => self.close_skill(card, skill),
+                Action::ReactionBegin { .. } => not_begun += 1,
+                Action::ReactionEnd { .. } if not_begun > 0 => not_begun -= 1,
+                Action::ReactionEnd { skill } => self.emit(Msg::ReactionEnd { skill }),
+                _ => {}
+            }
+        }
     }
 
     fn finish_beaten(&mut self, beaten: &[Controller]) {
@@ -826,6 +872,39 @@ mod tests {
             })
         );
         assert_eq!(duel.awaiting(), &Awaiting::Nothing);
+    }
+
+    #[test]
+    fn a_hit_that_ends_the_duel_still_ends_its_skill_before_the_character_dies() {
+        let catalog = CardCatalog::for_tests()
+            .skill(101, "Effect_Damage_Physic_1", SkillTag::Passive, &[], 0)
+            .build();
+        let mut duel = in_main(&catalog, [2, 0]);
+        give_omni(&mut duel, Controller::A, 8);
+        let characters = duel.field(Controller::B).characters.clone();
+        set_hp(&mut duel, characters[1], 0);
+        set_hp(&mut duel, characters[2], 0);
+        set_hp(&mut duel, characters[0], 1);
+        let aura = &mut duel.character_mut(characters[0]).unwrap().aura;
+        aura.apply(Element::Cryo, catalog.reactions(), &[101]);
+
+        let melting = Operation::Attack { skill: SkillId(13012), dice: vec![0, 1, 2] };
+        let packs = duel.apply(&catalog, Controller::A, melting, T0).unwrap();
+
+        assert!(duel.outcome().is_some());
+        let order: Vec<&str> = msgs(&packs)
+            .iter()
+            .filter_map(|msg| match msg {
+                Msg::UseSkill { .. } => Some("skill"),
+                Msg::SkillResult { .. } => Some("hit"),
+                Msg::ReactionBegin { .. } | Msg::ReactionEnd { .. } => Some("reaction"),
+                Msg::UseSkillEnd { .. } => Some("skill end"),
+                Msg::CharDie { .. } => Some("death"),
+                _ => None,
+            })
+            .collect();
+        // The reaction's own skill never began, so it has no end either.
+        assert_eq!(order, ["skill", "hit", "skill end", "death"]);
     }
 
     /// A's turn in round 1, B's first character active, with B's reserve `(id, cond_count)`s.

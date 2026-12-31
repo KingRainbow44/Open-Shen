@@ -284,6 +284,8 @@ pub struct Duel {
     ///
     /// Only its hits count in `skill_damage`.
     pub(crate) skill_side: Option<Controller>,
+    /// A `UseSkill` was sent and its `UseSkillEnd` was not.
+    pub(crate) skill_open: bool,
     /// The reaction skills the last skill a character used set off.
     pub(crate) skill_reactions: Vec<SkillId>,
     /// Uses of each skill by each character this duel, effects and talents included.
@@ -390,6 +392,7 @@ impl Duel {
             skill_hits: Vec::new(),
             skill_damage: 0,
             skill_side: None,
+            skill_open: false,
             skill_reactions: Vec::new(),
             match_skill_uses: BTreeMap::new(),
             attack_dice: None,

@@ -18339,6 +18339,14 @@ Crates: feature-gcg (`duel.rs`, `intent.rs`), game (`multi/gcg.rs`), multi (`gcg
     (`GCGElement` read as the dice side order, physical and piercing as 0).
   - [x] **In-game:** with Chiori in your deck, use Fluttering Hasode; the client shows the three offered dolls, and picking one (or the turn timer) summons it.
   - [x] **In-game:** with Xilonen active, use her Elemental Skill; the fourth skill button (High-Speed Leap, from Combat Blading Gear) shows at once, with no relog and back to duel.
+- [x] **GCG-115** A hit that defeats a side's last character ends its skill (`UseSkillEnd`) before the character dies, so the client plays the attack first.
+  - unit-tested: gcg-engine `a_hit_that_ends_the_duel_still_ends_its_skill_before_the_character_dies`
+  - [x] **In-game:** defeat the opponent's last character with a skill; the attack and its damage play in full, then the card dies and the duel ends.
+  - [x] **In-game:** defeat an opposing character that is not the last one with a skill; the attack and its damage play in full, then the card dies and the opponent picks its next one.
+- [x] **GCG-117** A summon, status or support in play whose trigger runs while no skill is open sends its own `UseSkill` and `UseSkillEnd` around its effects, so the client plays its animation. One that makes a character use a skill leaves both to that skill.
+  - unit-tested: gcg-engine `a_card_s_hit_outside_a_skill_is_framed_as_its_skill`, `a_card_s_hit_during_a_skill_opens_no_frame_inside_it`, `a_card_that_makes_a_character_use_a_skill_opens_no_frame_of_its_own`
+  - [x] **In-game:** use Kaeya's Glacial Waltz, then switch characters; Icicle's animation plays with its damage.
+  - [x] **In-game:** use Sucrose's Elemental Burst, then end the round; the Large Wind Spirit's animation plays with its damage.
 - [x] **GCG-96** Every shown card (new, updated, turned by a henshin, and in the asked board) lists its tags as the client's `GCGTagType` values, ascending, as official `GCGCardDetailInfo::toClient`.
   - unit-tested: gcg-engine `tags_take_the_client_enum_values_and_an_unknown_name_takes_none`; multi `a_shown_card_lists_its_tags_in_client_order_live_and_when_asked`
   - partial: skills and tags / `skill_limits_list` stays empty: the engine keeps no notified skill limits (7.2's `GCGLimitsInfo` maps `limit_type` 4 and `limit_value` 13)
