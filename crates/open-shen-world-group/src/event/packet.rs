@@ -1,8 +1,8 @@
 use open_shen_ecs::prelude::*;
 use open_shen_lua::ScriptEvent;
 use open_shen_proto::game::{
-    ClientGroupEventNotify, ClientScriptEventNotify, DeathZoneObserveNotify,
-    ExecuteGroupTriggerReq, ExecuteGroupTriggerRsp, Retcode,
+    ClientGroupEventNotify, ClientGroupEventResultNotify, ClientScriptEventNotify,
+    DeathZoneObserveNotify, ExecuteGroupTriggerReq, ExecuteGroupTriggerRsp, Retcode,
 };
 use open_shen_types::{EntityId, GroupId};
 use open_shen_world_scene::enter::ScenePresence;
@@ -155,12 +155,32 @@ pub(crate) fn on_client_script_event(
 
 /// A dialogue step, a page or a client puzzle tells a group's script what the player did.
 ///
-/// Unlike a member's request it names the group itself, which has to be loaded.
+/// A client story that sent a token stands still until we answer with it.
 pub(crate) fn on_client_group_event(
     world: &mut World,
     ctx: &HandlerCtx,
     notify: ClientGroupEventNotify,
 ) {
+    let token = notify.token;
+    let retcode = raise_client_event(world, ctx, notify);
+    if token == 0 {
+        return;
+    }
+
+    let result = ClientGroupEventResultNotify {
+        retcode: retcode.0,
+        token,
+        ..ClientGroupEventResultNotify::default()
+    };
+    send(world, Recipient::Player(ctx.uid), result);
+}
+
+/// Unlike a member's request it names the group itself, which has to be loaded.
+fn raise_client_event(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    notify: ClientGroupEventNotify,
+) -> Retcode {
     let kind = EventType::from_code(notify.event_type.into());
     let Some(
         kind @ (EventType::ClientAction
@@ -173,7 +193,7 @@ pub(crate) fn on_client_group_event(
             "{}: group event type {} dropped",
             ctx.uid, notify.event_type
         );
-        return;
+        return Retcode::FAIL;
     };
 
     let group = GroupId(notify.group_id);
@@ -187,7 +207,7 @@ pub(crate) fn on_client_group_event(
             ctx.uid,
             kind.lua_name()
         );
-        return;
+        return Retcode::GROUP_NOT_EXIST;
     };
 
     let entity = |id: u32| (id != 0).then(|| EntityId::from_raw(id));
@@ -207,6 +227,7 @@ pub(crate) fn on_client_group_event(
         world,
         GroupEvent::new(kind, GroupTarget::Group(loaded), evt),
     );
+    Retcode::SUCC
 }
 
 /// A lens looked at a smoke or an Aranara of its own group, which that group's script counts.
@@ -450,6 +471,35 @@ function action_create(context, evt) Record(context, "create " .. evt.param1) en
         notify_group(&mut harness, 7, EventType::GadgetCreate.code());
         notify_group(&mut harness, 8, EventType::GroupNotify.code());
         assert!(harness.log().is_empty());
+    }
+
+    #[test]
+    fn a_story_that_waits_for_its_group_event_gets_its_token_back() {
+        let (mut harness, _) = harness();
+        let ctx = HandlerCtx {
+            uid: OWNER,
+            player: harness.player(OWNER),
+            client_seq: Default::default(),
+            sent_ms: None,
+        };
+        for (group_id, token) in [(7, 15), (8, 16), (7, 0)] {
+            let notify = ClientGroupEventNotify {
+                event_type: EventType::ClientAction.code(),
+                group_id,
+                token,
+                ..ClientGroupEventNotify::default()
+            };
+            on_client_group_event(&mut harness.world, &ctx, notify);
+        }
+        harness.settle();
+
+        let results = harness.sent::<ClientGroupEventResultNotify>();
+        let results: Vec<_> = results
+            .into_iter()
+            .map(|(_, result)| (result.token, result.retcode))
+            .collect();
+        let missing = Retcode::GROUP_NOT_EXIST.0;
+        assert_eq!(results, [(15, Retcode::SUCC.0), (16, missing)]);
     }
 
     fn observe(harness: &mut Harness, lens: EntityId, seen: EntityId) {
