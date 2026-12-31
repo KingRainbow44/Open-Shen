@@ -229,7 +229,7 @@ fn send_deleted(
 
     let notify = wire::AnecdoteDelNotify {
         anecdote_id_list: ids.iter().copied().collect(),
-        reason: reason.into(),
+        reason,
         ..Default::default()
     };
     send(world, Recipient::Player(to), notify);
