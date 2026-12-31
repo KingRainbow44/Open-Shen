@@ -498,7 +498,15 @@ impl Duel {
             }
         };
 
-        let tokens = self.starting_tokens(catalog, guid);
+        let row = catalog.card(card.id).map(|def| &def.starting_tokens);
+        let mut tokens = self.starting_tokens(catalog, guid);
+        for (token, count) in &mut tokens {
+            // A script's count includes the one gained by playing the card.
+            *count = row
+                .and_then(|row| row.get(token).copied())
+                .unwrap_or(*count);
+        }
+
         let state = self.cards.get_mut(&guid).expect("just added");
         state.tokens.extend(tokens);
     }

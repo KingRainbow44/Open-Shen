@@ -1125,6 +1125,28 @@ mod tests {
     }
 
     #[test]
+    fn a_starting_card_counts_from_its_row_and_not_from_being_played() {
+        let counting = with_card(
+            CardCatalog::for_tests(),
+            STARTING_SUPPORT,
+            GcgCardType::Assist,
+            r#""usage": {"count": 1, "token": 16}"#,
+        );
+        let catalog = counting
+            .row_tokens(STARTING_SUPPORT, &[("GCG_TOKEN_COUNTER", 0)])
+            .build();
+        let mut setup = setup();
+        let support = StartingCard { id: CardId(STARTING_SUPPORT), slot: None };
+        setup.seats[0].starting_cards = vec![support];
+
+        let duel = Duel::new(&catalog, setup, 1).unwrap();
+
+        let card = duel.field(Controller::A).supports[0];
+        let counter = duel.card(card).unwrap().tokens.get(&TokenKey::COUNTER);
+        assert_eq!(counter, Some(&0));
+    }
+
+    #[test]
     fn a_starting_talent_is_on_its_slot_s_character_only() {
         let catalog = starting_catalog();
         let mut setup = setup();
