@@ -3,6 +3,12 @@ name: image
 on:
     push:
         tags: ["v*.*.*"]
+    # For a release whose image build failed: run it on a ref with the same server code.
+    workflow_dispatch:
+        inputs:
+            version:
+                description: Version to publish the images as, such as 0.1.22
+                required: true
 
 permissions:
     contents: read
@@ -62,8 +68,8 @@ jobs:
                   images: ""
                   sep-tags: ","
                   tags: |
-                      type=semver,pattern={{version}}
-                      type=semver,pattern={{major}}.{{minor}}
+                      type=semver,pattern={{version}},value=${{ inputs.version }}
+                      type=semver,pattern={{major}}.{{minor}},value=${{ inputs.version }}
             # v7.5.0
             - uses: docker/bake-action@59cb1203cd42bcefd40a1b6d73b589e48c86040e
               env:

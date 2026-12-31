@@ -5,10 +5,12 @@ COPY rust-toolchain.toml .
 RUN rustup toolchain install
 COPY . .
 # target/ is a cache mount, so the binaries are copied out in the same step.
+# `open-shen` links alone: beside `open-shen-game` it needs more than a GitHub runner has.
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
     --mount=type=cache,target=/src/target \
-    cargo build --release --locked --workspace --bins \
+    cargo build --release --locked --workspace --bin open-shen \
+ && cargo build --release --locked --workspace --bins --jobs 2 \
  && mkdir /out \
  && find target/release -maxdepth 1 -type f -perm -u+x -name 'open-shen*' -exec cp {} /out/ \;
 
