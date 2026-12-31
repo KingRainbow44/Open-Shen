@@ -9,8 +9,8 @@ use crate::ids::{CardGuid, CardId, Controller, SkillId, TokenKey};
 use crate::phase::Phase;
 use crate::resolve::Action;
 use crate::script::{
-    CardMark, CardTag, Condition, Count, EventValue, Modifier, Parity, Side, Trigger, TriggerPoint,
-    Value,
+    CardMark, CardTag, Condition, Count, Effect, EventValue, Modifier, Parity, Side, Trigger,
+    TriggerPoint, Value,
 };
 use crate::state::{CharacterState, Duel, Life, Zone};
 
@@ -419,7 +419,14 @@ impl Duel {
         }
 
         // The client animates a card's skill only between its `UseSkill` and `UseSkillEnd`.
-        if !trigger.then.is_empty() && !self.skill_open && self.in_play(card) {
+        // A character's skill sends its own pair, which must not sit inside the card's.
+        let character_acts = trigger.then.iter().any(|effect| {
+            matches!(
+                effect,
+                Effect::UseSkill { .. } | Effect::UseNormalAttack { .. }
+            )
+        });
+        if !trigger.then.is_empty() && !character_acts && !self.skill_open && self.in_play(card) {
             self.open_skill(card, skill);
             actions.push(Action::CardSkillEnd { card, skill });
         }
@@ -1549,6 +1556,20 @@ mod tests {
 
         let kinds: Vec<&str> = skill_frames(&packs).iter().map(|(kind, _)| *kind).collect();
         assert_eq!(kinds, ["use", "hit", "hit", "end"]);
+    }
+
+    #[test]
+    fn a_card_that_makes_a_character_use_a_skill_opens_no_frame_of_its_own() {
+        let body = r#""usage": {"count": 1}, "triggers": [{"point": "EndPhase", "consume": 1,
+            "then": [{"type": "UseSkill", "skill": 11012}]}]"#;
+        let catalog = holding(GcgCardType::State, body);
+        let mut duel = in_main(&catalog, [0, 0]);
+        create(&mut duel, &catalog, Controller::A, CARD, ON_CHARACTER);
+
+        let packs = pass_round(&catalog, &mut duel);
+
+        let frames = skill_frames(&packs);
+        assert_eq!(frames, [("use", 11012), ("hit", 11012), ("end", 11012)]);
     }
 
     #[test]

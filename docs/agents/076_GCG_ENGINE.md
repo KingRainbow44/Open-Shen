@@ -4458,7 +4458,9 @@ proves; 037 (duel play) and 074 (player side) have their own:
   in the duel against Sucrose (30111).
 - [12-28-2026] `fix/gcg-lethal-hit-animation`: summons and statuses dealt damage with no animation,
   since only a character's skill sent `UseSkill`. `run_trigger` now opens a frame for the card's own
-  skill when none is open, and `CardSkillEnd` closes it. Frames never nest. `SetHp` now runs inside
-  such a frame, where the client drops an `EFFECT` HP change, so `set_hp` (`EqualizeHp` too) sends
+  skill when none is open, and `CardSkillEnd` closes it. Frames never nest: a trigger that makes a
+  character use a skill (Gaming's Wushou Arts) opens none. `SetHp` now runs inside such a frame,
+  where the client drops an `EFFECT` HP change, so `set_hp` (`EqualizeHp` too) sends
   `REFRESH_LIFE_TOKEN`. This replaces the C-44 entry's note that both stay as they are. Tests seen
-  failing first. In-game checks under GCG-117 passed on a 7.3 client; the `SetHp` card was not run.
+  failing first. In-game checks under GCG-117 passed on a 7.3 client; the `SetHp` card was not
+  run.

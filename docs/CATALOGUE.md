@@ -18304,8 +18304,8 @@ Crates: feature-gcg (`duel.rs`, `intent.rs`), game (`multi/gcg.rs`), multi (`gcg
   - unit-tested: gcg-engine `a_hit_that_ends_the_duel_still_ends_its_skill_before_the_character_dies`
   - [x] **In-game:** defeat the opponent's last character with a skill; the attack and its damage play in full, then the card dies and the duel ends.
   - [x] **In-game:** defeat an opposing character that is not the last one with a skill; the attack and its damage play in full, then the card dies and the opponent picks its next one.
-- [x] **GCG-117** A summon, status or support whose trigger runs outside a character's skill sends its own `UseSkill` and `UseSkillEnd` around its effects, so the client plays its animation.
-  - unit-tested: gcg-engine `a_card_s_hit_outside_a_skill_is_framed_as_its_skill`, `a_card_s_hit_during_a_skill_opens_no_frame_inside_it`
+- [x] **GCG-117** A summon, status or support in play whose trigger runs while no skill is open sends its own `UseSkill` and `UseSkillEnd` around its effects, so the client plays its animation. One that makes a character use a skill leaves both to that skill.
+  - unit-tested: gcg-engine `a_card_s_hit_outside_a_skill_is_framed_as_its_skill`, `a_card_s_hit_during_a_skill_opens_no_frame_inside_it`, `a_card_that_makes_a_character_use_a_skill_opens_no_frame_of_its_own`
   - [x] **In-game:** use Kaeya's Glacial Waltz, then switch characters; Icicle's animation plays with its damage.
   - [x] **In-game:** use Sucrose's Elemental Burst, then end the round; the Large Wind Spirit's animation plays with its damage.
 - [x] **GCG-96** Every shown card (new, updated, turned by a henshin, and in the asked board) lists its tags as the client's `GCGTagType` values, ascending, as official `GCGCardDetailInfo::toClient`.
