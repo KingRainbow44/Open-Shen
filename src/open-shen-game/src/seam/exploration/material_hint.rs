@@ -10,6 +10,7 @@ use open_shen_proto::game::{
 use open_shen_resources::AnimalEntity;
 use open_shen_types::{ConfigId, GroupId, ItemId, SceneId, Uid, Vec2};
 use open_shen_world_gadget::MonsterDied;
+use open_shen_world_gadget::gadget::death::GadgetDied;
 use open_shen_world_gadget::gather::Gathered;
 use open_shen_world_gadget::interact::EnvAnimalCaught;
 use open_shen_world_group::group::MemberKind;
@@ -18,6 +19,7 @@ use open_shen_world_group::scripts::sought::Standing;
 use open_shen_world_group::scripts::{SceneGroups, SceneScripts};
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::entity::Transform;
+use open_shen_world_scene::scene::SceneRoot;
 use open_shen_world_scene::team::current_avatar;
 
 use super::is_player_scene;
@@ -30,6 +32,7 @@ pub(in crate::seam) fn register(r: &mut Registrar) {
     r.on_event(on_gathered);
     r.on_event(on_animal_caught);
     r.on_event(on_animal_killed);
+    r.on_event(on_ore_mined);
 }
 
 /// The client sends its tracked item again at each scene entry, 0 for none or to stop.
@@ -64,9 +67,7 @@ pub(super) fn on_material_hint(
         client_params: req.client_params,
         areas: Vec::new(),
     };
-    let here = world
-        .get::<ScenePresence>(ctx.player)
-        .map_or(MAIN_WORLD, |at| at.scene_id);
+    let here = scene_of(world, ctx.player);
     let (scene, spots) = scene_to_mark(here, scripted_scenes(world), |scene| {
         spots(world, scene, tracked.item)
     });
@@ -78,25 +79,54 @@ pub(super) fn on_material_hint(
     rsp
 }
 
+fn scene_of(world: &World, player: Entity) -> SceneId {
+    world
+        .get::<ScenePresence>(player)
+        .map_or(MAIN_WORLD, |at| at.scene_id)
+}
+
 fn on_gathered(world: &mut World, event: &Gathered) {
-    collected(world, event.uid, event.group_id, event.config_id);
+    picked(world, event.uid, event.group_id, event.config_id);
 }
 
 pub(super) fn on_animal_caught(world: &mut World, event: &EnvAnimalCaught) {
-    collected(world, event.uid, event.group_id, event.config_id);
+    picked(world, event.uid, event.group_id, event.config_id);
 }
 
-/// A dead animal is gone for everyone in its world, not only for who killed it.
 fn on_animal_killed(world: &mut World, event: &MonsterDied) {
+    gone_for_everyone(world, event.scene, event.group_id, event.config_id);
+}
+
+/// Ore is broken for its item, so no `Gathered` tells of it.
+fn on_ore_mined(world: &mut World, event: &GadgetDied) {
+    gone_for_everyone(world, event.scene, event.group_id, event.config_id);
+}
+
+/// A pick names no scene, it is the player's own.
+fn picked(world: &mut World, uid: Uid, group: GroupId, config: ConfigId) {
+    let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
+        return;
+    };
+
+    let scene = scene_of(world, player);
+    collected(world, uid, scene, group, config);
+}
+
+/// Whoever killed or broke it, nobody in this world can collect it any more.
+fn gone_for_everyone(world: &mut World, scene: Entity, group: GroupId, config: ConfigId) {
+    let Some(scene) = world.get::<SceneRoot>(scene).map(|root| root.id) else {
+        return;
+    };
+
     let players = world.resource::<PlayerIndex>().iter();
     let uids: Vec<Uid> = players.map(|(uid, _)| uid).collect();
     for uid in uids {
-        collected(world, uid, event.group_id, event.config_id);
+        collected(world, uid, scene, group, config);
     }
 }
 
 /// A pick in a marked area lowers its count, and the last one there marks the next area.
-fn collected(world: &mut World, uid: Uid, group: GroupId, config: ConfigId) {
+fn collected(world: &mut World, uid: Uid, scene: SceneId, group: GroupId, config: ConfigId) {
     let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
         return;
     };
@@ -105,12 +135,13 @@ fn collected(world: &mut World, uid: Uid, group: GroupId, config: ConfigId) {
         return;
     };
 
-    if !tracked.pick(group, config) {
+    // Another scene can hold the same group.
+    if tracked.scene != scene || !tracked.pick(group, config) {
         return;
     }
 
     let mut spots = spots(world, tracked.scene, tracked.item).unwrap_or_default();
-    // A killed animal still stands while its death is told.
+    // A killed animal or broken ore still stands while its death is told.
     spots.retain(|spot| (spot.group, spot.config) != (group, config));
     tracked.refill(from(world, player), &spots);
     notify(world, uid, &tracked);

@@ -14437,6 +14437,8 @@ Crates: feature-exploration (`city/explore.rs`, `investigation.rs`), game (`seam
     `go_to_collect_marks_an_animal_that_stands_until_its_catch`,
     `go_to_collect_drops_a_killed_animal_whoever_killed_it`,
     `go_to_collect_marks_a_caught_animal_again_once_its_group_is_due`
+    `go_to_collect_drops_mined_ore`,
+    `go_to_collect_keeps_a_mark_whose_twin_in_another_scene_was_taken`,
   - partial: the size of an area is assumed / the map layer of an underground point
   - [ ] **In-game:** on a character's ascension page open Small Lamp Grass's source and press "Go to
     collect"; the map opens on the nearest of up to three circles, each with its count
@@ -14450,6 +14452,8 @@ Crates: feature-exploration (`city/explore.rs`, `investigation.rs`), game (`seam
     (101239) and Etherwing Moth (101272); each marks up to three circles, and an animal stands in
     each. Catch one Scarab in a circle: its count falls by one.
 - [x] **FEA-436** The Shadow Realm page of the Snezhnaya Adventure Journal: `SnezhnayaBookGreyAreaNotify` tells which of eight
+  - [ ] **In-game:** press "Go to collect" on the source of Trishiraite (101224) and mine one in a
+    circle; its count falls by one.
   places are open and how many of the Shadow Wingdrops there are picked, in the burst and as a place
   opens or a wingdrop is picked. Two places open with the quest step the page names, also when its
   finished main skipped the step, the others with their waypoint, the Ice Quarry with its region's statue.

@@ -1987,6 +1987,7 @@ mod tests {
     use open_shen_ecs::persist::WorldRole;
     use open_shen_ecs::world::WorldInit;
     use open_shen_feature_exploration::city::{Cities, CityRecord};
+    use open_shen_feature_exploration::material_hint::TrackedSpecialty;
     use open_shen_feature_exploration::open_world::group_link::{GroupLinks, LinkedBundle};
     use open_shen_feature_exploration::open_world::regional_play::death_zone::DeathZones;
     use open_shen_lua::{SandboxSpec, ScriptCache, Vm, VmLimits};
@@ -2000,13 +2001,15 @@ mod tests {
     use open_shen_resources::{
         AbilityTables, AnimalEntity, AreaPolygon, AvatarTables, CityLevelupAction, CityLevelupRow,
         CityRow, CommonPolygon, CommonPolygons, DeathZoneConfig, DropTables, DungeonTables,
-        EnvAnimalGatherRow, ExplorationTables, GadgetRow, GadgetTables, GroupLinksBundleRow,
-        HuntingClueGatherRow, HuntingClueMonsterRow, HuntingGroupRow, ItemTables, MonsterRow,
-        MonsterTables, PolygonKind, QuestTables, RefreshPolicyRow, RefreshType, RegionalPlayConfig,
-        RegionalPlayConfigs, RegionalPlayType, ResourcePack, SceneRow, SceneTables, Table,
-        WatcherTables, WeaponTables, WidgetTables, WorldAreaAction,
+        EnvAnimalGatherRow, ExplorationTables, GadgetRow, GadgetTables, GatherRow,
+        GroupLinksBundleRow, HuntingClueGatherRow, HuntingClueMonsterRow, HuntingGroupRow,
+        ItemTables, MonsterRow, MonsterTables, PolygonKind, QuestTables, RefreshPolicyRow,
+        RefreshType, RegionalPlayConfig, RegionalPlayConfigs, RegionalPlayType, ResourcePack,
+        SceneRow, SceneTables, Table, WatcherTables, WeaponTables, WidgetTables, WorldAreaAction,
     };
     use open_shen_types::{ClientSeq, ItemCount, ItemId, SceneType, UnixMillis, Vec2};
+    use open_shen_world_combat::HpReason;
+    use open_shen_world_gadget::gadget::death::die_by_script;
     use open_shen_world_gadget::interact::EnvAnimalCaught;
     use open_shen_world_gadget::kill_monster;
     use open_shen_world_group::api::member;
@@ -2042,6 +2045,11 @@ mod tests {
     const HILI: MonsterId = MonsterId(21010101);
     /// What the pack's animal row has a catch of `HILI` give.
     const ANIMAL_ITEM: ItemId = ItemId(101225);
+    const ORE: GadgetId = GadgetId(70520009);
+    const ORE_CONFIG: ConfigId = ConfigId(7);
+    const ORE_ITEM: ItemId = ItemId(100016);
+    /// The ore's in `CAMP_SCRIPT`.
+    const ORE_POINT_TYPE: u32 = 2001;
     /// In the camp's second suite, which the first load leaves unspawned.
     const LATE_HILI: ConfigId = ConfigId(2);
     const AREA: u32 = 1;
@@ -2081,10 +2089,12 @@ gadgets = {
     { config_id = 5, gadget_id = 70220012, pos = { x = 157, y = 0, z = 152 }, level = 1 },
     { config_id = 6, gadget_id = 70210101, pos = { x = 158, y = 0, z = 152 }, level = 1,
       boss_chest = { monster_config_id = 1, resin = 40, life_time = 0, take_num = 1 } },
+    { config_id = 7, gadget_id = 70520009, pos = { x = 150, y = 0, z = 155 }, level = 1,
+      point_type = 2001 },
 }
 init_config = { suite = 1 }
 suites = {
-    { monsters = { 1 }, gadgets = { 3, 5 }, rand_weight = 100 },
+    { monsters = { 1 }, gadgets = { 3, 5, 7 }, rand_weight = 100 },
     { monsters = { 2 }, gadgets = { 4 }, rand_weight = 100 },
 }
 "#;
@@ -2158,9 +2168,22 @@ suites = {
             ..GadgetRow::default()
         };
 
-        let gadgets = vec![chest, wind(ACTIVE_WIND), wind(INACTIVE_WIND)];
+        let ore = GadgetRow {
+            id: ORE,
+            gadget_type: "GatherObject".to_owned(),
+            ..GadgetRow::default()
+        };
+        let ore_point = GatherRow {
+            point_type: ORE_POINT_TYPE,
+            gadget_id: ORE,
+            item_id: ORE_ITEM,
+            ..GatherRow::default()
+        };
+
+        let gadgets = vec![chest, wind(ACTIVE_WIND), wind(INACTIVE_WIND), ore];
         pack.set_gadget(GadgetTables {
             gadgets: Table::from_rows("gadgets", gadgets).unwrap(),
+            gathers: Table::from_rows("gathers", vec![ore_point]).unwrap(),
             ..GadgetTables::default()
         });
 
@@ -2247,6 +2270,7 @@ suites = {
         levels.gadgets.insert(CHEST, normal);
         levels.gadgets.insert(INACTIVE_WIND, normal);
         levels.gadgets.insert(ACTIVE_WIND, normal);
+        levels.gadgets.insert(ORE, normal);
         levels.monsters.insert(HILI, normal);
         levels.sought = sought_members(&pack());
         let config = GroupLoadConfig::default();
@@ -2671,6 +2695,55 @@ suites = {
 
         assert_eq!(marked, [1]);
         assert!(harness.marked().is_empty());
+    }
+
+    #[test]
+    fn go_to_collect_drops_mined_ore() {
+        let mut harness = Harness::new();
+        let marked = harness.track(ORE_ITEM);
+        let ore = harness.camp_gadget(ORE_CONFIG).unwrap();
+        die_by_script(&mut harness.world, ore, HpReason::SubScript, 1.0);
+        harness.settle();
+
+        assert_eq!(marked, [1]);
+        assert!(harness.marked().is_empty());
+    }
+
+    #[test]
+    fn go_to_collect_keeps_a_mark_whose_twin_in_another_scene_was_taken() {
+        let mut harness = Harness::new();
+        harness.track(ORE_ITEM);
+        let mut tracked = harness
+            .world
+            .get_mut::<TrackedSpecialty>(harness.owner)
+            .unwrap();
+        tracked.scene = SceneId(20206);
+        let before = tracked.clone();
+
+        let picked = Gathered {
+            uid: OWNER,
+            gadget: Entity::PLACEHOLDER,
+            gadget_id: ORE,
+            group_id: CAMP,
+            config_id: ORE_CONFIG,
+            item: ORE_ITEM,
+            area_id: 0,
+            point_type: ORE_POINT_TYPE,
+        };
+        emit(&mut harness.world, picked);
+        harness.settle();
+        let after_pick = harness
+            .world
+            .get::<TrackedSpecialty>(harness.owner)
+            .cloned();
+
+        let ore = harness.camp_gadget(ORE_CONFIG).unwrap();
+        die_by_script(&mut harness.world, ore, HpReason::SubScript, 1.0);
+        harness.settle();
+        let after_death = harness.world.get::<TrackedSpecialty>(harness.owner);
+
+        assert_eq!(after_pick.as_ref(), Some(&before));
+        assert_eq!(after_death, Some(&before));
     }
 
     #[test]
