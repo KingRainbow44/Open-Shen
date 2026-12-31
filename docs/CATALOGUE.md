@@ -5217,7 +5217,8 @@ Crates: script (`call/gadget.rs`), script-world-gadget. Plans: 048, 053. Milesto
     `a_hurt_gadget_runs_on_be_hurt_with_its_element_host_flag_and_attacker_uid`,
     `a_gear_runs_its_controller_on_timer_each_second_without_a_group`,
     `every_controller_call_starts_from_a_fresh_chunk`,
-    `execute_gadget_lua_from_a_trigger_runs_the_found_gadget_and_returns_its_status`
+    `execute_gadget_lua_from_a_trigger_runs_the_found_gadget_and_returns_its_status`,
+    `every_controller_the_pack_binds_has_a_script`
   - waiting: server data (079 "Gadget and monster controllers")
   - [ ] **In-game:** with `Server/GadgetController.json` in the pack, go to windmill 127001 of group
     133101127 (scene 3, near x 1425, y 213, z 1061) and hit it with an Anemo attack; it turns
@@ -5236,6 +5237,12 @@ Crates: script (`call/gadget.rs`), script-world-gadget. Plans: 048, 053. Milesto
     and can be operated after it.
   - [ ] **In-game:** in main 74116, as step 7411630 "Use the cannon to repel the Fatui" begins, the cannon at
     3006 329 3796 (group 133412081) has its barrel level, shoots at nobody, and can be operated and fired.
+  - [x] **In-game:** with a pack that holds `Gadget/TestGravity.lua`, take a "Straight to the Heart"
+    commission (15103, plate 565004 of group 133102565, scene 3, 1555 247 278) and stand on the
+    pressure plate for about 2 s; it lights up (`GearStart`) and the time challenge starts, and
+    reaching its end in time completes the commission.
+  - [x] **In-game:** on the same plate, fail the time challenge, step off and stand on it again; the
+    plate goes dark as you leave it and the challenge starts again.
 - [x] **WLD-196** Elemental monuments light only on their own element (their `OnBeHurt` controller),
   and a set of lit monuments opens its chest.
   - unit-tested: script-world-gadget `the_pack_fire_controller_lights_its_monument_on_pyro_only`,

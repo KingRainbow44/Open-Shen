@@ -79,4 +79,5 @@ the core's `ScriptLib` through `open-shen-script`'s binding API.
   `MOLE`'s monster controller, the `Record` probe, the
   clock advance.
 - `tests/pack.rs`: Every elemental monument's `Server/GadgetController.json` row names its
-  element controller, and that script has `OnBeHurt` (needs `OPEN_SHEN_TEST_PACK`).
+  element controller, and that script has `OnBeHurt`; every controller the file names has a script
+  (needs `OPEN_SHEN_TEST_PACK`).
