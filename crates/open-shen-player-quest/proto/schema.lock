@@ -74,13 +74,14 @@ message ExecStateBin
   field 13 misc_names map<uint32,string> repeated
   field 14 anecdote_rewards_taken uint32 implicit
   field 15 anecdote_wish AnecdoteWishBin implicit
-  field 16 reopened_anecdotes uint32 repeated
+  field 16 open_anecdotes uint32 repeated
   field 17 anecdote_repeats map<uint32,uint32> repeated
   field 18 events_givings map<uint32,uint32> repeated
   field 19 notebook map<uint32,uint32> repeated
   field 20 train_figures uint32 repeated
   field 21 moon_blessing_until_ms uint64 implicit
   field 22 co_op_scenes uint32 repeated
+  field 23 anecdotes_drawn bool implicit
 message GivingCompBin
   field 1 records GivingRecordBin repeated
 message GivingRecordBin

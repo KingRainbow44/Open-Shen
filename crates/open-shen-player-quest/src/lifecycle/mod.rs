@@ -41,7 +41,7 @@ use crate::scripts::rewind;
 use crate::state::{ChapterState, ParentQuest, ParentQuestState, QuestBook, QuestState, SubQuest};
 use crate::tables;
 use crate::trigger::{quest_var_changed, update};
-use crate::{pages::inference, random, story::coop};
+use crate::{pages::inference, random, story::coop, talk::anecdote};
 
 /// A parent's own execs run under no quest.
 const PARENT_EXEC_QUEST: QuestId = QuestId(0);
@@ -415,6 +415,7 @@ fn mark_started(world: &mut World, player: Entity, quest: QuestId) -> Result<(),
 fn run_start(world: &mut World, player: Entity, quest: QuestId, main: MainQuestId) {
     notify::send_list_update(world, player, quest);
     occupancy::hold(world, player, quest, main);
+    anecdote::close_occupied(world, player);
 
     let data = tables(world);
     let row = random::sub_row(world, player, data.quest(), quest);

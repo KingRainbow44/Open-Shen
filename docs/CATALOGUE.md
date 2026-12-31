@@ -12346,24 +12346,23 @@ Crates: player-quest (`talk/mod.rs`, `persist/tasks.rs`). Plans: 060. Milestone:
     `a_long_or_empty_name_and_an_unknown_scene_are_dropped`,
     `a_full_table_takes_no_new_var_but_still_changes_its_own`
   - partial: the value is kept / nothing reads it back, as for the exec
-- [x] **QST-301** Anecdotes: `AnecdoteGetDataReq` is answered, once the guide parent quest (`ANECDOTE_GUIDE_PARENT_QUEST_ID`, 72738) is finished, with every `AnecdoteExcelConfigData` anecdote no started step's place (its `QuestPlaceConfigData` places) holds, at state 2 or, finished, at 3 with one finish, and the areas holding one unlocked; before that it lists none. The guide quest's finish sends the opened anecdotes in `AnecdoteInfoUpdateNotify`, and `FINISH_ANECDOTE` and the client's `AnecdoteFinishReq` (3169, answered with `AnecdoteFinishRsp` 562) record one finished and send it, so the 7.2 client draws the anecdote NPCs (9801 for anecdote 100001) and offers the talks waiting on those states.
+- [x] **QST-301** Anecdotes: once the guide parent quest (`ANECDOTE_GUIDE_PARENT_QUEST_ID`, 72738) is finished, each day opens a few anecdotes, as many as `CONST_VALUE_ANECDOTE_REFRESH_PARAM` weighs (2 to 4), drawn from the untold `AnecdoteExcelConfigData` rows. Two open ones never share a group, a lead NPC or a `QuestPlaceConfigData` place, nor exclude each other; a disabled row, one whose predecessor is untold and one whose place a started step holds never open. The daily reset closes the untold ones (`AnecdoteDelNotify`, reason 2) and draws again, and a step that takes the place of an open one closes it at once (reason 4). `AnecdoteGetDataReq` is answered with the finished ones at state 3, the open ones at state 2 and every area unlocked, before the guide quest with nothing. `FINISH_ANECDOTE` and the client's `AnecdoteFinishReq` (3169, answered with `AnecdoteFinishRsp` 562) record one finished and send it in `AnecdoteInfoUpdateNotify`, so the 7.2 client draws the anecdote NPCs (9801 for anecdote 100001) and offers the talks waiting on those states.
   - crates: player-quest (`talk/anecdote/mod.rs`), resources (`excel/quest/anecdote.rs`), proto
-  - partial: the states 2 and 3 the 7.2 talk conds wait for, the reply with an empty wish and reward, the guide gate, the place gate and the finish update / which anecdotes official opens, its refresh and deletes (server data, 079 "Anecdote states and refresh"); wishes and the reward are QST-316; built on agent fallbacks (the guide gate, then every row a step's place does not hold); the areas the guide quest opens unlock only at the next login (`AnecdoteAreaInfoUpdateNotify` is unmapped), and a step starting or ending is not pushed either
-  - unit-tested: player-quest `nothing_is_listed_before_the_guide_quest_finishes`, `after_the_guide_quest_every_row_lists_but_one_whose_place_a_step_holds`, `only_areas_holding_a_listed_anecdote_unlock_in_table_order`, `a_fresh_player_gets_no_anecdote_and_no_area`, `after_the_guide_quest_the_reply_opens_the_rows_and_unlocks_their_area`, `the_reply_carries_the_wish_and_reward_the_7_2_client_throws_without`, `a_finished_anecdote_reads_finished_once`, `a_finish_sends_only_the_finished_anecdote`, `the_client_finish_request_moves_the_anecdote_past_open_and_answers`, `the_client_finish_request_refuses_an_unknown_anecdote`, `the_client_finish_request_is_refused_before_the_guide_quest_ends`, `the_guide_quest_finish_sends_the_anecdotes_it_opened`, `finish_anecdote_tells_the_client_the_anecdote_finished`; resources `an_anecdote_reads_its_scrambled_id_area_and_places`, `the_guide_parent_quest_reads_its_constant_and_skips_a_missing_or_bad_one`, `an_anecdote_area_reads_its_area_id`; proto `v72_anecdote_finish_req_is_3169_with_the_anecdote_at_1`, `v72_anecdote_finish_rsp_is_562_with_the_retcode_at_7_and_the_anecdote_at_11`
+  - partial: the odds of the draw, the areas a player has yet to unlock and the anecdotes that open during the day (server data, 079 "Anecdote states and refresh"); built on agent fallbacks (the guide gate, every fitting anecdote as likely); the areas the guide quest opens unlock only at the next login (`AnecdoteAreaInfoUpdateNotify` is unmapped); wishes and the reward are QST-316
+  - unit-tested: player-quest `only_one_of_the_anecdotes_that_conflict_opens`, `a_day_opens_no_more_anecdotes_than_its_count`, `the_day_counts_read_the_refresh_constant`, `an_anecdote_waits_for_the_one_it_follows_and_a_disabled_one_never_opens`, `a_fresh_player_gets_no_anecdote_and_no_area`, `after_the_guide_quest_the_reply_opens_an_anecdote_and_unlocks_the_areas`, `the_reply_carries_the_wish_and_reward_the_7_2_client_throws_without`, `a_finished_anecdote_reads_finished_once_until_the_day_ends`, `a_finish_sends_only_the_finished_anecdote`, `the_client_finish_request_moves_the_anecdote_past_open_and_answers`, `the_client_finish_request_refuses_an_unknown_anecdote`, `the_client_finish_request_is_refused_before_the_guide_quest_ends`, `the_guide_quest_finish_sends_the_anecdotes_it_opened`, `the_daily_reset_opens_the_anecdote_that_follows_a_told_one`, `the_daily_reset_closes_an_untold_anecdote_it_does_not_draw_again`, `a_reset_before_the_client_asks_only_shows_in_the_reply`, `a_step_that_takes_an_open_anecdote_s_place_closes_it_for_the_day`, `two_anecdotes_an_old_save_left_open_become_one`, `finish_anecdote_tells_the_client_the_anecdote_finished`; resources `an_anecdote_reads_its_scrambled_id_area_and_places`, `the_rows_of_7_2_and_7_3_both_name_the_anecdotes_they_depend_on`, `the_guide_parent_quest_reads_its_constant_and_skips_a_missing_or_bad_one`, `an_anecdote_area_reads_its_area_id`; proto `v72_anecdote_finish_req_is_3169_with_the_anecdote_at_1`, `v72_anecdote_finish_rsp_is_562_with_the_retcode_at_7_and_the_anecdote_at_11`
   - [x] **In-game:** on a fresh account just past the prologue, open the map; no anecdote marker (portrait with a "..." bubble) shows in any region, and the client takes an empty `AnecdoteGetDataRsp` (20976) without an error.
-  - [x] **In-game:** finish parent quest 72738 (talk 7273801 with NPC 1034); `AnecdoteInfoUpdateNotify` (7200) lists the opened anecdotes, their markers show, and after a relog their areas are unlocked too.
-  - [x] **In-game:** with anecdote 107601 open, go to Katheryne (2234.1, 212.2, -913.2) and let talk 6987810 play to its end; the client sends `AnecdoteFinishReq` (3169) for 107601, takes `AnecdoteFinishRsp` (562) with retcode 0 and `AnecdoteInfoUpdateNotify` with 107601 at state 3, and on the next visit and after a relog the talk does not start again.
-  - [ ] **In-game:** log in and go to anecdote 100001's spot in Mondstadt (2267, 236, -732); the client sends `AnecdoteGetDataReq` (29625), takes `AnecdoteGetDataRsp` (20976) without an error, and NPC 9801 stands there offering talk 6980101.
-    - blocked: server data (079 "Anecdote states and refresh": the refresh rule; every anecdote opens at once on the fallback)
-  - [ ] **In-game:** finish talk 6980101; `AnecdoteInfoUpdateNotify` (7200) carries 100001 at state 3, the talk is no longer offered, and after a relog it stays finished.
-    - blocked: server data (079 "Anecdote states and refresh": the refresh rule; every anecdote opens at once on the fallback)
-  - [ ] **In-game:** with every anecdote open, visit an NPC two anecdotes share (9801 in 100001 and 100002); the client draws it once and offers both opening talks, or shows which one it keeps.
-    - blocked: server data (079 "Anecdote states and refresh": which anecdotes official opens together)
+  - [ ] **In-game:** finish parent quest 72738 (talk 7273801 with NPC 1034); `AnecdoteInfoUpdateNotify` (7200) lists two to four anecdotes, their markers show, and after a relog the same ones are open and every area is unlocked.
+  - [ ] **In-game:** walk up to each anecdote open that day; its automatic talk or its bubble starts, plays to its end and hands control back. The client sends `AnecdoteFinishReq` (3169), takes `AnecdoteFinishRsp` (562) with retcode 0 and `AnecdoteInfoUpdateNotify` with that anecdote at state 3.
+  - [ ] **In-game:** wish on Noelle (NPC 9801) and go to (2267, 236, -732) in Mondstadt; she stands there once, offers talk 6980101, and after it and a relog anecdote 100001 stays finished.
+  - [ ] **In-game:** with an anecdote open and untold, stay online over the daily reset; its NPC and marker go, others appear, and the chronicle still opens.
+  - [ ] **In-game:** with an anecdote open, start a quest whose step stands on its place; the anecdote's NPC goes and the quest's own talk starts.
 - [x] **QST-316** Anecdote wishes and the stamp reward: `AnecdoteCanWishReq` and
   `AnecdoteConflictInfoReq` name the quests holding every anecdote of an NPC with their NPCs and places;
   `AnecdoteMakeWishReq` refuses before the guide quest (14413), inside the 48 hour cooldown (14411) and
-  for an NPC without a free anecdote (14412), else brings back the NPC's finished anecdote seen the
-  fewest times and starts the cooldown. A first finish pays a stamp, shows its toast
+  for an NPC none of whose anecdotes can open (14412), else opens the NPC's anecdote seen the fewest
+  times, a finished one after an `AnecdoteDelNotify`, closes those that can't be open beside it and
+  starts the cooldown. The wish holds until that NPC's anecdote is told, also over the daily reset. A
+  first finish pays a stamp, shows its toast
   (`AnecdoteFinishNotify`) and updates the reward; `AnecdoteTakeRewardReq` pays
   `ANECDOTE_REWARD_ID` once per 10 stamps. A repeat pays no stamp. A dialogue's
   `AnecdoteRefreshNotify` gets the anecdotes again.
@@ -12371,6 +12370,10 @@ Crates: player-quest (`talk/mod.rs`, `persist/tasks.rs`). Plans: 060. Milestone:
   - plan: 102
   - unit-tested: player-quest `a_wish_needs_the_guide_quest_and_an_npc_with_an_anecdote`,
     `a_wish_brings_back_a_finished_anecdote_which_then_ends_it`,
+    `a_wish_opens_the_npc_s_next_anecdote_before_it_brings_one_back`,
+    `a_wish_closes_another_npc_s_anecdote_in_its_way`,
+    `a_wish_on_an_npc_whose_anecdote_must_wait_is_refused_without_a_cooldown`,
+    `a_wished_anecdote_stays_open_past_the_daily_reset`,
     `a_repeated_anecdote_pays_no_second_stamp`, `a_second_wish_waits_out_the_cooldown`,
     `the_wish_goes_to_the_anecdote_seen_the_fewest_times`,
     `a_first_finish_moves_the_stamps_toward_the_reward`,
@@ -12379,9 +12382,9 @@ Crates: player-quest (`talk/mod.rs`, `persist/tasks.rs`). Plans: 060. Milestone:
     `the_wish_and_reward_rules_read_their_constants_and_need_them_all`
   - partial: a wish always comes true, where official raises the odds of meeting the NPC (server data,
     079 "Anecdote states and refresh")
-  - [ ] **In-game:** with main 72738 finished and one anecdote of an NPC finished, open the anecdote
+  - [ ] **In-game:** with main 72738 finished and every anecdote of an NPC finished, open the anecdote
     chronicle, pick the NPC and make the wish; the page shows the wish and its countdown (2 days), and
-    the NPC stands at the anecdote's spot again with its opening talk.
+    the NPC stands at the anecdote's spot again with its opening talk, without a relog.
   - [ ] **In-game:** finish an anecdote for the first time; the toast names it as new, and the stamp
     page counts one more of 10.
   - [ ] **In-game:** with 10 stamps, claim the reward; the reward window shows its items, the count

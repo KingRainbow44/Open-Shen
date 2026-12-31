@@ -7175,6 +7175,17 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   account progress, settle them. Agent fallbacks built in the same change: nothing before 72738 is
   finished, then every row whose places no started step holds (`QuestOccupied` read as a filter),
   the areas of the listed rows unlocked.
+- [12-31-2026] `s27-tales`: the daily refresh is known in outline. At the reset official takes the
+  untold anecdotes back (`AnecdoteDelNotify` `CYCLE_REFRESH`) and mostly opens one to three others; a
+  quest step that needs the place of an open one takes it away at once (`QUEST_OCCUPIED`), and a told
+  one is deleted (`REPEAT_ACCEPT`) before it opens again. Two open ones share no group
+  (`BKKEKBHNMAM`), lead NPC (`PGAPDBFFKAA`) or place, and neither lists the other (`JIOELEABOCH`).
+  `COFJMMANOEA` names the one told before; `FEONHPFBAKO` is read the same way (inferred). A row with
+  `HFABDGALPNB` set has a story but no talk and never opens. The server draws by these rules, as many
+  as slot 2 of `CONST_VALUE_ANECDOTE_REFRESH_PARAM` weighs (`2:30,3:60,4:10`), every fitting one as
+  likely (agent fallback). Still missing: the odds, which favour the newest areas, when areas 7 and 8
+  unlock, what opens an `ANECDOTE_TYPE_INSTANT_REFRESH` one during the day (ours draws them with the
+  rest), how a wish raises the odds, and the constant's other slots.
 
 ### Quest check rolls
 

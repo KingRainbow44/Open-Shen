@@ -58,8 +58,8 @@ content.
 - **A quest added after version 3.4 may stop at a step and not move on.** Note the quest and its
   step and report them.
 - **Some Hangout Events added after version 3.4 do not record the ending you reach.** None yet.
-- **Every anecdote opens at once after the quest that introduces them, and they do not rotate.**
-  None yet.
+- **The anecdotes of a day are drawn from every region**, also one you have not reached, and the
+  odds are not the live game's. A wish on a companion opens one of theirs at once.
 - **Two random quests that need the same NPC can run at the same time.** Finish one before taking
   the other.
 - **A locked story chapter shows no level or date requirement, and Tribal Chronicles show no

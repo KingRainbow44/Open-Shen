@@ -267,7 +267,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   step into `pages/glasses_chat.rs`), `CHANGE_PLAYER_TRAIN_FIGURE_SGV` (a decoration kept in `ExecState`, then
   `ShowTrainFigure`) and the official `OPEN_BORED` (the saved bored play switch).
 - `exec/state.rs`: `ExecState` (sceneries, the Abyss war maps, events items, scene vars, holy
-  soil, weapon modes, finished anecdotes with their wish, repeats and rewards, the bored play switch, held dungeon execs, misc rename names,
+  soil, weapon modes, finished and open anecdotes with their wish, repeats and rewards, the bored play switch, held dungeon execs, misc rename names,
   train figures, the end of the Damselette's blessing, the scenes opened to co-op),
   `EXEC_STATE`, its `player-quest/exec-state` save part, and `set_abyss_war_state` (levels or a
   limit region to a state, telling the client, then moving the steps reading it;
@@ -573,14 +573,15 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `refresh` (official's locked set: `PersonalLineNewUnlockNotify` names only lines refused before),
   the `PERSONAL_LINE_UNLOCK` cond (also held in a pre-open chapter) and the three request handlers.
 - `talk/anecdote/mod.rs`: Anecdotes: `AnecdoteState` (the 2 and 3 the client's talk conds wait for),
-  `on_get_data` (`AnecdoteGetDataReq`: every anecdote row open until finished, an agent fallback),
+  `on_get_data` (`AnecdoteGetDataReq`: the finished and the open ones), `draw` (the day's anecdotes,
+  the wished NPC's first, the agents' own rule), `close_occupied` (a started step took the place),
   `finish` (a first finish, a wished repeat, or the same finish told twice; its update and toast) and
   `on_refresh`.
 - `talk/anecdote/reward.rs`: Anecdote Stamps, one per first finish: the reward info and
   `AnecdoteTakeRewardReq`, which pays the constant reward once per target count.
 - `talk/anecdote/wish.rs`: Anecdote wishes: `AnecdoteCanWishReq` and `AnecdoteConflictInfoReq` (the
-  quests holding every anecdote of an NPC), `AnecdoteMakeWishReq` (cooldown, then the finished anecdote
-  seen the fewest times open again) and `grant`, which ends a wish.
+  quests holding every anecdote of an NPC), `AnecdoteMakeWishReq` (cooldown, then the NPC's anecdote
+  seen the fewest times opens and those in its way close) and `grant`, which ends a wish.
 - `talk/mod.rs`: Talks after official `PlayerTalkComp`: `TalkBook` (saved talks, first-met NPC ids,
   the running talk), `on_talk` (finish execs in data order, then the `COMPLETE_TALK` accepts and
   contents and `TalkFinished`), the `TALK_EXECS` table (quest and global vars, `SAVE_TALK_ID`,
