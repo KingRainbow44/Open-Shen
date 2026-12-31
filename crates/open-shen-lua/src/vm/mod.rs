@@ -1,7 +1,7 @@
 pub(crate) mod context;
 pub(crate) mod sandbox;
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, AtomicU32, Ordering};
 
@@ -41,20 +41,23 @@ impl Default for VmLimits {
 }
 
 /// One argument after the context in a gadget controller or ability call.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum CallArg {
     Int(i64),
     Bool(bool),
     /// An ability call's evaluated param.
     Float(f32),
+    /// An ability call's named params.
+    Table(BTreeMap<String, f32>),
 }
 
 impl IntoLua for CallArg {
-    fn into_lua(self, _: &Lua) -> mlua::Result<Value> {
+    fn into_lua(self, lua: &Lua) -> mlua::Result<Value> {
         Ok(match self {
             Self::Int(value) => Value::Integer(value),
             Self::Bool(value) => Value::Boolean(value),
             Self::Float(value) => Value::Number(value.into()),
+            Self::Table(values) => Value::Table(lua.create_table_from(values)?),
         })
     }
 }
@@ -451,7 +454,7 @@ impl Vm {
             match args {
                 Args::Event(event) => body.call::<Value>((context, event_table(lua, event)?)),
                 Args::Values(values) => {
-                    body.call::<Value>((context, Variadic::from_iter(values.iter().copied())))
+                    body.call::<Value>((context, Variadic::from_iter(values.iter().cloned())))
                 }
             }
         });

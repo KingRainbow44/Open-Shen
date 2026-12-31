@@ -931,6 +931,9 @@ pub struct LuaCallParams {
     pub param1: DynamicFloat,
     pub param2: DynamicFloat,
     pub param3: DynamicFloat,
+    /// Named params, in place of the three.
+    #[serde(rename = "GOEAHHDNNGF", alias = "MFBMMDJOKAL")]
+    pub param_table: BTreeMap<String, DynamicFloat>,
 }
 
 /// Whose player a Lua call is for, inferred from the sites that set it.
@@ -2976,6 +2979,24 @@ mod tests {
         assert_eq!(call.player_from, LuaCallPlayer::Sender);
         assert_eq!(event.lua_call_type, LuaCallType::FromGroup);
         assert_eq!(event.param1, DynamicFloat::Const(2.0));
+    }
+
+    #[test]
+    fn a_lua_call_reads_its_table_of_named_params_under_either_versions_key() {
+        let expected = BTreeMap::from([
+            ("CreateType".to_owned(), DynamicFloat::Const(7.0)),
+            ("posX".to_owned(), DynamicFloat::Key(key_hash("Pos_0"))),
+        ]);
+
+        for key in ["GOEAHHDNNGF", "MFBMMDJOKAL"] {
+            let json = format!(r#"{{ "{key}": {{ "posX": "Pos_0", "CreateType": 7.0 }} }}"#);
+            let kind = ActionKind::from_type("ServerLuaCall");
+            let ActionParams::Lua(call) = ActionParams::parse(kind, &object(&json)) else {
+                panic!("{key} does not parse");
+            };
+
+            assert_eq!(call.param_table, expected, "{key}");
+        }
     }
 
     #[test]

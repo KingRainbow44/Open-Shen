@@ -226,7 +226,7 @@ fn run_in_call(
     };
 
     let context = context_table(lua, fields, host.clone()).map_err(nested)?;
-    let called = body.call::<Value>((context, Variadic::from_iter(args.iter().copied())));
+    let called = body.call::<Value>((context, Variadic::from_iter(args.iter().cloned())));
     if let Err(error) = called {
         log_controller_failure(&call.controller, function, &error.to_string());
     }

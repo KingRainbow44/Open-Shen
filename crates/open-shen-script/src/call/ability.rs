@@ -38,10 +38,13 @@ pub(crate) fn execute(world: &mut World, call: AbilityLuaCall) {
         return;
     }
 
-    let args: Vec<CallArg> = call.params[..call.param_num.min(3) as usize]
+    let mut args: Vec<CallArg> = call.params[..call.param_num.min(3) as usize]
         .iter()
         .map(|&param| CallArg::Float(param))
         .collect();
+    if !call.param_table.is_empty() {
+        args.push(CallArg::Table(call.param_table.clone()));
+    }
     let ids = CallIds {
         source: Some(call.source_id),
         target: call.target_id,
@@ -213,6 +216,8 @@ fn run_group(
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+
     use open_shen_resources::{GadgetControllerRow, GadgetTables, Table};
     use open_shen_types::{ConfigId, EntityId, GadgetId, Vec3};
     use open_shen_world_group::CurPlayGroups;
@@ -250,6 +255,9 @@ end
             &[],
             "function OnAbility(context, a)\n\
                  Record(context, 'eight ' .. a)\n\
+             end\n\
+             function Place(context, at)\n\
+                 Record(context, at.posX .. ' ' .. at.CreateType)\n\
              end",
         );
         let mut harness =
@@ -287,6 +295,7 @@ end
             function: "OnAbility".to_owned(),
             params: [2.5, 4.5, 9.0],
             param_num: 2,
+            param_table: BTreeMap::new(),
             call_param_list: vec![8],
             uid: Some(Uid(OWNER.0)),
         }
@@ -486,6 +495,22 @@ end
     }
 
     #[test]
+    fn a_call_with_named_params_passes_them_as_one_table() {
+        let (mut harness, gadget) = harness();
+        let table = [("CreateType".to_owned(), 7.5), ("posX".to_owned(), 1.5)];
+        let call = AbilityLuaCall {
+            function: "Place".to_owned(),
+            param_num: 0,
+            param_table: table.into(),
+            ..call(&harness, gadget, LuaCallType::SpecificGroup)
+        };
+
+        execute(&mut harness.world, call);
+
+        assert_eq!(harness.log(), ["8 1.5 7.5"]);
+    }
+
+    #[test]
     fn a_cur_challenge_group_call_runs_the_groups_the_owner_watches_as_the_sender() {
         let script = r#"
 monsters = { { config_id = 1, monster_id = 1, pos = { x = 150, y = 0, z = 150 }, level = 1 } }
@@ -511,6 +536,7 @@ function OnAbility(context, a) Record(context, "challenge " .. a .. " " .. conte
             function: "OnAbility".to_owned(),
             params: [2.5, 0.0, 0.0],
             param_num: 1,
+            param_table: BTreeMap::new(),
             call_param_list: Vec::new(),
             uid: Some(Uid(42)),
         };

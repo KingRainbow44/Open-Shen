@@ -341,6 +341,8 @@ fn on_return(world: &mut World, fired: Fired) {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+
     use open_shen_proto::MessageKind;
     use open_shen_resources::{Area, LuaCallType};
     use open_shen_types::{EntityId, Vec3};
@@ -403,6 +405,7 @@ mod tests {
                 function: function.to_owned(),
                 params: [0.0; 3],
                 param_num: 0,
+                param_table: BTreeMap::new(),
                 call_param_list: Vec::new(),
                 uid: Some(OWNER),
             };

@@ -149,6 +149,8 @@ fn next_coin(at: Vec3, heading: Vec3, coins: &[Vec3]) -> Option<usize> {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+
     use open_shen_proto::game::AvatarFollowRouteNotify;
     use open_shen_resources::LuaCallType;
     use open_shen_world_ability::exec::lua::LuaCallSrc;
@@ -240,6 +242,7 @@ mod tests {
             function: SHOOT.to_owned(),
             params: [0.0; 3],
             param_num: 0,
+            param_table: BTreeMap::new(),
             call_param_list: Vec::new(),
             uid: None,
         };

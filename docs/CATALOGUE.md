@@ -10006,8 +10006,8 @@ Crates: world-ability (`exec/`, `values.rs`). Plans: 045 (S1 to S3). Milestones:
   - unit-tested: world-ability `a_moved_part_recovers_its_start_and_the_last_state_its_client_told`, `a_part_whose_start_was_never_told_recovers_nothing`; proto `v72_part_moves_read_their_start_time_and_state`, `v73_part_moves_read_their_start_time_and_state`
   - partial: invoke arguments 24 and 28 are relayed to who is there, and a later guest gets nothing of them.
   - [ ] **In-game:** at the jointed rock 73045057 at 3478.7 203.9 9409.3 (group 133602021), move its joint with the magnet skill, teleport to Mondstadt and back; the joint stands where it moved to. In co-op a guest who joins after the move sees the same.
-- [x] **CMB-112** `ServerLuaCall` is the ability half of official `handleAbilityLuaCall`: an `AbilityLuaCall` intent for the script side with the resolved source (or target, or its gadget owner), group, config and gadget ids, and up to three evaluated params.
-  - unit-tested: world-ability `a_monster_server_lua_call_requests_the_call_with_the_sender_uid`, `server_lua_call_resolves_a_group_src_through_the_installed_hooks`, `server_lua_call_under_an_owner_type_resolves_the_gadget_owner`, `server_lua_call_from_an_avatar_names_its_player`, `server_lua_call_without_a_param_num_passes_zeros`, `server_lua_call_under_an_owner_type_without_an_owner_has_no_src`, `server_lua_call_with_more_than_three_params_requests_nothing`
+- [x] **CMB-112** `ServerLuaCall` is the ability half of official `handleAbilityLuaCall`: an `AbilityLuaCall` intent for the script side with the resolved source (or target, or its gadget owner), group, config and gadget ids, and up to three evaluated params or one table of named ones.
+  - unit-tested: world-ability `a_monster_server_lua_call_requests_the_call_with_the_sender_uid`, `server_lua_call_resolves_a_group_src_through_the_installed_hooks`, `server_lua_call_under_an_owner_type_resolves_the_gadget_owner`, `server_lua_call_from_an_avatar_names_its_player`, `server_lua_call_without_a_param_num_passes_zeros`, `server_lua_call_under_an_owner_type_without_an_owner_has_no_src`, `server_lua_call_with_more_than_three_params_requests_nothing`, `a_server_lua_calls_named_params_are_evaluated`; resources `a_lua_call_reads_its_table_of_named_params_under_either_versions_key`; script `a_call_with_named_params_passes_them_as_one_table`
   - unit-tested: script `a_cur_gallery_control_group_call_runs_each_control_group_as_the_source_owner`, `a_cur_scene_play_call_runs_each_battle_group_as_the_sender`, `a_call_without_a_src_runs_only_the_types_that_never_read_it`, `a_cur_play_call_without_its_hook_runs_nothing`, `a_cur_challenge_group_call_runs_the_groups_the_owner_watches_as_the_sender`; world-group `the_groups_seen_by_a_player_are_those_of_challenges_it_views`; world-play `the_control_groups_are_those_of_galleries_at_init_or_running`, `the_server_lua_call_groups_are_those_of_battles_not_cleared`; resources `an_mp_play_group_row_reads_its_scrambled_groups_and_points_in_the_3_4_order`
   - partial: the intent is emitted and group sources run (CMB-90's mist trial check reaches `SLC_MistTrial_TryStartChallenge`), and the current-play types run as official `getLuaCallScriptAndCtxVec`: `CurGalleryControlGroup` the control group of each gallery prepared or running (`context.uid` the source's owner), `CurChallengeGroup` the group of each challenge the world owner views, `CurScenePlay` the `serverLuaCallGroupList` of each battle not cleared; a home gallery's control group is its furniture group, as official; a call whose source is gone still runs `SpecificGroup`, `CurChallengeGroup` and `CurScenePlay`, as official; WLD-153's trigger events take the same three sets / a gadget without a controller row, and every monster controller, drops the call; `CurRogueBossGroup` (rogue event dungeons) and 7.2's `CurSceneMainControlGroup` (no official 3.4 rule) run nothing; `LevelBankZoneContainsGroup` is WLD-449
   - waiting: server data (079 "Gadget and monster controllers")
@@ -10020,6 +10020,7 @@ Crates: world-ability (`exec/`, `values.rs`). Plans: 045 (S1 to S3). Milestones:
   - [ ] **In-game:** `tp @s 1897 237 -1088 3`, pick option 2 on the worktop of group 133001435 (config 435001) to start its gliding challenge, then land before the last ring; the challenge fails as you touch the ground (gate trace: `DungeonChallengeFinishNotify` with `is_success` false right after the landing), not when its time runs out.
   - [ ] **In-game:** with Aster's play 2 open and a battle started alone (`sceneplay open @s 2`, `sceneplay battle @s 2 1`, as WLD-352), submit Aster energy at BigAster 413001; the progress bar moves with each submit (`UpdateAsterProgress` runs on group 133001413).
   - [ ] **In-game:** set up WLD-339's check (coin collect activity open, `dynamicgroup reg @<uid> 133004067`, `tp @<uid> 2258 232 -911 3`, `gallery start @<uid> 33001`) and walk into a coin of the course (gadget 70220131); `SLC_Player_Approach_Coin` (`CurGalleryControlGroup`) runs on group 133004067, so the gate trace shows `SceneEntityDisappearNotify` for that coin's entity as you touch it, and the server log has no "ability lua call CurGalleryControlGroup has no script to run" line.
+  - [ ] **In-game:** at quest step 7512402 (group 133509041, near -1657 200 10073 in scene 3), ride the Iktomisaurus, take one of the three paints off its rock and set it down on the pond; a swim ring appears where the marker was. Aim at the shore; the marker refuses. The step ends as the third bird swims into a ring.
 - [x] **CMB-113** `AvatarCombatMixin` flips the avatar's in-combat flag (dropped when the ability goes); `owner_killed` runs every held mixin's kill hook in official order on a creature's death (through world-gadget, once).
   - unit-tested: world-ability `avatar_combat_flips_in_combat_and_its_recover_flag`, `removing_the_ability_drops_in_combat`, `owner_killed_runs_every_held_mixin_hook_in_foreach_order`
   - see also: HOM 11.12
@@ -14436,9 +14437,9 @@ Crates: feature-exploration (`city/explore.rs`, `investigation.rs`), game (`seam
     `a_caught_env_animal_tells_its_catcher_its_monster_id_and_place`; game
     `go_to_collect_marks_an_animal_that_stands_until_its_catch`,
     `go_to_collect_drops_a_killed_animal_whoever_killed_it`,
-    `go_to_collect_marks_a_caught_animal_again_once_its_group_is_due`
     `go_to_collect_drops_mined_ore`,
     `go_to_collect_keeps_a_mark_whose_twin_in_another_scene_was_taken`,
+    `go_to_collect_marks_a_caught_animal_again_once_its_group_is_due`
   - partial: the size of an area is assumed / the map layer of an underground point
   - [ ] **In-game:** on a character's ascension page open Small Lamp Grass's source and press "Go to
     collect"; the map opens on the nearest of up to three circles, each with its count
@@ -14451,9 +14452,9 @@ Crates: feature-exploration (`city/explore.rs`, `investigation.rs`), game (`seam
   - [x] **In-game:** press "Go to collect" on the source of Scarab (101225), then of Subdetection Unit
     (101239) and Etherwing Moth (101272); each marks up to three circles, and an animal stands in
     each. Catch one Scarab in a circle: its count falls by one.
-- [x] **FEA-436** The Shadow Realm page of the Snezhnaya Adventure Journal: `SnezhnayaBookGreyAreaNotify` tells which of eight
   - [ ] **In-game:** press "Go to collect" on the source of Trishiraite (101224) and mine one in a
     circle; its count falls by one.
+- [x] **FEA-436** The Shadow Realm page of the Snezhnaya Adventure Journal: `SnezhnayaBookGreyAreaNotify` tells which of eight
   places are open and how many of the Shadow Wingdrops there are picked, in the burst and as a place
   opens or a wingdrop is picked. Two places open with the quest step the page names, also when its
   finished main skipped the step, the others with their waypoint, the Ice Quarry with its region's statue.

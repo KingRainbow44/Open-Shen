@@ -694,6 +694,7 @@ mod tests {
             function: "SLC_IceCreature_UnlockTemp".to_owned(),
             params: [0.0; 3],
             param_num: 0,
+            param_table: BTreeMap::new(),
             call_param_list: Vec::new(),
             uid: Some(OWNER),
         }));

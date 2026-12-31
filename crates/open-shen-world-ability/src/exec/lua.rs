@@ -1,5 +1,7 @@
 //! `ServerLuaCall`: the ability half of a Lua call, handed on as an intent.
 
+use std::collections::BTreeMap;
+
 use open_shen_ecs::prelude::*;
 use open_shen_resources::{ActionParams, ConfigAction, LuaCallPlayer, LuaCallType};
 use open_shen_types::{AbilityHash, EntityId, GadgetId, GroupId, Uid};
@@ -32,6 +34,8 @@ pub struct AbilityLuaCall {
     /// All three evaluated when `param_num` is non-zero, else 0. Only `param_num` reach the call.
     pub params: [f32; 3],
     pub param_num: u32,
+    /// Evaluated named params, passed as one table when there are any.
+    pub param_table: BTreeMap<String, f32>,
     /// The groups `SpecificGroup` calls.
     pub call_param_list: Vec<u32>,
     /// The player the call is for, else the invoke's sender. None from a server hook.
@@ -111,6 +115,12 @@ fn lua_call(
         params = values.map(|value| eval(world, ctx, &action.type_name, value));
     }
 
+    let param_table = config
+        .param_table
+        .iter()
+        .map(|(name, value)| (name.clone(), eval(world, ctx, &action.type_name, value)))
+        .collect();
+
     let src = if config.is_target {
         ctx.target
     } else {
@@ -134,6 +144,7 @@ fn lua_call(
         function: config.func_name.clone(),
         params,
         param_num: config.param_num,
+        param_table,
         call_param_list: config.call_param_list.clone(),
         uid: call_player(world, ctx, config.player_from),
     }))
@@ -295,11 +306,30 @@ mod tests {
             function: "OnMoonField".to_owned(),
             params: [6.0, 2.0, 3.0],
             param_num: 2,
+            param_table: BTreeMap::new(),
             call_param_list: vec![7],
             uid: Some(OWNER),
         };
 
         assert_eq!(calls, [expected]);
+    }
+
+    #[test]
+    fn a_server_lua_calls_named_params_are_evaluated() {
+        let mut stage = Stage::new(&[]);
+        let ctx = ctx(&mut stage);
+        let table = [
+            ("posX".to_owned(), DynamicFloat::Key(key_hash("Radius"))),
+            ("CreateType".to_owned(), DynamicFloat::Const(7.0)),
+        ];
+        let action = call(LuaCallParams { param_table: table.into(), ..params(0) });
+
+        let asked = lua_call(&stage.harness.world, &ctx, &action)
+            .unwrap()
+            .unwrap();
+
+        let expected = [("CreateType".to_owned(), 7.0), ("posX".to_owned(), 6.0)];
+        assert_eq!(asked.param_table, BTreeMap::from(expected));
     }
 
     #[derive(Component)]

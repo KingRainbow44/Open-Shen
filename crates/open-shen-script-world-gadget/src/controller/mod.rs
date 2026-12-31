@@ -156,7 +156,7 @@ pub(crate) fn on_gadget_die(world: &mut World, gadget: Entity) {
 
     // The die context carries no group.
     let call = GadgetCall { group: None, ..call };
-    if let Err(error) = call_gadget(world, &call, ON_DIE, &[CallArg::Int(0); 2]) {
+    if let Err(error) = call_gadget(world, &call, ON_DIE, &[CallArg::Int(0), CallArg::Int(0)]) {
         debug!("{ON_DIE} on {gadget}: {error}");
     }
 }
