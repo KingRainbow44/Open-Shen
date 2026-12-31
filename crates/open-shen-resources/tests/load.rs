@@ -3848,7 +3848,7 @@ fn the_real_pack_scene_rows_match_the_7_2_data() {
         (2007, Some(250.0))
     );
     assert_eq!(scene.weathers.get(2207).unwrap().max_height, None);
-    assert_eq!(scene.point_arrays.len(), by_client(&resources, 1550, 2821));
+    assert_eq!(scene.point_arrays.len(), by_client(&resources, 1550, 2824));
 
     let seelie = scene.point_arrays.get(SceneId(3), 300200001).unwrap();
     assert!(!seelie.platform_point_list.is_empty());
@@ -4951,7 +4951,7 @@ fn the_real_pack_item_rows_match_the_7_2_data() {
         .materials
         .iter()
         .filter(|row| row.auto_enter_bag == Some(true));
-    assert_eq!(auto_enter_bag.count(), by_client(&resources, 1949, 2262));
+    assert_eq!(auto_enter_bag.count(), by_client(&resources, 1949, 2277));
     // The seeded column: a 3.4 food `autoPick` lacks enters the bag, a post-3.4 material does not.
     for (id, auto_enter_bag) in [
         (305, true),
@@ -5171,8 +5171,8 @@ fn the_real_pack_drop_overlays_match_the_seed() {
     // Then strongbox recipes, post-3.4 chests, 29 enemy families by level, gate keys, Snezhnaya ice.
     let seeded = 13823 + 1885 + 1252 + 16 + 92 + 29 * 25 + 72 + 2;
     let guns = gun_drops(&resources).len();
-    // Then 39 bosses, 68 families at world level 9, a domain, 8 animals, a dish, 332 finds, Rye.
-    let found = 8052 + 68 + 58 + 8 + 1 + 332 + 1;
+    // Then 39 bosses, 68 families at world level 9, a domain, 8 animals, a dish, 351 finds, Rye.
+    let found = 8052 + 68 + 58 + 8 + 1 + 351 + 1;
     // Then the rewards of 20 expeditions by length.
     assert_eq!(drops.drops.len(), seeded + found + 20 * 4 + guns);
     assert!(drops.drops.get(DropId(1000100)).unwrap().entries.is_empty());

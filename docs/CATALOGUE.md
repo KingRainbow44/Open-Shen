@@ -1765,7 +1765,7 @@ Crates: game (`commands/`). Plans: 034, 035, 064. Milestones: M2, M4, M8.
 - [x] **ACC-394** `give <player> <weapon> [count]` with any of the named `lv`, `asc` and `r` gives an online player weapons at that level, ascension and refinement rank. The ascension left out is the lowest that allows the level; at a cap the next one is allowed too (20/40). A level, ascension or rank the weapon's rows lack, an item that is not a weapon, a full bag or an offline player is refused and nothing is given.
   - plan: 088
   - unit-tested: player-core `a_weapon_level_takes_its_lowest_ascension_and_at_a_cap_the_next_one_too`, `each_granted_weapon_is_its_own_at_the_asked_refinement`, `a_weapon_the_game_could_not_make_is_refused`, `weapons_past_the_bag_limit_are_refused_whole`, `the_wiki_s_exact_grants_pass_on_a_real_pack`; game `give_with_a_weapon_parameter_builds_a_weapon_grant`, `an_ascension_of_zero_is_not_the_default_one`, `each_weapon_refusal_comes_from_the_locale_files`
-  - [ ] **In-game:** with the bag open on Weapons, type `give @<uid> 15507 lv=90 r=5`, `give @<uid> 15507 lv=20` and `give @<uid> 15507 lv=20 asc=1` on stdin; three Polar Stars appear without a relog, at Lv. 90/90 refinement rank 5, Lv. 20/20 rank 1 and Lv. 20/40 rank 1. `give @<uid> 15507 lv=19 asc=1` is refused with `Weapon 15507 cannot be at ascension 1 and level 19.` and adds none. Relog; the three are unchanged.
+  - [x] **In-game:** with the bag open on Weapons, type `give @<uid> 15507 lv=90 r=5`, `give @<uid> 15507 lv=20` and `give @<uid> 15507 lv=20 asc=1` on stdin; three Polar Stars appear without a relog, at Lv. 90/90 refinement rank 5, Lv. 20/20 rank 1 and Lv. 20/40 rank 1. `give @<uid> 15507 lv=19 asc=1` is refused with `Weapon 15507 cannot be at ascension 1 and level 19.` and adds none. Relog; the three are unchanged.
 - [x] **ACC-395** `artifact give <player> <artifact> <main_stat> [sub_stats...] [lv=<level>]` gives an online player one artifact with the chosen main stat row and one affix row for each roll, upgrades included. Only stats that creating and levelling the artifact could roll are accepted; anything else, or a full bag, is refused and nothing is given. The main stat guarantee does not move.
   - plan: 088
   - unit-tested: player-core `an_artifact_keeps_the_asked_stats_in_roll_order`, `an_artifact_the_game_could_not_roll_is_refused_before_it_takes_a_guid`, `an_artifact_past_the_bag_limit_is_refused`, `a_fifth_roll_repeats_a_held_group_and_the_first_four_never_do`, `artifact_give_words_the_grant_and_each_refusal`, `the_wiki_s_exact_grants_pass_on_a_real_pack`; game `each_plugin_commands_canonical_line_parses_back_to_the_same_args`
@@ -4596,15 +4596,19 @@ Crates: world-group (`event/packet.rs`, `event/ability.rs`), script (`call/abili
   the group it names (`ClientGroupEventNotify`, 7.3 27837): `EVENT_GROUP_NOTIFY` (6307) from dialogue,
   `EVENT_CLIENT_NOTIFY` (5802) and `EVENT_CLIENT_ACTION` (5801) from pages, `EVENT_BROKEN_ICE_TILE`
   (7003), with the source name and four params. Any other type, and a group not loaded in the player's
-  scene, is dropped.
+  scene, is dropped. An event with a token is answered with it (`ClientGroupEventResultNotify`, 7.3
+  8569), or a story of the client that waits for its group stands still.
   - plan: 102
   - unit-tested: world-group `a_dialogue_step_reaches_the_script_of_the_group_it_names`,
-    `a_group_event_of_a_server_side_type_or_an_unloaded_group_is_dropped`
+    `a_group_event_of_a_server_side_type_or_an_unloaded_group_is_dropped`,
+    `a_story_that_waits_for_its_group_event_gets_its_token_back`
   - partial: the event is raised / no pack group has a trigger for it (server data, 079 "Dialogue group
     notifies")
   - [ ] **In-game:** play a talk with such a step (`Q7613315`, group 610207018 in scene 102); the gate
     trace shows `ClientGroupEventNotify` with event type 6307 and the group id, and the server log shows
     no undecodable packet and no `not loaded` line.
+  - [x] **In-game:** 701221 as the dog: 'disarming gesture' (E), and once it ends the first trace at
+    7674 221 7733 offers the sniff (left button).
 - [x] **WLD-470** A lens that has seen a smoke or a hidden Aranara (`DeathZoneObserveNotify`, 7.3 2668)
   raises `EVENT_DEATH_ZONE_OBSERVE` on its group with the config ids of the lens and of what it saw and the group's id, so
   the withering's observation points (mains 73111 to 73116) count both. Dropped unless both are members
@@ -5736,6 +5740,9 @@ Crates: world-gadget (`chest/mod.rs`, `loot/trifle.rs`), game seam (`interact.rs
     - FAIL 2026-12-25 tester-4: 0 of 4 cubes stood after a relog, all refunded. The server read the
       request's flag the wrong way round: the 7.3 client sets it for a build that does not stay.
   - [ ] **In-game:** after step `701118`, build the heat source and pick up its flame.
+  - [ ] **In-game:** finish step `701118` with the wheel closed, then `701219` with it open; each new
+    look shows without a relog, and the picked looks stay (`IceCreatureAllInfoNotify` right after
+    `IceCreatureUnlockNotify`).
   - [ ] **In-game:** after main 7012, build two link mechanisms and ride between them, then launch off
     a platform and use the grappling gun.
   - [ ] **In-game:** copy a prototype (Morozhound, 73189019) and build it; 100 m away the skill offers
@@ -14408,9 +14415,11 @@ Crates: feature-exploration (`city/explore.rs`, `investigation.rs`), game (`seam
 - [x] **FEA-433** "Go to collect" on a local specialty's source marks up to three areas on the map,
   nearest first, each with how many can be picked there. A pick in one lowers its count and the
   last one there marks the next area. The client asks with `MaterialHintReq` (7.3 cmd 21761), item
-  0 to stop, which it also sends at a scene entry while it tracks nothing.
-  - crates: feature-exploration (`material_hint.rs`), world-group (`scripts/gather_points.rs`), game
-    (`seam/exploration/material_hint.rs`); plan: 100
+  0 to stop, which it also sends at a scene entry while it tracks nothing. An item animals give
+  (Scarab, Subdetection Unit, Etherwing Moth) marks where they stand, and a catch or a kill counts as a pick.
+  - crates: feature-exploration (`material_hint.rs`), world-group (`scripts/gather_points.rs`,
+    `scripts/sought.rs`), world-gadget (`EnvAnimalCaught`), game (`seam/exploration/material_hint.rs`);
+    plan: 100
   - unit-tested: feature-exploration `nearby_points_share_an_area_that_holds_them_all`,
     `the_three_nearest_areas_are_marked_nearest_first`,
     `a_pick_lowers_its_areas_count_and_moves_no_circle`,
@@ -14419,10 +14428,16 @@ Crates: feature-exploration (`city/explore.rs`, `investigation.rs`), game (`seam
     game `an_item_is_marked_where_the_player_is_then_in_the_main_world`,
     `a_main_world_picked_clean_marks_no_other_scene`,
     `an_item_the_main_world_never_grows_is_marked_where_it_does`; world-group `a_types_points_are_listed_one_off_or_not`,
-    `a_dynamic_groups_points_are_left_out`
-  - partial: the size of an area is assumed / the map layer of an underground point, and the
-    specialties no gather point gives: Scarab (101225), Subdetection Unit (101239) and Etherwing
-    Moth (101272)
+    `a_dynamic_groups_points_are_left_out`,
+    `a_saved_group_past_its_refresh_has_all_but_its_one_offs_back`,
+    `a_suite_that_bans_the_refresh_keeps_its_dead`,
+    `a_group_in_its_end_suite_has_that_suites_dead_back`,
+    `a_refresh_takes_the_target_suite_over_the_end_suite`; world-gadget
+    `a_caught_env_animal_tells_its_catcher_its_monster_id_and_place`; game
+    `go_to_collect_marks_an_animal_that_stands_until_its_catch`,
+    `go_to_collect_drops_a_killed_animal_whoever_killed_it`,
+    `go_to_collect_marks_a_caught_animal_again_once_its_group_is_due`
+  - partial: the size of an area is assumed / the map layer of an underground point
   - [ ] **In-game:** on a character's ascension page open Small Lamp Grass's source and press "Go to
     collect"; the map opens on the nearest of up to three circles, each with its count
     (`MaterialHintNotify`, 7.3 cmd 23761).
@@ -14431,6 +14446,9 @@ Crates: feature-exploration (`city/explore.rs`, `investigation.rs`), game (`seam
   - [ ] **In-game:** press "Stop Marking"; the circles go, and none return after a teleport.
   - [x] **In-game:** in Mondstadt, press "Go to collect" on the source of Teardrop of the Moon
     (101270), which grows only in scene 102; the map opens on that scene with its circles.
+  - [x] **In-game:** press "Go to collect" on the source of Scarab (101225), then of Subdetection Unit
+    (101239) and Etherwing Moth (101272); each marks up to three circles, and an animal stands in
+    each. Catch one Scarab in a circle: its count falls by one.
 - [x] **FEA-436** The Shadow Realm page of the Snezhnaya Adventure Journal: `SnezhnayaBookGreyAreaNotify` tells which of eight
   places are open and how many of the Shadow Wingdrops there are picked, in the burst and as a place
   opens or a wingdrop is picked. Two places open with the quest step the page names, also when its
