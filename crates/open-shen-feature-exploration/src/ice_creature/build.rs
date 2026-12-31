@@ -332,11 +332,14 @@ fn notify_unlocked(world: &mut World, player: Entity, gadgets: &[GadgetId]) {
         ..IceCreatureUnlockNotify::default()
     };
     send_to(world, player, notify);
+    // Fab-Vision's wheel misses the new gadget until it gets the whole list.
+    notify_all(world, player);
 }
 
 #[cfg(test)]
 mod tests {
     use open_shen_player_core::item::{self, ActionReason};
+    use open_shen_proto::Packet;
     use open_shen_proto::game::ActionReasonType;
     use open_shen_types::{ItemCount, Uid};
 
@@ -447,12 +450,21 @@ mod tests {
 
         assert!(check(&harness, &order(ICE_HEAT)).is_ok());
         assert!(check(&harness, &order(ICE_CUBE_LOOK)).is_ok());
-        let told = harness.sent_of::<IceCreatureUnlockNotify>();
-        let told: Vec<_> = told
-            .into_iter()
-            .map(|notify| notify.unlock_gadget_id_list)
+        let sent = harness.sent();
+        let told: Vec<_> = sent
+            .iter()
+            .filter_map(|packet| match packet {
+                Packet::IceCreatureUnlockNotify(notify) => Some(&notify.unlock_gadget_id_list),
+                _ => None,
+            })
             .collect();
-        assert_eq!(told, [[ICE_CUBE_LOOK.0]]);
+        assert_eq!(told, [&[ICE_CUBE_LOOK.0]]);
+
+        let wheel = sent.iter().rev().find_map(|packet| match packet {
+            Packet::IceCreatureAllInfoNotify(notify) => Some(&notify.unlock_gadget_id_list),
+            _ => None,
+        });
+        assert!(wheel.is_some_and(|gadgets| gadgets.contains(&ICE_CUBE_LOOK.0)));
     }
 
     #[test]
