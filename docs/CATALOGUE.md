@@ -10020,7 +10020,8 @@ Crates: world-ability (`exec/`, `values.rs`). Plans: 045 (S1 to S3). Milestones:
   - [ ] **In-game:** `tp @s 1897 237 -1088 3`, pick option 2 on the worktop of group 133001435 (config 435001) to start its gliding challenge, then land before the last ring; the challenge fails as you touch the ground (gate trace: `DungeonChallengeFinishNotify` with `is_success` false right after the landing), not when its time runs out.
   - [ ] **In-game:** with Aster's play 2 open and a battle started alone (`sceneplay open @s 2`, `sceneplay battle @s 2 1`, as WLD-352), submit Aster energy at BigAster 413001; the progress bar moves with each submit (`UpdateAsterProgress` runs on group 133001413).
   - [ ] **In-game:** set up WLD-339's check (coin collect activity open, `dynamicgroup reg @<uid> 133004067`, `tp @<uid> 2258 232 -911 3`, `gallery start @<uid> 33001`) and walk into a coin of the course (gadget 70220131); `SLC_Player_Approach_Coin` (`CurGalleryControlGroup`) runs on group 133004067, so the gate trace shows `SceneEntityDisappearNotify` for that coin's entity as you touch it, and the server log has no "ability lua call CurGalleryControlGroup has no script to run" line.
-  - [ ] **In-game:** at quest step 7512402 (group 133509041, near -1657 200 10073 in scene 3), ride the Iktomisaurus, take one of the three paints off its rock and set it down on the pond; a swim ring appears where the marker was. Aim at the shore; the marker refuses. The step ends as the third bird swims into a ring.
+  - [x] **In-game:** at quest step 7512402 (group 133509041, near -1657 200 10073 in scene 3), ride the Iktomisaurus, take one of the three paints off its rock and set it down on the pond; a swim ring appears where the marker was. Aim at the shore; the marker refuses. The step ends as the third bird swims into a ring.
+    - 2026-12-31 CMB-112: passed on v0.1.23b, rings stood within a metre of the aim, three birds ended the step, also after a login behind two rings.
 - [x] **CMB-113** `AvatarCombatMixin` flips the avatar's in-combat flag (dropped when the ability goes); `owner_killed` runs every held mixin's kill hook in official order on a creature's death (through world-gadget, once).
   - unit-tested: world-ability `avatar_combat_flips_in_combat_and_its_recover_flag`, `removing_the_ability_drops_in_combat`, `owner_killed_runs_every_held_mixin_hook_in_foreach_order`
   - see also: HOM 11.12
@@ -14452,8 +14453,9 @@ Crates: feature-exploration (`city/explore.rs`, `investigation.rs`), game (`seam
   - [x] **In-game:** press "Go to collect" on the source of Scarab (101225), then of Subdetection Unit
     (101239) and Etherwing Moth (101272); each marks up to three circles, and an animal stands in
     each. Catch one Scarab in a circle: its count falls by one.
-  - [ ] **In-game:** press "Go to collect" on the source of Trishiraite (101224) and mine one in a
+  - [x] **In-game:** press "Go to collect" on the source of Trishiraite (101224) and mine one in a
     circle; its count falls by one.
+    - 2026-12-31 FEA-433: passed on v0.1.23a, the ore at 622 179 6819 took its circle from 5 to 4, a Mourning Flower its own from 3 to 2.
 - [x] **FEA-436** The Shadow Realm page of the Snezhnaya Adventure Journal: `SnezhnayaBookGreyAreaNotify` tells which of eight
   places are open and how many of the Shadow Wingdrops there are picked, in the burst and as a place
   opens or a wingdrop is picked. Two places open with the quest step the page names, also when its
