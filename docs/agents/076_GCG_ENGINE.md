@@ -4448,3 +4448,12 @@ proves; 037 (duel play) and 074 (player side) have their own:
   monsters and bosses of the `PVE` decks, and skips a pack without the boss scripts.
   `tests/pack_monsters.rs` expects 411 games to start and fails on such a pack; the other 11 field
   card 3309. Tests seen failing first; in-game checks not run.
+- [12-27-2026] `fix/gcg-engine-phase-continue`: guide level 30104 softlocked once its weapon card was
+  equipped. Its next step waits for a main phase, and a fast action sent no phase message at all.
+  A fast action that keeps the turn now sends `Msg::PhaseContinue` (base `GCGMsgPhaseContinue`)
+  before its `UpdateController`; one interrupted by a defeat, Discover, redraw or reroll does not,
+  since that phase changes back to `Main`. Agent: when the official server sends it, and in which
+  pack, is not recovered. The view also shows round 0 until the first active characters are on
+  stage, so the tutorials see the change to round 1; a round challenge still counts from round 1.
+  Tests seen failing first. A whole duel against 30111 passed in-game before 0.1.21, and one
+  against 11003 on 12-31-2026 on 0.1.23, both on 7.3 (GCG-113).
