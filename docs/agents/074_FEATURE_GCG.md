@@ -564,8 +564,9 @@ NPC duel (world, boss, character, quest, guide levels):
     again for the last level started (`GcgPreLevel`, official `recordPreLevelInfo`, recorded once
     its checks pass), with no start request to answer: the reply is the start's own retcode,
     `FAIL` with no level started. The created duel briefs and enters dungeon 2162 as in step 1;
-    from inside it the seam's `EnterDungeon` runs 050's `restart` with `RestartReason::Reenter`,
-    the instance reset in place, where official enters a newly created copy. `Continue` is
+    from inside it the seam's `EnterDungeon` runs 050's `enter_again`, a newly created copy as
+    official's. Agent: with a co-op guest at the table that is refused, and the instance is reset
+    in place (`restart` with `RestartReason::Reenter`). `Continue` is
     `GCG_UNSUPPORT_SETTLE_OPTION` (12118) but after a guide group level, where it starts the
     group's next level (official `continueGuideLevel`, below). `GcgPreLevel` is saved, as official does
     (`feature-gcg/pre-level`): a relog mid-duel comes back to the table. Official's
@@ -598,8 +599,9 @@ by `GCGSettleOptionRsp` before the next duel's brief, as a restart.
   7066505 finishes on the fourth level, 30105.
 - The guide games 30101 to 30105 set `isIgnoreRedraw` and `isIgnoreDeckShuffle`, and decks 30001
   and 30002 hold no action cards (3.4 too): the duel deals no redraw and keeps the deck order
-  (076 "Phases and turns"). Their starting field cards and preset active characters are
-  server-only (`079#gcg-game-opening-setup`).
+  (076 "Phases and turns"), except that the pack clears 30105's redraw flag, as its tutorial waits for one.
+  Their starting field cards and preset active characters are server-only
+  (`079#gcg-game-opening-setup`).
 - Continue starts the last guide level's quest with level 0. Agent: it runs the start's quest
   check too, where official `continueGuideLevel` does not; the quest only ends on the group's last
   win, after which there is no level to continue to.
@@ -4019,3 +4021,11 @@ proves:
   `a_restart_after_a_relog_creates_the_level_started_before_it` and
   `a_restart_after_a_relog_still_plays_the_invited_tavern_character`, seen failing first, and
   `the_pre_level_part_encoding_matches_the_golden_bytes`. Not run in the game (GCG-28).
+- [12-31-2026] `fix/game-gcg-fresh-table`: "To the next battle" from guide level 30101 played 30102 on
+  the same table, with Diona silent and her name tag breaking each turn, on 7.3 with the missing
+  skill end already fixed. The same level started from the quest loaded a new table and she spoke. The next duel at
+  the table now enters a new copy (step 10), so the client loads it again. Test
+  `the_next_duel_at_the_table_enters_a_fresh_one_as_only_a_level_load_clears_the_last`, seen failing
+  first. In-game on 12-31-2026 on 0.1.23, 7.3: 30101 to 30105 played with continue, Diona speaking
+  in each, with `fix/gcg-engine-preset-opening` and `fix/gcg-tutorial-guide` included. Try Again
+  after a won duel against level 11106 passed the same day (GCG-28).

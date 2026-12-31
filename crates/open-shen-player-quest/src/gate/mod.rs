@@ -158,7 +158,7 @@ pub(crate) fn gaps_with(
     let subs = tables.subs_of(main);
     let mut reasons = BTreeSet::new();
     for row in subs.iter().filter_map(|&id| tables.subs.get(id)) {
-        if row.accept.is_none() && !tables.starts_from_page(row.id) {
+        if row.accept.is_none() && !tables.page_start_skips_conds(row.id) {
             reasons.insert(BlockReason::NoAcceptData(row.id));
         }
         check_row(row, exhibitions, plugins, handlers, &mut reasons);
@@ -358,8 +358,8 @@ impl Startabilities {
 mod tests {
     use open_shen_ecs::prelude::GameData;
     use open_shen_resources::{
-        AcceptData, ExhibitionKeyType, OverlaySource, PlayerExhibitionRow, QuestCond, QuestContent,
-        QuestExec, QuestGuide, Table,
+        AcceptData, AvatarTopicRow, ExhibitionKeyType, OverlaySource, PlayerExhibitionRow,
+        QuestCond, QuestContent, QuestExec, QuestGuide, Table,
     };
 
     use super::*;
@@ -500,6 +500,17 @@ mod tests {
         assert!(blocked(&later).is_empty());
         assert_eq!(gaps(&later), [BlockReason::NoAcceptData(QuestId(35101))]);
         assert_eq!(blocked(&first), [BlockReason::NoAcceptData(QuestId(35100))]);
+    }
+
+    #[test]
+    fn a_character_topic_lacking_accept_data_blocks_as_its_menu_checks_the_conds() {
+        let quest = QuestId(35100);
+        let bare = SubQuestRow { accept: None, ..accepted(quest.0, vec![]) };
+        let topic = AvatarTopicRow { quest_id: quest, ..Default::default() };
+        let mut tables = tables(vec![bare]);
+        tables.avatar_topics = Table::from_rows("avatar topics", vec![topic]).unwrap();
+
+        assert_eq!(blocked(&tables), [BlockReason::NoAcceptData(quest)]);
     }
 
     #[test]

@@ -1016,6 +1016,8 @@ pub(crate) mod tests {
             hp_override: Vec::new(),
             pve_rule: None,
             reserve: Vec::new(),
+            opening: None,
+            fixed_rolls: Vec::new(),
         }
     }
 
@@ -1521,6 +1523,22 @@ pub(crate) mod tests {
             ..GCGDuelChallenge::default()
         };
         assert_eq!(asked.challenge_list, [listed]);
+    }
+
+    #[test]
+    fn a_round_challenge_counts_round_one_while_the_opening_shows_round_zero() {
+        let catalog = CardCatalog::for_tests().build();
+        let now = Instant::now();
+        let mut new = new_room([player(1), player(2)]);
+        new.meta.seats[0].challenges = vec![round_challenge()];
+        let mut room = Room::create(new, &catalog, now).unwrap();
+        room.init_finished(Uid(1), &catalog, now);
+        room.init_finished(Uid(2), &catalog, now);
+
+        let asked = room.ask(Uid(1), &catalog).and_then(|rsp| rsp.duel).unwrap();
+
+        assert_eq!(asked.round, 0);
+        assert_eq!(asked.challenge_list[0].cur_progress, 1);
     }
 
     /// Keeps both hands, puts both first characters on stage and keeps both rolls.

@@ -575,6 +575,10 @@ pub struct GcgGameRow {
     pub is_ignore_deck_shuffle: bool,
     #[serde(alias = "PPJGIDMKFIE")]
     pub is_ignore_redraw: bool,
+    /// The player's opening character, counted from 1.
+    ///
+    /// 0 lets the player choose.
+    pub init_onstage_character_index: u32,
 }
 
 impl Row for GcgGameRow {

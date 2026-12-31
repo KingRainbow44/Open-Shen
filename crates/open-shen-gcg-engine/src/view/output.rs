@@ -356,6 +356,8 @@ pub enum Msg {
     UpdateController {
         allowed: Vec<Controller>,
     },
+    /// The acting side goes on after a fast action, in the same phase.
+    PhaseContinue,
     DuelDataChange {
         round: u32,
     },

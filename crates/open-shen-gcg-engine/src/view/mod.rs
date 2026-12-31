@@ -82,9 +82,14 @@ impl Duel {
             })
             .collect();
 
+        // The client's tutorials wait for the round to change once both characters are on stage.
+        let no_active = self.fields.iter().all(|field| field.active.is_none());
+        // An automatic duel prepares in round 1 with nobody active.
+        let opening = no_active && !self.automatic;
+
         DuelView {
             viewer,
-            round: self.round,
+            round: if opening { 0 } else { self.round },
             phase: self.phase,
             current: self.current,
             awaiting: self.awaiting.clone(),

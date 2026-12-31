@@ -1,3 +1,5 @@
+use std::collections::{BTreeSet, HashSet};
+
 use open_shen_resources::{Area, PackDir, ResourcePack, ResourcesConfig};
 use open_shen_types::GadgetId;
 
@@ -62,4 +64,28 @@ fn every_elemental_monument_is_bound_to_an_element_controller_with_on_be_hurt() 
         let script = String::from_utf8_lossy(&script.unwrap().1);
         assert!(script.contains("function OnBeHurt("), "{name}");
     }
+}
+
+#[test]
+fn every_controller_the_pack_binds_has_a_script() {
+    let Some(pack) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
+        eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
+        return;
+    };
+
+    let pack = PackDir::open(&ResourcesConfig { path: pack.into() }).unwrap();
+    let data = ResourcePack::load_from(&pack, &[Area::Gadget]).unwrap();
+    let scripts = pack.read_scripts().unwrap();
+    let paths: HashSet<&str> = scripts.iter().map(|(path, _)| path.as_str()).collect();
+
+    let mut missing = BTreeSet::new();
+    for row in data.gadget().controllers.iter() {
+        if let Some(name) = row.controller()
+            && !paths.contains(format!("Gadget/{name}.lua").as_str())
+        {
+            missing.insert(name);
+        }
+    }
+
+    assert!(missing.is_empty(), "{missing:?}");
 }

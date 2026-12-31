@@ -458,6 +458,7 @@ pub(crate) enum Action {
    phase if an active character fell. The engine checks per action, official per skill, so one
    skill that defeats both sides' last characters (a self-hit after the lethal one) draws
    officially and goes to the first hit here (agent); no pack script does that.
+   A skill or reaction the lethal hit cut short still sends its end, before `CharDie`.
 6. More than 4,096 actions in one resolve ends the duel with `EndReason::Effect` and an
    `error!` naming the last card (agent): an infinite trigger loop is a content bug.
 
@@ -2177,6 +2178,7 @@ pub struct SeatSetup {
     pub card_back: u32,
     pub field_show: u32,
     pub hp_override: Vec<u32>,                 // per slot, 0 keeps the card's HP; host-filled
+    pub fixed_rolls: Vec<FixedRoll>,           // this side's scripted dice by round
 }
 /// `Built`: a player-built deck, limits checked. `Fixed`: a `GCGDeckExcelConfigData` deck,
 /// an NPC's or a game row's `cardGroupId` deck for a player, one to four characters only.
@@ -4435,6 +4437,16 @@ proves; 037 (duel play) and 074 (player side) have their own:
   a skill frame, so their `EFFECT` HP changes are applied and stay as they are; GCG-72 gains an
   unticked check for each. In-game: the GCG-81 Horned Crocodile check is reworded for a rerun,
   not run.
+- [12-26-2026] `fix/gcg-engine-preset-opening`: guide level 30102 could not be finished when the
+  player opened with Diluc. Its 7.3 client script (`GcgGuide_Tutorial_1_2`) has no opening choice
+  step, starts on Kaeya's skill 11032 and then asks for a switch to Diluc. `SeatSetup::opening`
+  (seat bin field 10) now presets a side's opening character: `OnStage` allows only the sides
+  without one, and both characters go on stage together as before. Multi fills it for the player
+  from the game row's `initOnstageCharacterIndex`, a server-only column the pack infers for 30102
+  and 30104 (`079#gcg-game-opening-setup`). `RULES_REVISION` stays as it is, since a stored setup
+  without the field plays as before. Tests seen failing first. In-game on 7.3 (GCG-113): 30102 passed
+  when started from Prince; continuing into 30102 and 30104 passed on 12-31-2026 on 0.1.23 with
+  `fix/gcg-tutorial-guide` and `fix/game-gcg-fresh-table` included.
 - [12-29-2026] PvE intentions are planned, not replayed (`fix/s18-cards`, GCG-68). An opponent with
   rows idled in every round without one, and the other `PVE` games showed no intention.
   `ai/planner.rs` is official `PVEIntentionMgr::genIntention`; a `PVE` game's AI seat always is a
@@ -4448,3 +4460,37 @@ proves; 037 (duel play) and 074 (player side) have their own:
   monsters and bosses of the `PVE` decks, and skips a pack without the boss scripts.
   `tests/pack_monsters.rs` expects 411 games to start and fails on such a pack; the other 11 field
   card 3309. Tests seen failing first; in-game checks not run.
+- [12-27-2026] `fix/gcg-engine-phase-continue`: guide level 30104 softlocked once its weapon card was
+  equipped. Its next step waits for a main phase, and a fast action sent no phase message at all.
+  A fast action that keeps the turn now sends `Msg::PhaseContinue` (base `GCGMsgPhaseContinue`)
+  before its `UpdateController`; one interrupted by a defeat, Discover, redraw or reroll does not,
+  since that phase changes back to `Main`. Agent: when the official server sends it, and in which
+  pack, is not recovered. The view also shows round 0 until the first active characters are on
+  stage, so the tutorials see the change to round 1; a round challenge still counts from round 1.
+  Tests seen failing first. A whole duel against 30111 passed in-game before 0.1.21, and one
+  against 11003 on 12-31-2026 on 0.1.23, both on 7.3 (GCG-113).
+- [12-27-2026] `fix/gcg-tutorial-guide`: the guide levels' client tutorials
+  (`BinOutput/GCG/Gcg_Guide`) run their steps in order, and each waits for its own trigger and
+  often for one exact operation, dice included. Built from them: `SeatSetup::fixed_rolls` (seat bin
+  field 11) gives a side a round's roll and reroll, filled by multi for the player in 30101, 30102
+  and 30104 (`079#gcg-tutorial-dice`); and a game that keeps its deck order deals from the start of
+  the list, which puts the four cards 30104 names in the opening hand. 30105 waits for a Switch
+  Hand, so the pack clears its row's `PPJGIDMKFIE`; which scrambled key is the redraw stays the
+  same guess. `RULES_REVISION` is 32 for the deal order. Tests seen failing first, except the setup
+  bin round trip and multi's dice test. 30101, 30102, 30104 and 30105 passed in-game on 7.3, before
+  0.1.21 and on 12-31-2026 on 0.1.23, both with `fix/game-gcg-fresh-table` included (GCG-113).
+- [12-27-2026] `fix/gcg-lethal-hit-animation`: a hit that defeated a side's last character faded
+  the card with no attack. The win check runs per action, so it dropped the queued `SkillEnd`, and
+  the client holds a skill's hits until its `UseSkillEnd` (the C-44 entry above).
+  `end_open_skills` now ends the running skills and reactions before `CharDie`, energy gain
+  included, as official checks for the win only at a skill's end. A reaction that had not begun
+  gets no end. Test seen failing first. In-game checks under GCG-115 passed
+  in the duel against Sucrose (30111).
+- [12-28-2026] `fix/gcg-lethal-hit-animation`: summons and statuses dealt damage with no animation,
+  since only a character's skill sent `UseSkill`. `run_trigger` now opens a frame for the card's own
+  skill when none is open, and `CardSkillEnd` closes it. Frames never nest: a trigger that makes a
+  character use a skill (Gaming's Wushou Arts) opens none. `SetHp` now runs inside such a frame,
+  where the client drops an `EFFECT` HP change, so `set_hp` (`EqualizeHp` too) sends
+  `REFRESH_LIFE_TOKEN`. This replaces the C-44 entry's note that both stay as they are. Tests seen
+  failing first. In-game checks under GCG-117 passed on a 7.3 client; the `SetHp` card was not
+  run.

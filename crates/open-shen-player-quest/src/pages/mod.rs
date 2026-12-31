@@ -2,6 +2,7 @@
 
 pub(crate) mod abyss_war;
 pub(crate) mod assignments;
+pub(crate) mod avatar_topic;
 pub mod bargain;
 pub(crate) mod check;
 pub(crate) mod event_archive;

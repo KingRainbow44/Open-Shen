@@ -164,8 +164,9 @@ and info hooks, and the moderation callout.
   `EnteredForStep`, the step the run was entered for),
   world-dungeon's `StepReviveHook` over `QuestScripts::revive_spot`, `enter_by_gm`
   (the console's `dungeon`: the same entry without that check, point 0) and the `EnterDungeon`
-  intent executor (into the dungeon the player is already in, world-dungeon's `restart` with
-  `Reenter`, as a card game restart enters a fresh duel table; otherwise player-core's `dungeon_records::check_enter`, world-dungeon's `check_enter`
+  intent executor (into the dungeon the player is already in, world-dungeon's `enter_again`, as
+  a card game restart enters a fresh duel table, or `restart` with `Reenter` when that is refused,
+  as at a co-op table; otherwise player-core's `dungeon_records::check_enter`, world-dungeon's `check_enter`
   on the lone requester so a guest gets plot-in-MP before `MP_IN_MP_MODE`, world-dungeon's
   candidate team checks, then world-dungeon's `enter` from the player's scene and the point, a
   candidate team whole and then disbanded, each member on its way in locked to its

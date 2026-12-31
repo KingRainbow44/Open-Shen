@@ -201,9 +201,10 @@ and the start. The reply (4128) echoes them or names the quest that holds the tr
 
 The first steps of the archived event stories, the tea parties and the schedule's quests have no accept row
 in the client data. The server counts such a step as startable, and a relog's rollback puts it back without
-its conds (`QuestTables::starts_from_page`). A tea party's or a schedule's is never started by its conds
-or by the step before it, even when the pack holds a row for it (`starts_only_from_page`). The first
-archived story may follow from main 15046 too.
+its conds (`QuestTables::page_start_skips_conds`). A tea party's, a schedule's or a character topic's is
+never started by its conds or by the step before it, even when the pack holds a row for it
+(`starts_only_from_page`). A character topic's menu still checks its accept conds, so without a row it is
+blocked. The first archived story may follow from main 15046 too.
 
 ## Envisaged Echoes and the level-up plan
 
@@ -278,3 +279,5 @@ toasts are in-game checks in the catalogue.
   `a_fight_lowered_as_it_goes_weakens_the_foes_in_sight`; on the real pack
   `the_real_affixes_change_a_foe_by_their_override_rows_and_leave_its_bar_full`. Not run in the game
   (DUN-123, CMB-169).
+- [12-27-2026] `fix/player-quest-avatar-topic-start`: `QuestTables::starts_from_page` is now
+  `page_start_skips_conds`, as a character topic starts from a page but still checks its conds.

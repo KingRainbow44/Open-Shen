@@ -5217,7 +5217,8 @@ Crates: script (`call/gadget.rs`), script-world-gadget. Plans: 048, 053. Milesto
     `a_hurt_gadget_runs_on_be_hurt_with_its_element_host_flag_and_attacker_uid`,
     `a_gear_runs_its_controller_on_timer_each_second_without_a_group`,
     `every_controller_call_starts_from_a_fresh_chunk`,
-    `execute_gadget_lua_from_a_trigger_runs_the_found_gadget_and_returns_its_status`
+    `execute_gadget_lua_from_a_trigger_runs_the_found_gadget_and_returns_its_status`,
+    `every_controller_the_pack_binds_has_a_script`
   - waiting: server data (079 "Gadget and monster controllers")
   - [ ] **In-game:** with `Server/GadgetController.json` in the pack, go to windmill 127001 of group
     133101127 (scene 3, near x 1425, y 213, z 1061) and hit it with an Anemo attack; it turns
@@ -5236,6 +5237,12 @@ Crates: script (`call/gadget.rs`), script-world-gadget. Plans: 048, 053. Milesto
     and can be operated after it.
   - [ ] **In-game:** in main 74116, as step 7411630 "Use the cannon to repel the Fatui" begins, the cannon at
     3006 329 3796 (group 133412081) has its barrel level, shoots at nobody, and can be operated and fired.
+  - [x] **In-game:** with a pack that holds `Gadget/TestGravity.lua`, take a "Straight to the Heart"
+    commission (15103, plate 565004 of group 133102565, scene 3, 1555 247 278) and stand on the
+    pressure plate for about 2 s; it lights up (`GearStart`) and the time challenge starts, and
+    reaching its end in time completes the commission.
+  - [x] **In-game:** on the same plate, fail the time challenge, step off and stand on it again; the
+    plate goes dark as you leave it and the challenge starts again.
 - [x] **WLD-196** Elemental monuments light only on their own element (their `OnBeHurt` controller),
   and a set of lit monuments opens its chest.
   - unit-tested: script-world-gadget `the_pack_fire_controller_lights_its_monument_on_pyro_only`,
@@ -11156,6 +11163,30 @@ Crates: player-quest (`notify.rs`, `vars/mod.rs`, `vars/time.rs`, `chapter/mod.r
       moved, but another character sat down, which starts nothing.
   - [ ] **In-game:** finish it, then send the invitation again from the Tea Party Notes; its repeat
     (main 76225 for party 2) starts, and Cancel Quest takes it out of the log.
+- [x] **QST-338** The Witch's Homework (12 quests, guide step 7007001) and the Witch's Revelation (7 quests, guide
+  step 7469101) of `AvatarEnhanceTopicExcelConfigData`: a character's quest starts only from its menu, once the
+  character is owned and at the level the row asks (70) and the quest's accept conds hold.
+  - crates: player-quest (`pages/avatar_topic.rs`), resources (`excel/quest/mod.rs`, `quest.rs`)
+  - unit-tested: player-quest `a_topic_quest_does_not_start_by_itself_once_its_conds_hold`,
+    `the_menu_starts_a_topic_quest_once`, `a_relog_keeps_a_started_topic`,
+    `a_character_topic_lacking_accept_data_blocks_as_its_menu_checks_the_conds`,
+    `a_topic_below_its_level_is_refused`,
+    `a_topic_of_a_character_not_owned_is_refused`, `a_topic_whose_accept_conds_fail_is_refused`,
+    `a_main_outside_the_menus_is_refused`; resources
+    `an_avatar_topic_reads_its_quest_and_its_scrambled_level`,
+    `an_avatar_topic_reads_the_level_of_a_released_7_2_pack`,
+    `an_avatar_topic_without_its_level_is_refused`; pack test
+    `a_character_topic_is_startable_exactly_when_the_pack_has_its_accept_row`
+  - partial: the start and its refusals / a quest an older build started too early stays in the log; a 7.2 pack
+    lacks most of the accept rows, so its menus refuse those quests
+  - [x] **In-game:** on a 7.3 pack, which has the accept rows of all 19, own Venti (10000022) below level 70
+    without quest 1000701, then finish step 7007001; no character's homework quest joins the log, and the
+    Witch's Homework menu (gadget 220126) does not let a character below level 70 start theirs (seen with
+    Fischl, 10000031).
+  - [x] **In-game:** on a 7.3 pack, raise Venti to level 70 and accept the quest in the Witch's Homework menu; step 1000701
+    joins the log. Relog; it is still there.
+  - [x] **In-game:** on a 7.3 pack, finish step 7469101 ("Revelations by Chance") owning Qiqi (10000035) at level 70; step
+    7469601 joins the log only after it is accepted in the Witch's Revelation menu (gadget 220134).
 - [x] **QST-323** Odette's schedule (mains 77000 to 77013, 77235 to 77237; `QuestSchedule*ExcelConfigData`):
   finishing step 7700001 opens 14 days. A training day takes one of four schedules, whose quest plays, goes
   perfectly, well or badly (badly for want of energy), and brings an event to answer; a story follows when
@@ -18276,33 +18307,50 @@ Crates: feature-gcg (`duel.rs`, `intent.rs`), game (`multi/gcg.rs`), multi (`gcg
   - unit-tested: feature-gcg `asking_for_a_duel_outside_one_answers_fail`; game `an_answered_ask_forwards_multis_board_as_it_came`, `an_ask_multi_has_no_duel_for_answers_no_game_and_one_never_answered_fail`, `a_no_game_ask_for_the_duel_played_forgets_it_and_leaves_the_table`
   - [x] **In-game:** challenge a world card game NPC and wait two minutes on the table, then relog; no "Failed to connect to match / ErrorCode-3004" dialog shows at any point.
 - [x] **GCG-28** The settle screen (`GCGSettleNotify` 2722) and its exit option (`GCGSettleOptionReq` 27669) take the player off the duel table, and Try Again (`OPT_RESTART`) plays the last level started again at the table, as official `restartLevel`; only the settle of the active duel ends it. The level is saved, so a relog mid-duel keeps it, a tavern character's too.
-  - unit-tested: feature-gcg `only_the_settle_matching_the_active_duel_notifies_and_ends_it`, `a_settle_keeps_multis_forbidden_challenges_and_names_the_winner`, `a_restart_creates_the_last_level_again_and_answers_no_start_request`, `a_settle_option_mid_duel_or_away_from_the_table_is_refused_first`, `a_restart_after_a_relog_creates_the_level_started_before_it`, `a_restart_after_a_relog_still_plays_the_invited_tavern_character`, `the_pre_level_part_encoding_matches_the_golden_bytes`, `a_restart_with_no_level_started_answers_fail`, `a_restart_whose_start_checks_fail_answers_their_code_and_creates_nothing`, `continue_is_unsupported_outside_a_guide_level`, `the_settle_exit_leaves_the_duel_table`; world-dungeon `a_reenter_restarts_a_running_run_in_place_and_keeps_its_way_back`
+  - unit-tested: feature-gcg `only_the_settle_matching_the_active_duel_notifies_and_ends_it`, `a_settle_keeps_multis_forbidden_challenges_and_names_the_winner`, `a_restart_creates_the_last_level_again_and_answers_no_start_request`, `a_settle_option_mid_duel_or_away_from_the_table_is_refused_first`, `a_restart_after_a_relog_creates_the_level_started_before_it`, `a_restart_after_a_relog_still_plays_the_invited_tavern_character`, `the_pre_level_part_encoding_matches_the_golden_bytes`, `a_restart_with_no_level_started_answers_fail`, `a_restart_whose_start_checks_fail_answers_their_code_and_creates_nothing`, `continue_is_unsupported_outside_a_guide_level`, `the_settle_exit_leaves_the_duel_table`; world-dungeon `a_reenter_restarts_a_running_run_in_place_and_keeps_its_way_back`, `an_entry_again_moves_into_a_new_scene_unsettled_and_keeps_its_way_back`; game `the_next_duel_at_the_table_enters_a_fresh_one_as_only_a_level_load_clears_the_last`
   - see also: GCG-113 (a guide group level's continue)
   - [x] **In-game:** after a win pick exit on the settle screen (`GCGSettleNotify` 2722, `GCGSettleOptionReq` 27669); the player leaves the duel table.
   - [x] **In-game:** win or lose a world NPC duel and pick Try Again on the settle screen; `GCGSettleOptionRsp` (25780) answers retcode 0, a new `GCGGameBriefDataNotify` (8691) follows, the duel table loads again for the same level with a new opening hand, and exit after that duel returns the player to where the first duel was started.
   - [ ] **In-game:** challenge a world NPC, log out and back in during the duel, finish it and pick Try Again; `GCGSettleOptionRsp` answers retcode 0 and the same level loads again. The same in guide level 30101 with "To the next battle": level 30102 loads.
 - [x] **GCG-113** The card game guide (official `startGuideLevel`, `continueGuideLevel`, `onGuideLevelSettle`): a `GUIDE_GROUP` start names its quest as `config_id` and no level; it plays the first level not yet won of the guide group that quest's `GCG_GUIDE_PROGRESS` step counts (else the group listing its won level, so 7052602 is group 1's), while the quest runs, with no level conds or reward check; a win of that level moves the saved group progress on, and continue on the settle screen starts the next level of the group.
   - unit-tested: feature-gcg `a_quest_belongs_to_the_group_its_guide_progress_step_counts`, `a_level_belongs_to_the_group_listing_it`, `the_current_level_is_the_first_one_not_won_and_none_past_the_last`, `only_a_won_current_level_moves_its_group_on`, `a_guide_start_plays_its_quest_s_current_level_while_the_quest_runs`, `a_guide_start_skips_the_reward_check_and_needs_its_quest_s_group`, `continue_after_a_guide_level_starts_its_quest_s_current_level`, `a_won_guide_level_moves_its_group_on_and_a_lost_one_does_not`
-  - unit-tested: gcg-engine `two_empty_decks_go_from_the_draw_straight_to_on_stage`, `an_ignored_redraw_keeps_both_dealt_hands_and_goes_to_on_stage`, `a_side_with_cards_redraws_alone_then_both_choose_a_character`, `a_fixed_player_deck_of_two_characters_and_no_cards_starts_without_its_redraw`, `a_game_keeping_its_deck_order_deals_from_the_end_of_the_list`, `a_guide_game_s_kept_hands_and_deck_order_round_trip_through_the_setup_bin`; resources `a_guide_game_row_reads_its_skipped_shuffle_and_redraw`; multi `a_guide_game_keeps_its_deck_order_and_dealt_hands`
-  - partial: the guide games' `isIgnoreRedraw` and `isIgnoreDeckShuffle` skip the opening redraw and keep the deck list's order (official `GCGPhaseDraw`, `GCGPhaseStart`), and a side with an empty deck never redraws / which of the two scrambled 7.2 keys is which is not recovered (both are set on every row that sets one); the games' starting field cards and preset active characters are server-only (079 "GCG game opening setup")
+  - unit-tested: gcg-engine `two_empty_decks_go_from_the_draw_straight_to_on_stage`, `an_ignored_redraw_keeps_both_dealt_hands_and_goes_to_on_stage`, `a_side_with_cards_redraws_alone_then_both_choose_a_character`, `a_fixed_player_deck_of_two_characters_and_no_cards_starts_without_its_redraw`, `a_game_keeping_its_deck_order_deals_from_the_start_of_the_list`, `a_guide_game_s_kept_hands_and_deck_order_round_trip_through_the_setup_bin`; resources `a_guide_game_row_reads_its_skipped_shuffle_and_redraw`; multi `a_guide_game_keeps_its_deck_order_and_dealt_hands`
+  - unit-tested: gcg-engine `a_side_with_a_preset_opening_character_makes_no_choice`, `a_preset_opening_character_goes_on_stage_once_the_other_side_chose`, `two_preset_opening_characters_go_straight_to_the_dice`, `a_preset_opening_slot_past_the_deck_s_characters_is_refused_at_setup`, `a_preset_opening_slot_round_trips_through_the_setup_bin`; multi `a_game_s_opening_character_index_presets_the_player_s_side_only`
+  - unit-tested: gcg-engine `only_a_fast_action_that_keeps_the_turn_continues_the_phase`, `completing_the_opening_choice_announces_round_one_before_the_dice`; multi `a_continued_turn_reaches_the_7_2_client_as_its_phase_continue`, `a_round_challenge_counts_round_one_while_the_opening_shows_round_zero`
+  - unit-tested: gcg-engine `a_scripted_round_gives_the_first_side_its_dice_and_rerolls`, `scripted_dice_round_trip_through_the_setup_bin`; multi `a_guide_game_s_dice_allow_every_step_of_its_tutorial`, `a_guide_game_s_dice_go_to_the_player_s_side_only`
+  - partial: the guide games' `isIgnoreRedraw` and `isIgnoreDeckShuffle` skip the opening redraw and keep the deck list's order (official `GCGPhaseDraw`, `GCGPhaseStart`), and a side with an empty deck never redraws / which of the two scrambled 7.2 keys is which is not recovered (both are set on every row that sets one); the player's preset opening character comes from the pack's `initOnstageCharacterIndex`, inferred from the client's tutorial scripts for 30102 (Kaeya) and 30104 (Diluc); the games' starting field cards and the enemy's preset character are server-only (079 "GCG game opening setup")
   - [ ] **In-game:** on a fresh account `prop @<uid> player_level 32`, `quest accept @<uid> 7066503 force` and talk to Prince at the Cat's Tail; after plot 7066504 Diona's talk ends in `GCGStartChallengeByCheckRewardReq` (`GUIDE_GROUP`, config 7066505), answered retcode 0, and the duel table loads guide level 30101.
-  - [ ] **In-game:** in guide level 30101, then 30102, the table goes from the deal straight to choosing the active character, with no Switch Hand screen; `GCGAskDuelRsp` shows phase `ON_STAGE`, and picking a character starts round 1.
-  - [ ] **In-game:** in guide levels 30104 and 30105, the opening hand is dealt with no Switch Hand screen, the cards the tutorial points at are in hand, and the duel plays to its settle screen.
-    - FAIL 2026-12-29 FF-1: 30105 started by the quest waits for a Switch Hand it never offers and refuses
-      Set Active Character.
+  - [x] **In-game:** in guide level 30101, the table goes from the deal straight to choosing the active character, with no Switch Hand screen; `GCGAskDuelRsp` shows phase `ON_STAGE`, and picking a character starts round 1.
+  - [x] **In-game:** on a pack whose game 30102 sets `initOnstageCharacterIndex` to 2, with 30101 won, start guide level 30102 from Prince; round 1 starts with Kaeya already active and no character choice, and he can attack once the dice are rolled.
+  - [x] **In-game:** on that pack, play guide level 30102 on from there; a switch to Diluc goes through, and the duel can be won.
+  - [x] **In-game:** on that pack, win guide level 30101 and pick continue on the settle screen; 30102 starts with Kaeya already active, and he can attack once the dice are rolled.
+  - [x] **In-game:** on a pack whose game 30104 sets `initOnstageCharacterIndex` to 1, win guide level 30102 and pick continue; 30104 opens on Diluc with no character choice and no Switch Hand screen, and can be won.
+  - [x] **In-game:** on a pack whose game 30105 clears `PPJGIDMKFIE` (read as `isIgnoreRedraw`), play guide level 30105 from 30104's continue to its settle screen; Diona asks for a Switch Hand of two cards, and choosing the active character goes through after it.
+  - [x] **In-game:** play guide level 30101 following Diona; the first roll is 4 Pyro, 2 Omni, a Cryo and an Electro, she speaks on through both rounds, and every die and move she asks for is accepted.
+  - [x] **In-game:** on that pack, play guide level 30102 following Diona; she speaks at the start of round 1, the roll holds the six dice she has rerolled, and Kaeya's skill, the switch to Diluc and his skill can each be paid as she asks.
+  - [x] **In-game:** on that pack, play guide level 30104 following Diona; the opening hand holds cards 311101, 311201, 311301 and 311401, all eight dice are rerolled as she asks, and she speaks on through the weapon card, the three tunings and Diluc's skill.
   - [x] **In-game:** log out in the middle of a guide level and in again; no dialog offers to go back to
     the duel, and accepting the quest's duel starts that level from its beginning.
-  - [ ] **In-game:** win guide level 30101 and pick continue on the settle screen; `GCGSettleOptionRsp` answers retcode 0 and the table loads 30102; win and continue again through 30104 and 30105.
-    - FAIL 2026-12-29 FF-1: 30101 won by an attack, continue loads 30102, which stops after the first roll; the
-      attack that ended 30101 never got its `UseSkillEnd`, and the table keeps the old duel's open skill.
+  - [x] **In-game:** win guide level 30101 and pick continue on the settle screen; `GCGSettleOptionRsp` answers retcode 0 and the table loads 30102; win and continue again through 30104 and 30105.
   - [ ] **In-game:** win the last guide level 30105; quest 7066505 (`GCG_GUIDE_PROGRESS` 1 at 4) finishes on that win and main 70665 moves on to 7066506.
   - [ ] **In-game:** with guide levels 30101 to 30104 won and 30105 not, `quest accept @<uid> 7052602 force` and accept Prince's duel; a `GUIDE_GROUP` start for config 7052602 is answered retcode 0 and loads guide level 30105, and winning it finishes 7052602. If the 7.2 client sends `QUEST` instead, it is answered 12132.
+  - [x] **In-game:** duel a world card game NPC; the table shows round 1 once both characters are chosen, and after a played card and after a fast switch it is still your turn with the controls shown.
+  - [ ] **In-game:** duel another player; after a played card and after a fast switch the acting player still has the controls, and the other client still shows it as the opponent's turn.
 - [x] **GCG-29** Engine output maps onto the base client messages: elements in dice side order (physical and piercing 0), hidden cards with id 0, dice changes by index, a stopped timer, a discover offer.
   - unit-tested: multi `pack_notify_encoding_matches_the_golden_bytes`, `a_hidden_card_keeps_its_guid_and_shows_id_zero`, `a_new_or_updated_card_lists_its_skills_as_the_snapshot_does`, `add_dice_names_only_the_changed_slots_and_counts_the_change`, `a_discover_phase_change_lists_the_allowed_side_and_offers_its_cards`, `a_stopped_timer_maps_to_a_zero_time_stamp_without_phase_or_begin`, `a_no_damage_result_names_the_reaction_skill_on_no_card`
   - [x] **In-game:** in a duel, deal elemental damage; the client shows the element the engine dealt
     (`GCGElement` read as the dice side order, physical and piercing as 0).
   - [x] **In-game:** with Chiori in your deck, use Fluttering Hasode; the client shows the three offered dolls, and picking one (or the turn timer) summons it.
   - [x] **In-game:** with Xilonen active, use her Elemental Skill; the fourth skill button (High-Speed Leap, from Combat Blading Gear) shows at once, with no relog and back to duel.
+- [x] **GCG-115** A hit that defeats a side's last character ends its skill (`UseSkillEnd`) before the character dies, so the client plays the attack first.
+  - unit-tested: gcg-engine `a_hit_that_ends_the_duel_still_ends_its_skill_before_the_character_dies`
+  - [x] **In-game:** defeat the opponent's last character with a skill; the attack and its damage play in full, then the card dies and the duel ends.
+  - [x] **In-game:** defeat an opposing character that is not the last one with a skill; the attack and its damage play in full, then the card dies and the opponent picks its next one.
+- [x] **GCG-117** A card in play (summon, status, support, equipment or a character's passive) whose trigger runs while no skill is open sends its own `UseSkill` and `UseSkillEnd` around its effects, so the client plays its animation. One that makes a character use a skill, or plays another card for free, sends none of its own.
+  - unit-tested: gcg-engine `a_card_s_hit_outside_a_skill_is_framed_as_its_skill`, `a_card_s_hit_during_a_skill_opens_no_frame_inside_it`, `a_card_that_makes_a_character_use_a_skill_opens_no_frame_of_its_own`, `a_card_that_plays_another_for_free_opens_no_frame_around_a_character_s_skill`
+  - [x] **In-game:** use Kaeya's Glacial Waltz, then switch characters; Icicle's animation plays with its damage.
+  - [x] **In-game:** use Sucrose's Elemental Burst, then end the round; the Large Wind Spirit's animation plays with its damage.
+  - [ ] **In-game:** duel with an equipment card that acts outside a skill, such as a talent that heals in the End Phase; it plays once, no character attacks, and the duel goes on.
 - [x] **GCG-96** Every shown card (new, updated, turned by a henshin, and in the asked board) lists its tags as the client's `GCGTagType` values, ascending, as official `GCGCardDetailInfo::toClient`.
   - unit-tested: gcg-engine `tags_take_the_client_enum_values_and_an_unknown_name_takes_none`; multi `a_shown_card_lists_its_tags_in_client_order_live_and_when_asked`
   - partial: skills and tags / `skill_limits_list` stays empty: the engine keeps no notified skill limits (7.2's `GCGLimitsInfo` maps `limit_type` 4 and `limit_value` 13)
@@ -21129,9 +21177,9 @@ Crates: proto, player-quest, player-watcher, feature-achievement, game (quest se
   - [ ] **In-game:** with the gate trace on, leave a focused quest's focus mode; `QuestFocusQuitReq` (700) is answered on 27014 with retcode 0 and `QuestFocusModeNotify` (5980) decodes, none undecodable.
 - [x] **PRO-331** `QuestQuickLaunchReq` (20326) is answered on 1657 with quest and focus flag echoed, and `QuestQuickLaunchUpdateNotify` (4893) decodes on its 7.2 id. Behaviour: QST-311.
   - [ ] **In-game:** with the gate trace on and `openstate @<uid> 5014 1` (`OPEN_STATE_QUEST_QUICKLAUNCH_NATLAN`), relog and press the quick launch of quest 500001 (main 5000) in the quest menu; the login burst carries `QuestQuickLaunchUpdateNotify` (4893) listing 500001, and `QuestQuickLaunchReq` (20326) is answered on 1657 with retcode 0, none undecodable.
-- [x] **PRO-332** `UnlockExternalSystemQuestReq` (5776) is answered on 21513 with `FEATURE_CLOSED` (142), both ids echoed: no external system unlocks quests.
-  - [ ] **In-game:** whenever the client sends `UnlockExternalSystemQuestReq` (5776), it is answered on 21513 with retcode 142 and the client does not hang.
-    - waiting: client recovery (static: which 7.2 UI sends 5776)
+- [x] **PRO-332** `UnlockExternalSystemQuestReq` (5776) is answered on 21513, both ids echoed, with retcode 0 once the character's quest it names has started. Behaviour: QST-338.
+  - partial: the start and the echo / the unlock type is not checked: the client sends 1 from the Witch's Homework menu and 2 from the Witch's Revelation one
+  - [x] **In-game:** on a 7.3 pack with the gate trace on, accept a character's quest in the Witch's Homework menu; `UnlockExternalSystemQuestReq` (7.2 5776, 7.3 459) carries the quest's main and is answered with retcode 0.
 
 ### 15.13 Map, exploration, reputation and commissions
 Crates: proto, feature-exploration, script-feature-exploration, player-core, player-quest, world-play, game. Plans: 009, 060, 069, 051. Milestones: M5, M8.

@@ -13,8 +13,8 @@ use crate::script::effect::Created;
 use crate::script::trigger::ScriptCtx;
 use crate::script::{CardMark, Place};
 use crate::setup::{
-    DeckList, DuelMode, DuelSetup, FirstHand, PhaseTimers, PveRule, ReserveCard, SeatKind,
-    SeatSetup,
+    DeckList, DuelMode, DuelSetup, FirstHand, FixedRoll, PhaseTimers, PveRule, ReserveCard,
+    SeatKind, SeatSetup,
 };
 use crate::view::output::{ActionKind, CardSnapshot, Msg, Pack, Reason};
 use crate::view::preview::Attach;
@@ -214,6 +214,8 @@ pub(crate) struct Seat {
     pub(crate) field_show: u32,
     pub(crate) pve_rule: Option<PveRule>,
     pub(crate) reserve: Vec<ReserveCard>,
+    /// The side's scripted dice, by round.
+    pub(crate) fixed_rolls: Vec<FixedRoll>,
     /// Reserve cards that have entered so far.
     pub(crate) reserve_taken: usize,
 }
@@ -255,7 +257,7 @@ pub struct Duel {
     pub(crate) rng: DuelRng,
     pub(crate) result_seq: u32,
     pub(crate) awaiting: Awaiting,
-    /// The opening choices, revealed together once both are in.
+    /// The preset or chosen opening slots, revealed together once both are in.
     pub(crate) opening: [Option<usize>; 2],
     /// Sides still to replace a fallen active character, first fallen first.
     pub(crate) die_queue: Vec<Controller>,
@@ -282,6 +284,8 @@ pub struct Duel {
     ///
     /// Only its hits count in `skill_damage`.
     pub(crate) skill_side: Option<Controller>,
+    /// A `UseSkill` was sent and its `UseSkillEnd` was not.
+    pub(crate) skill_open: bool,
     /// The reaction skills the last skill a character used set off.
     pub(crate) skill_reactions: Vec<SkillId>,
     /// Uses of each skill by each character this duel, effects and talents included.
@@ -357,6 +361,7 @@ impl Duel {
                 field_show: seat.field_show,
                 pve_rule: seat.pve_rule,
                 reserve: seat.reserve,
+                fixed_rolls: seat.fixed_rolls,
                 reserve_taken: 0,
             }),
             first_hand: setup.first,
@@ -371,7 +376,7 @@ impl Duel {
             rng: DuelRng::new(seed),
             result_seq: 0,
             awaiting: Awaiting::Nothing,
-            opening: [None, None],
+            opening: setup.seats.each_ref().map(|seat| seat.opening),
             die_queue: Vec::new(),
             fresh_defeats: Vec::new(),
             reserve_after_pick: None,
@@ -387,6 +392,7 @@ impl Duel {
             skill_hits: Vec::new(),
             skill_damage: 0,
             skill_side: None,
+            skill_open: false,
             skill_reactions: Vec::new(),
             match_skill_uses: BTreeMap::new(),
             attack_dice: None,
@@ -415,7 +421,10 @@ impl Duel {
 
         for controller in Controller::ALL {
             let mut deck = setup.seats[controller.index()].deck.cards.clone();
-            if !setup.mode.keep_deck_order {
+            // Draws take the last card.
+            if setup.mode.keep_deck_order {
+                deck.reverse();
+            } else {
                 self.rng.shuffle(&mut deck);
             }
 
@@ -834,6 +843,12 @@ fn check_seat(
     let limits = catalog.limits();
     check_seat_size(limits, controller, seat)?;
     check_known_cards(catalog, controller, seat)?;
+    if let Some(slot) = seat.opening
+        && slot >= seat.deck.characters.len()
+    {
+        return Err(SetupError::OpeningSlot(controller, slot));
+    }
+
     if seat.kind == SeatKind::Built {
         check_copies(limits, controller, &seat.deck)?;
     }
@@ -1102,7 +1117,22 @@ mod tests {
     }
 
     #[test]
-    fn a_game_keeping_its_deck_order_deals_from_the_end_of_the_list() {
+    fn a_preset_opening_slot_past_the_deck_s_characters_is_refused_at_setup() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut setup = crate::testing::setup();
+        let past_the_end = setup.seats[0].deck.characters.len();
+        setup.seats[0].opening = Some(past_the_end);
+
+        let refused = Duel::new(&catalog, setup, 1).unwrap_err();
+
+        assert_eq!(
+            refused,
+            SetupError::OpeningSlot(Controller::A, past_the_end)
+        );
+    }
+
+    #[test]
+    fn a_game_keeping_its_deck_order_deals_from_the_start_of_the_list() {
         let catalog = CardCatalog::for_tests().build();
         let mut setup = setup();
         setup.mode.keep_deck_order = true;
@@ -1115,10 +1145,9 @@ mod tests {
         };
 
         let field = duel.field(Controller::A);
-        let dealt: Vec<CardId> = list.iter().rev().take(field.hand.len()).copied().collect();
-        assert_eq!(field.hand.len(), 5);
-        assert_eq!(ids(&field.hand), dealt);
-        assert_eq!(ids(&field.deck), list[..list.len() - 5]);
+        let left: Vec<CardId> = list[5..].iter().rev().copied().collect();
+        assert_eq!(ids(&field.hand), list[..5]);
+        assert_eq!(ids(&field.deck), left);
     }
 
     #[test]

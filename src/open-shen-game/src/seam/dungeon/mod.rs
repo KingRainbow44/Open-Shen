@@ -40,8 +40,8 @@ use open_shen_world_dungeon::instance::persistent::reset_scene;
 use open_shen_world_dungeon::{
     CandidateTeam, CandidateTeamChanged, DungeonLeft, DungeonOutcome, DungeonScene, DungeonSettled,
     EnterPlan, EntryLead, Jump, PassInput, PlayerStats, RestartReason, StepReviveHook,
-    StoryArrivalHook, StoryRevive, TowerRun, check_enter_led, dungeon_of, enter_led, enter_onward,
-    pass_input, relax_time, restart, set_exit_point, set_story_revive,
+    StoryArrivalHook, StoryRevive, TowerRun, check_enter_led, dungeon_of, enter_again, enter_led,
+    enter_onward, pass_input, relax_time, restart, set_exit_point, set_story_revive,
 };
 use open_shen_world_group::challenge::StrengthenAdviceHook;
 use open_shen_world_scene::enter::{Entering, ScenePresence};
@@ -601,9 +601,13 @@ fn enter_dungeon(world: &mut World, intent: EnterDungeon) {
         return;
     };
 
-    // Re-entering the current dungeon (a card game restart) resets it in place.
+    // A reset in place keeps the last duel's state on the client. A co-op table can only be reset.
     if current_dungeon(world, player) == Some(intent.dungeon_id) {
-        if let Err(error) = restart(world, player, RestartReason::Reenter) {
+        let entered = enter_again(world, player).or_else(|error| {
+            debug!("{} resets its table in place: {error}", intent.uid);
+            restart(world, player, RestartReason::Reenter)
+        });
+        if let Err(error) = entered {
             debug!(
                 "{} cannot enter dungeon {} again: {error}",
                 intent.uid, intent.dungeon_id
@@ -1736,6 +1740,31 @@ mod tests {
 
         assert_eq!(entered, Ok(None));
         assert!(run.world.get::<Entering>(run.host).is_none());
+    }
+
+    #[test]
+    fn the_next_duel_at_the_table_enters_a_fresh_one_as_only_a_level_load_clears_the_last() {
+        use open_shen_world_scene::scene::SceneLayouts;
+
+        use crate::coop::testing::DUNGEON_SCENE;
+
+        let mut run = QuestRun::new();
+        let mut layouts = (*run.world.resource::<SceneLayouts>().0).clone();
+        layouts.insert(DUNGEON_SCENE, layouts[&SceneId(3)]);
+        run.world.insert_resource(SceneLayouts(Arc::new(layouts)));
+        let current = current_dungeon(&run.world, run.host).unwrap();
+        let intent = EnterDungeon {
+            uid: crate::coop::testing::HOST,
+            dungeon_id: current,
+            point_id: PointId(0),
+        };
+
+        enter_dungeon(&mut run.world, intent);
+
+        let mut tables = run.world.query_filtered::<Entity, With<DungeonScene>>();
+        let fresh = tables.single(&run.world).unwrap();
+        assert_ne!(fresh, run.scene);
+        assert!(run.world.get::<Entering>(run.host).is_some());
     }
 
     #[test]

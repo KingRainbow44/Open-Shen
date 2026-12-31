@@ -7231,6 +7231,27 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   side left out of the phase's allowed list, gives its index plus 1. One start per game id.
 - **Recoverable:** full, one start per game id.
 - **Recorded:** `[12-04-2026]` plan 076, `fix/feature-gcg-guide-redraw` (GCG-113).
+- `[12-26-2026]` `fix/gcg-engine-preset-opening`: the player's index is inferred for two games from
+  the client's tutorial scripts (`BinOutput/GCG/Gcg_Guide`), whose steps skip the opening choice and
+  start on one character's skill: 30102 is 2 (Kaeya), 30104 is 1 (Diluc). The pack carries both as
+  `initOnstageCharacterIndex`. The enemy's index and the starting field cards are still missing.
+
+### GCG tutorial dice
+
+- **Plans:** `076_GCG_ENGINE.md` ("Phases and turns"), `074_FEATURE_GCG.md` (card game guide).
+- **Missing:** the player's dice in guide games 30101, 30102 and 30104, per round, before and
+  after the reroll. Today they are inferred from the client's tutorial scripts
+  (`BinOutput/GCG/Gcg_Guide`), which name the dice to reroll and the dice each step spends.
+  30104's final roll follows from its steps. The dice no step names are guesses: a Cryo and an
+  Electro in 30101's first roll, the kept Pyro and one rerolled Cryo in its second round, the two
+  kept Cryo and one rerolled Electro in 30102.
+- **Why server-side:** the server rolls; the client only shows the dice it is sent.
+- **Packets:** `GCGMessagePackNotify` (down) of rounds 1 and 2 in each of those games: the
+  `dice_roll` and `dice_reroll` messages of controller 1.
+- **Derivation:** read the faces off the messages; two plays of one level show whether any die is
+  random.
+- **Recoverable:** full, two plays per game.
+- **Recorded:** `[12-27-2026]` plan 076, `fix/gcg-tutorial-guide` (GCG-113).
 
 ### Snezhnaya energy open state
 

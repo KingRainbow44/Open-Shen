@@ -63,6 +63,8 @@ pub(super) fn seat(characters: [u32; 3]) -> SeatSetup {
         hp_override: Vec::new(),
         pve_rule: None,
         reserve: Vec::new(),
+        opening: None,
+        fixed_rolls: Vec::new(),
     }
 }
 
