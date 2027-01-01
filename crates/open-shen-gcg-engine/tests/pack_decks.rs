@@ -215,7 +215,39 @@ fn seat(kind: SeatKind, deck: DeckList) -> SeatSetup {
         reserve: Vec::new(),
         opening: None,
         fixed_rolls: Vec::new(),
+        starting_cards: Vec::new(),
     }
+}
+
+/// Gaming's Talent, the only starting card without a script.
+const UNWRITTEN_TALENT: u32 = 216_141;
+
+#[test]
+fn every_starting_card_runs_and_every_starting_talent_has_its_character() {
+    let Some((catalog, tables)) = catalog() else {
+        return;
+    };
+
+    let mut unplayable = Vec::new();
+    for game in tables.games.iter() {
+        let supports = game.init_card_list.iter().chain(&game.init_enemy_card_list);
+        let talents = game.init_enemy_talent_list.iter();
+        for talent in talents.clone() {
+            let deck = tables.decks.get(game.enemy_card_group_id).unwrap();
+            let slot = talent.character_index.checked_sub(1).unwrap() as usize;
+            assert!(slot < deck.character_list.len(), "game {}", game.id);
+        }
+
+        let cards = supports
+            .copied()
+            .chain(talents.map(|talent| talent.card_id));
+        unplayable.extend(cards.filter(|card| !catalog.is_playable(CardId(*card))));
+    }
+
+    assert!(
+        unplayable.iter().all(|card| *card == UNWRITTEN_TALENT),
+        "{unplayable:?}"
+    );
 }
 
 /// The starter deck against game `game`'s enemy deck, under the game's rule.
