@@ -55,6 +55,7 @@ pub(crate) fn player_enter_scene_notify(
         is_first_login_enter_scene: matches!(entering.origin, Origin::Login(_))
             && world.get::<LastEnterToken>(player).is_none(),
         dungeon_id: dungeon.map_or(0, |dungeon| dungeon.0),
+        map_layer_info: crate::area::world_map_layers(world, dest.scene_id),
         scene_tag_id_list: active_scene_tags(world, dest.scene_id)
             .into_iter()
             .map(|tag| tag.0)

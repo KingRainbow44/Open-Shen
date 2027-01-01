@@ -129,6 +129,7 @@ fn world_rows(
 
 fn scene_data(world: &World, presence: ScenePresence) -> SceneDataNotify {
     SceneDataNotify {
+        map_layer_info: crate::area::world_map_layers(world, presence.scene_id),
         scene_tag_id_list: active_scene_tags(world, presence.scene_id)
             .into_iter()
             .map(|tag| tag.0)

@@ -23,6 +23,9 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 ## 1. Blockers and bugs
 
+- [ ] **WLD-95** Check the 7.3 underground map after relog, floor selection, teleport and a
+  scene-tag update. The local 2026-12-30 build was user-confirmed; the port carries the same
+  area-derived floors and entry synchronization. The base entry protocol field must land too.
 - [ ] **L19-13** (rerun failed as L20-3, explained for rerun) The 7.2 realm map builds the merchant
   icon only from a `HomeMarkPointNotify`, never at the open; the check relogs inside the window.
   L20-3 saw no marks in the login burst, where official sends none inside a home either; they

@@ -3582,10 +3582,19 @@ Crates: world-scene (`world/time.rs`), game seam (`facts.rs`, `routes.rs`). Plan
 Crates: world-scene (`scene/tags.rs`). Plans: 039, 053, 059. Milestones: M1, M5.
 - [x] **WLD-95** A fresh account shows every map layer a fresh official account shows (default scene
   tags, those with a condition included).
+  Revealed areas also expose their configured groups, floors and shared default floor in the
+  world scene list, entry notify and scene-data updates, without changing saved discovery state.
+  - unit-tested: game `area_map_layers_extend_explicit_unlocks_with_every_area_floor`,
+    `area_map_layers_include_a_default_floor_owned_by_another_group`,
+    `area_map_layers_keep_unexplored_groups_and_other_scenes_out`;
+    resources `a_map_layer_group_reads_its_default_floor`
   - unit-tested: world-scene `apply_tag_ops_applies_ops_in_order_over_defaults`,
     `active_scene_tags_are_every_default_with_the_owner_ops`, `a_reload_op_restores_the_default`
   - [ ] **In-game:** log in with a fresh account and open the map; every map layer a fresh official
     account shows is there, those of default tags with a cond included.
+  - [ ] **In-game:** on 7.3 with a revealed underground area, relog and select each available
+    floor; the map content remains visible after a teleport and a scene-tag update.
+    - User-confirmed on the local 2026-12-30 build: the previously blank map shows its content.
 - [x] **WLD-96** Adding or removing a scene tag notifies the scene and the world
   (`SceneDataNotify`); a loading tag reloads the terrain by jumping each scene player in place, a
   skip-loading one reloads nothing. Each entry sends the scene's tags again with `SceneInitFinishReq`, one into the
