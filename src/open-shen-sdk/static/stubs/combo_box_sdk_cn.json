@@ -1,0 +1,16 @@
+{
+  "retcode": 0,
+  "message": "OK",
+  "data": {
+    "vals": {
+      "kcp_enable": "false",
+      "webview_rendermethod_config": "{\"useLegacy\":true}",
+      "enable_web_dpi": "true",
+      "enable_telemetry_data_upload": "false",
+      "enable_register_autologin": "true",
+      "email_register_hide": "true",
+      "list_price_tierv2_enable": "false",
+      "enable_bind_google_sdk_order": "false"
+    }
+  }
+}

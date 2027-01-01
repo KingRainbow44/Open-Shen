@@ -562,6 +562,42 @@ async fn shield_login_sends_both_id_and_uid() {
 }
 
 #[tokio::test]
+async fn cn_android_shield_login_skips_the_password_only_when_enabled() {
+    let body = json!({ "account": "traveler", "password": "not encrypted", "is_crypto": false });
+    let request = |body: Value| {
+        Request::post("/hk4e_cn/mdk/shield/api/login")
+            .header("content-type", "application/json")
+            .header("user-agent", "okhttp/4.9.3")
+            .header("x-rpc-device_id", DEVICE)
+            .body(Body::from(body.to_string()))
+            .unwrap()
+    };
+
+    let on = harness("cn_android_passwordless = true").await;
+    on.create("traveler").await;
+    let (status, bytes) = on.send(request(body.clone())).await;
+    assert_eq!(status, StatusCode::OK);
+    let answer: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(retcode(&answer), 0, "{answer}");
+    let (status, _) = on.get("/hk4e_cn/mdk/shield/api/loadConfig").await;
+    assert_eq!(status, StatusCode::OK);
+
+    let off = harness("").await;
+    off.create("traveler").await;
+    let (_, bytes) = off.send(request(body)).await;
+    let answer: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(retcode(&answer), -111, "{answer}");
+    let encrypted = json!({
+        "account": "traveler",
+        "password": off.encrypt(PASSWORD),
+        "is_crypto": true
+    });
+    let (_, bytes) = off.send(request(encrypted)).await;
+    let answer: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(retcode(&answer), 0, "{answer}");
+}
+
+#[tokio::test]
 async fn a_login_stores_the_resolved_country() {
     let harness = harness("country = \"DE\"").await;
     let id = harness.create("traveler").await;

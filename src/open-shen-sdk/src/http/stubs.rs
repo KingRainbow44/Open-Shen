@@ -99,8 +99,20 @@ pub(crate) const STUBS: &[Stub] = &[
         true,
         ["/combo/box/api/config/sw/precache"]
     ),
+    stub!(
+        "combo_box_sdk_cn",
+        GET,
+        true,
+        ["/combo/box/api/config/porte-cn/porte"]
+    ),
     stub!("guard_ping", ANY, true, ["/combo/guard/api/ping"]),
     stub!("guard_ping2", ANY, true, ["/combo/guard/api/ping2"]),
+    stub!(
+        "granter_get_font",
+        GET,
+        true,
+        ["/combo/granter/api/getFont"]
+    ),
     stub!("red_dot_list", POST, true, ["/combo/red_dot/list"]),
     stub!(
         "postman",
@@ -165,6 +177,7 @@ pub(crate) const STUBS: &[Stub] = &[
         false,
         [
             "/log/sdk/upload",
+            "/loginsdk/dataUpload",
             "/sdk/dataUpload",
             "/crash/dataUpload",
             "/apm/dataUpload",
@@ -174,6 +187,13 @@ pub(crate) const STUBS: &[Stub] = &[
         ]
     ),
     stub!("perf_verify", GET, false, ["/perf/config/verify"]),
+    stub!("status_server", ANY, true, ["/status/server"]),
+    stub!(
+        "device_newer",
+        ANY,
+        true,
+        ["/account/device/api/listNewerDevices"]
+    ),
 ];
 
 #[derive(Debug, thiserror::Error)]

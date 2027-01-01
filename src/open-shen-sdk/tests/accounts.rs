@@ -109,6 +109,43 @@ async fn password_login_with_auto_create_off_rejects_an_unknown_account() {
 }
 
 #[tokio::test]
+async fn skipped_password_login_creates_the_account_with_the_placeholder_password() {
+    let (accounts, _) = setup("auto_create = true").await;
+    let admit = |_: String| std::future::ready(Ok(()));
+    let first = accounts
+        .login_skipped_password_admitted("Mizuki", client(), NOW, admit)
+        .await
+        .unwrap();
+    assert_eq!(first.created, Created::AutoCreated);
+    assert_eq!(first.account.username, "mizuki");
+
+    let password = accounts
+        .login_password("mizuki", plain("12345678"), client(), NOW)
+        .await
+        .unwrap();
+    assert_eq!(password.account.id, first.account.id);
+
+    let admit = |_: String| std::future::ready(Ok(()));
+    let again = accounts
+        .login_skipped_password_admitted("mizuki", client(), NOW, admit)
+        .await
+        .unwrap();
+    assert_eq!(again.created, Created::Existing);
+    assert_eq!(again.account.id, first.account.id);
+}
+
+#[tokio::test]
+async fn skipped_password_login_with_auto_create_off_rejects_an_unknown_account() {
+    let (accounts, store) = setup("").await;
+    let admit = |_: String| std::future::ready(Ok(()));
+    let result = accounts
+        .login_skipped_password_admitted("nobody", client(), NOW, admit)
+        .await;
+    assert!(matches!(result, Err(AccountError::UnknownAccount)));
+    assert!(store.account_by_username("nobody").await.unwrap().is_none());
+}
+
+#[tokio::test]
 async fn unknown_accounts_count_against_the_address_limit() {
     let (accounts, _) = setup("login_failures_per_address = 2").await;
     for _ in 0..2 {
