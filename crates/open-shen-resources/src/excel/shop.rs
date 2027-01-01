@@ -298,6 +298,9 @@ pub enum ShopPrecondition {
     /// The trust rank at least the param, which a realm depot read installs.
     #[serde(rename = "SHOP_PRECONDITION_HOME_LEVEL")]
     HomeLevel,
+    /// The Invokation level at least slot 0 of the list.
+    #[serde(rename = "SHOP_PRECONDITION_GCG_LEVEL")]
+    GcgLevel,
     /// The region in slot 0 of the list done in the treasure hunt V4 activity. 7.2 misspells it.
     #[serde(rename = "SHOP_PRECONDITION_DONE_TEASURE_HUNT_V4_REGION")]
     DoneTreasureHuntV4Region,
@@ -1253,13 +1256,24 @@ mod tests {
     #[test]
     fn a_goods_row_without_times_or_precondition_is_unbounded_and_open() {
         let json = r#"{"goodsId": 1002001, "shopType": 20005, "itemId": 101, "itemCount": 1,
-            "precondition": "SHOP_PRECONDITION_GCG_LEVEL"}"#;
+            "precondition": "SHOP_PRECONDITION_LAN_V6_REST"}"#;
 
         let row: ShopGoodsRow = serde_json::from_str(json).unwrap();
 
         assert_eq!((row.begin_time, row.end_time), (None, None));
         assert_eq!(row.precondition, ShopPrecondition::Other);
         assert_eq!(row.refresh_type, ShopRefreshType::None);
+    }
+
+    #[test]
+    fn a_card_shop_row_reads_its_card_game_level_precondition() {
+        let json = r#"{"goodsId": 219002, "shopType": 2002, "itemId": 107020, "itemCount": 1,
+            "precondition": "SHOP_PRECONDITION_GCG_LEVEL", "preconditionParamList": ["3", ""]}"#;
+
+        let row: ShopGoodsRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!(row.precondition, ShopPrecondition::GcgLevel);
+        assert_eq!(row.precondition_param_list, ["3", ""]);
     }
 
     #[test]
