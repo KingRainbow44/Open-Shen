@@ -30,10 +30,15 @@ to open them.
 
 One Cargo workspace. Every crate is named `open-shen-<name>` and lives in one of two folders:
 
-- `crates/`: the server's internal libraries (client, crypto, data, kcp, protobuf, resources,
-  transport).
-- `src/`: user-exposed code. The server binaries (dbgate, dispatch, game, gate, multi, sdk) and
-  the root `open-shen` library crate of shared components.
+- `crates/`: the server's internal libraries: the shared foundations (crypto, data, ecs, kcp,
+  protobuf, resources, transport and others) and the game logic, grouped by prefix (`feature-*`,
+  `player-*`, `script-*`, `world-*`).
+- `src/`: user-exposed code. The server binaries (admin, dbgate, dispatch, game, gate, multi,
+  node, sdk), the tools (cli, robot), the plugin SDK, the client patch and the root `open-shen`
+  facade crate.
+
+`crates/INDEX.md` and `src/INDEX.md` describe every crate. `crates/open-shen-proto` and
+`src/open-shen-client` are git submodules.
 
 Outside the workspace: `docs/agents/` holds agent plans, `docs/wiki/` the human guides,
 `resources/` the compose files, `tools/` any helper scripts.
