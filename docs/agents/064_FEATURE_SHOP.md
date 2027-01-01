@@ -1622,4 +1622,5 @@ recharge) under the feature each proves:
   fields and all five Match Invitation Letter goods. It now holds from the Invokation level in slot
   0 of `preconditionParamList`, read through `CondKind::GcgLevel`; below it the goods show unsold,
   as for the trust rank. Tests seen failing first. In-game under FEA-438: buying a letter and a
-  golden face passed on a 7.3 client at level 10; the lock below a goods' level not run.
+  golden face passed on a 7.3 client at level 10, and the lock below a goods' level
+  passed on 12-31-2026.

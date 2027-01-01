@@ -13553,7 +13553,7 @@ Crates: feature-shop (`shop/`), game (`seam/shop.rs`). Plans: 064, 061 (shop wat
   - unit-tested: feature-shop `a_card_game_level_precondition_needs_its_level_reached`, `a_card_game_level_goods_reads_the_player_s_level`; resources `a_card_shop_row_reads_its_card_game_level_precondition`
   - [x] **In-game:** type `gcg level @<uid> 10`, talk to Prince at the Cat's Tail and open the card shop; five Match Invitation Letter goods are listed at 1000 Lucky Coins each, and one can be bought.
   - [x] **In-game:** at that level, open the card shop's skin tab; the golden card faces are listed and one can be bought.
-  - [ ] **In-game:** type `gcg level @<uid> 2` and open the card shop; the level 2 letter sells and the level 3 one shows locked.
+  - [x] **In-game:** type `gcg level @<uid> 2` and open the card shop; the level 2 letter sells and the level 3 one shows locked.
 - [x] **FEA-420** `GetShopBatchReq` (7.2 24181) lists each requested shop once as `GetShopReq` builds it, in request order, leaving out a shop `GetShopReq` would refuse, and answers `SUCC` (a post-3.4 request: the skip is a guess).
   - plan: 081
   - unit-tested: feature-shop `a_shop_batch_lists_each_open_shop_once_in_order_and_leaves_out_the_refused`
