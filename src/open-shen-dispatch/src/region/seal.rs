@@ -4,6 +4,8 @@ use open_shen_crypto::{CryptoError, Ec2b, KeyId, RsaKeys};
 use serde::Serialize;
 use tracing::debug;
 
+use crate::version::ClientVersion;
+
 /// The JSON body of cur region.
 #[derive(Debug, Serialize)]
 pub struct Sealed {
@@ -34,6 +36,32 @@ pub fn seal_response(
     let sealed = keys.seal_region(key, plain)?;
 
     Ok(Sealed { content: sealed.content, sign: sealed.sign })
+}
+
+/// Rewrites `sdkenv` to `"0"` for CN clients, which refuse `"2"`.
+///
+/// Everything else stays byte for byte, key order included.
+pub fn custom_config_for(json: &str, version: &ClientVersion) -> String {
+    if !version.is_cn() {
+        return json.to_owned();
+    }
+    let Some(key) = json.find("\"sdkenv\"") else {
+        return json.to_owned();
+    };
+    let after_key = &json[key + "\"sdkenv\"".len()..];
+    let Some(colon) = after_key.find(':') else {
+        return json.to_owned();
+    };
+    let value = &after_key[colon + 1..];
+    let trimmed = value.trim_start();
+    let Some(quoted) = trimmed.strip_prefix('"') else {
+        return json.to_owned();
+    };
+    let Some(end) = quoted.find('"') else {
+        return json.to_owned();
+    };
+    let start = key + "\"sdkenv\"".len() + colon + 1 + (value.len() - trimmed.len()) + 1;
+    format!("{}0{}", &json[..start], &json[start + end..])
 }
 
 /// The 7.2 `region_custom_config_encrypted`, RSA to the server key.
@@ -120,5 +148,18 @@ mod tests {
         assert_ne!(sealed, json.as_bytes());
         ec2b.derive_pad().apply(&mut sealed);
         assert_eq!(sealed, json.as_bytes());
+    }
+
+    #[test]
+    fn custom_config_sets_sdkenv_for_cn_clients_and_keeps_the_rest_verbatim() {
+        let cn = ClientVersion::parse("CNRELAndroid7.3.0").unwrap();
+        let global = ClientVersion::parse("OSRELWin7.3.0").unwrap();
+        let json = r#"{"sdkenv": "2", "regionConfig":"pm","coverSwitch":[40,41,42]}"#;
+        assert_eq!(
+            custom_config_for(json, &cn),
+            r#"{"sdkenv": "0", "regionConfig":"pm","coverSwitch":[40,41,42]}"#
+        );
+        assert_eq!(custom_config_for(json, &global), json);
+        assert_eq!(custom_config_for("{}", &cn), "{}");
     }
 }

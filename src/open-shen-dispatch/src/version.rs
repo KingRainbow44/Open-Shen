@@ -38,6 +38,11 @@ impl ClientVersion {
     pub fn major_minor(&self) -> String {
         format!("{}.{}", self.major, self.minor)
     }
+
+    /// The CN client prefixes, `CNRELAndroid` and `CNRELWin`, among them.
+    pub fn is_cn(&self) -> bool {
+        self.prefix.starts_with("CN")
+    }
 }
 
 /// `7.2`, exactly as `major_minor` prints it, since `accept_versions` is matched as text.
@@ -82,6 +87,8 @@ mod tests {
             (android.prefix.as_str(), android.patch),
             ("CNRELAndroid", 51)
         );
+        assert!(android.is_cn());
+        assert!(!version.is_cn());
     }
 
     #[test]

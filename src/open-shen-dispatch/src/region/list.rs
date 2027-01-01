@@ -7,7 +7,7 @@ use open_shen_types::Retcode;
 
 use crate::DispatchState;
 use crate::config::{DispatchConfig, RegionConfig};
-use crate::region::seal::xor_client_config;
+use crate::region::seal::{custom_config_for, xor_client_config};
 use crate::version::ClientVersion;
 
 /// Lists the regions that take the client's `major.minor`.
@@ -52,7 +52,7 @@ pub fn build_region_list(
         region_list,
         client_secret_key: state.ec2b.as_bytes().to_vec(),
         client_custom_config_encrypted: xor_client_config(
-            &state.config.client_custom_config,
+            &custom_config_for(&state.config.client_custom_config, &version),
             &state.ec2b,
         ),
         enable_login_pc: true,
