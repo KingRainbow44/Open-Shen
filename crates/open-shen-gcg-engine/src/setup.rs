@@ -54,6 +54,15 @@ pub struct SeatSetup {
     ///
     /// Later rounds are random.
     pub fixed_rolls: Vec<FixedRoll>,
+    /// Official `initGround`: in play before the first draw, without entry skills or triggers.
+    pub starting_cards: Vec<StartingCard>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StartingCard {
+    pub id: CardId,
+    /// The character slot it is equipped to, `None` for the Support Zone.
+    pub slot: Option<usize>,
 }
 
 /// A reserve entry.

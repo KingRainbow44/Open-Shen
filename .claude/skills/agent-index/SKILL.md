@@ -138,6 +138,8 @@ After touching any index, or any file an index lists, run:
 python3 .claude/skills/agent-index/scripts/check_index.py
 ```
 
+On Windows, use `python` when `python3` only opens the Microsoft Store alias.
+
 It walks every `INDEX.md` and fails on a dead path, a wrong title, a missing
 or duplicated `---`, a missing `## Notes`, and unsorted or duplicated entries.
 It can't tell whether a description is true. That part is still on you.

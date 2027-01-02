@@ -15,7 +15,13 @@ logging, structure and tests.
 For anything this file and `comments.md` don't cover, fall back to the `rust-skills` skill
 (`.claude/skills/rust-skills/SKILL.md`, one rule per file under `rules/`). Where it disagrees with
 this file, `comments.md`, `whitespace.md` or `testing.md`, the repository rule wins. Known cases:
-it suggests `# Errors` and `# Examples` doc sections, which `comments.md` restricts.
+
+- `doc-errors-section`, `err-doc-errors` and `doc-examples-section` ask for `# Errors` and
+  `# Examples` sections; `comments.md` restricts both.
+- `doc-all-public` and `lint-missing-docs` want every public item documented; `comments.md` wants
+  a comment only where it earns its place.
+- `obs-structured-fields` puts values in fields; "Logging" below interpolates them.
+- `test-mock-traits` and `test-mockall-mocking` add traits for mocks; `testing.md` rules them out.
 
 ## Toolchain and formatting
 
@@ -25,9 +31,8 @@ it suggests `# Errors` and `# Examples` doc sections, which `comments.md` restri
 - Shared dependencies are declared once in `[workspace.dependencies]` and pulled in with
   `dep = { workspace = true }`. A member crate pins its own version only when it has to differ.
   Keep `[workspace.dependencies]` sorted by name, so two agents adding one don't collide.
-- The workspace has two homes for crates: `crates/*` for the server's internal libraries (client,
-  crypto, data, KCP, protobuf, resources, transport), `src/*` for user-exposed code (the server
-  binaries, SDK server included, and the root `open-shen` crate). New crates go in whichever matches, named
+- The workspace has two homes for crates: `crates/*` for the server's internal libraries, `src/*`
+  for user-exposed code (`AGENTS.md`, "Architecture"). New crates go in whichever matches, named
   `open-shen-<name>`.
 - Every folder under `crates/` and `src/` must hold a `Cargo.toml` and a `src/lib.rs` or
   `src/main.rs`. The workspace globs both folders, so one empty crate folder fails every `cargo`
@@ -52,6 +57,14 @@ cargo test --workspace
 
 Run all three, in that order, on the whole workspace, never on one crate. If the gate fails in
 code you didn't touch, report it; don't fix it and don't skip the gate.
+
+CI runs more than these three. When a change touches one of these crates, also run its extra
+steps, copied from `.github/workflows/ci.yml`:
+
+- `gate`, `proto`, `protobuf-compiler`, `protobuf-fixtures`: clippy and tests with the
+  runtime schema features on.
+- `transport`, `node`, `multi`: the `--ignored` JetStream tests, which need the NATS container
+  that file starts. Without Docker, report them as not run.
 
 Clippy warnings are errors. Fix the cause; an `#[allow(clippy::...)]` needs a one-line comment
 naming why the lint is wrong for this case, and lives on the narrowest item possible, never at the

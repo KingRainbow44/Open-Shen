@@ -170,6 +170,7 @@ wrong here. "Splitting it is work" is not a reason.
    python3 .claude/skills/anti-slop/scripts/check_slop.py --staged
    python3 .claude/skills/anti-slop/scripts/check_slop.py crates/open-shen-feature-gacha
    ```
+   On Windows, use `python` when `python3` only opens the Microsoft Store alias.
    `--diff main` compares the working tree, uncommitted work included; `main...HEAD` would see
    commits only. Git skips untracked files, so `git add -N` new ones first. Once before you
    report, add `--clippy`, which re-checks the touched packages. Every hit is

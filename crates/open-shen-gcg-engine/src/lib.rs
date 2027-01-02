@@ -41,7 +41,7 @@ pub use script::{
 };
 pub use setup::{
     DeckList, DiceCurve, DuelMode, DuelSetup, FirstHand, FixedRoll, PhaseTimers, PveRule,
-    ReserveCard, SeatKind, SeatSetup,
+    ReserveCard, SeatKind, SeatSetup, StartingCard,
 };
 pub use state::{
     CardState, CharacterState, Duel, DuelStats, EndReason, Field, Life, Outcome, RoundVars, Zone,
