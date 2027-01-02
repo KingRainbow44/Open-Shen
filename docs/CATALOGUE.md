@@ -187,6 +187,9 @@ Crates: game (`login/born.rs`), player-core (`basic/born.rs`). Plans: 031, 054. 
 - [x] **ACC-24** A client closed on the born screen gets the born screen again at the next login.
   - unit-tested: game `a_new_player_without_avatars_gets_only_the_born_notify_and_the_response`
   - [ ] **In-game:** close the client on the born screen, log in again; the born screen shows again and finishing it enters the world.
+- [x] **ACC-411** A save that names no chosen Traveler, or one the player doesn't own, loads with the first Traveler it holds as the chosen one; without one the client's talks with the Traveler as their hero never start.
+  - unit-tested: player-core `a_save_without_a_valid_chosen_traveler_loads_with_its_first_one`, `a_save_keeps_the_traveler_it_names_as_chosen`, `a_save_without_a_traveler_loads_without_a_chosen_one`, `a_save_with_both_shooters_plays_the_one_the_player_was_born_as`
+  - [ ] **In-game:** load a save whose avatar part has no `choose_avatar_guid`, with another character on the field, and walk up to a Travelers' Tale; its text appears and the tale ends, and it does so again after a second login.
 - [x] **ACC-25** Offline grants and pushes that arrive while the player is on the born screen wait and apply right after the born burst.
   - unit-tested: game `offline_ops_resumed_on_the_born_screen_wait_for_the_burst`, `a_new_account_s_resin_gift_rides_in_the_born_burst`
   - [x] **In-game:** log in on a new account and stay on the character choice screen; grant 100 Mora through the admin CLI (a push); pick a traveler and a name; the intro plays to its end, the avatar spawns, and the Mora counter shows 100 with no client error or reconnect.

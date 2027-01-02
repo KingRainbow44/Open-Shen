@@ -371,8 +371,8 @@ mod tests {
 
     use super::*;
     use crate::avatar::{
-        AddNotify, AvatarCore, ObtainOutcome, avatar_data_notify, avatar_info, by_id, count, ids,
-        obtain,
+        AddNotify, AvatarCore, ChooseAvatar, ObtainOutcome, avatar_data_notify, avatar_info, by_id,
+        count, ids, obtain,
     };
     use crate::basic::set_born_data;
     use crate::basic::testing::{
@@ -819,12 +819,17 @@ mod tests {
                 );
             }
             harness.settle();
+            let whole = harness.snapshot();
+            harness.world.entity_mut(player).remove::<ChooseAvatar>();
+            let without_choice = harness.snapshot();
 
-            let restored = Harness::restored(&harness.snapshot(), NOW, false);
+            for save in [whole, without_choice] {
+                let restored = Harness::restored(&save, NOW, false);
 
-            let avatar = restored.world.get::<Avatar>(shooter(&restored)).unwrap();
-            assert_eq!(avatar.avatar_id, own);
-            assert_eq!(count(&restored.world, restored.player), 1);
+                let avatar = restored.world.get::<Avatar>(shooter(&restored)).unwrap();
+                assert_eq!(avatar.avatar_id, own);
+                assert_eq!(count(&restored.world, restored.player), 1);
+            }
         }
     }
 

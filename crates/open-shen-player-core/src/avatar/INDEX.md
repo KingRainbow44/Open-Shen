@@ -95,7 +95,8 @@ the avatar save part and the avatar login notifies.
 - `mod.rs`: `register`, `AvatarCore`, `AvatarDepots`, `Roster`, `ChooseAvatar`, `by_id`, `by_guid`,
   `by_guid_with_trials` (trial avatars, mirrors and the shooter too), `born_male`, `ids`, `avatars`, `count`, `talent_count`, `choose_avatar`, the burst rank, the
   `Spawned` rebuild of the item summaries, roster, depots, scene info and prop sources, which hides
-  avatars the pack lacks and repeated avatar ids and keeps the shooter out of the roster.
+  avatars the pack lacks and repeated avatar ids, keeps the shooter out of the roster and chooses a
+  Traveler for a save that names none.
 - `obtain.rs`: `obtain`, `ObtainOutcome`, `AddNotify`, `AvatarAddNotify` (a sent one joins a
   current team of three or fewer outside co-op and a quest lock, `is_in_team` set), the initial
   weapon granted and worn, the avatar's profile pictures unlocked, `constellation_item` and
