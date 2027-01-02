@@ -2771,7 +2771,7 @@ In-game checks live in `docs/CATALOGUE.md` (8, the DUN features) under the featu
   entrance's scene too (`entry_scene_id`, newer than 3.4): 4025711 asks at scene 3's point 2295 from
   inside 1353. Without a quest the entrance is always one of the player's own scene. A deviation:
   official takes the new entrance, a point of the dungeon scene, as the way out, which would send
-  the player back into a run that is gone. Design first, tests
+  the player back into a run that is gone (changed on 01-02-2027, below, for an entrance with an exit). Design first, tests
   `a_dungeon_entered_onward_lands_at_the_arrival_and_quits_to_the_first_entrance`,
   `an_entrance_outside_becomes_the_way_out_of_a_dungeon_entered_onward` and
   `a_request_into_the_dungeon_the_player_is_in_succeeds_and_moves_nobody`.
@@ -2813,3 +2813,15 @@ In-game checks live in `docs/CATALOGUE.md` (8, the DUN features) under the featu
   steps of other dungeons with a rewind avatar keep their way points. For the marked points of the five dungeons
   besides 1345 the rule is an assumption. Tests in `revive/mod.rs`, `persistent.rs`, player-quest's `scripts/mod.rs` and the game's pack tests, those of
   the behaviour seen failing first. Not run in the game.
+- [01-02-2027] (00:40:00) An entrance inside a dungeon with a `DungeonExit` beside it leads back there (DUN-120).
+  Quitting a minigame dungeon entered from scene 20303, such as 10811, sent the player to the big world, which
+  also lost the festival's run.
+  - `quit_to` is a `Jump` now, so it also holds where to arrive. `enter_onward` sets it to the dungeon left and the
+    exit's place from `ScenePoints::exit_beside`. The dungeon is entered anew, as with `enter_from`, and the first
+    entrance stays its way out.
+  - As with `enter_from`, such an entry no longer counts as the way out, so a waypoint picked before the client has
+    answered it is refused with `IN_TRANSFER`.
+  - An entrance without an exit (20400's point 2 into 1366, 20319's point 4 into 1282) still quits to the first
+    entrance, so leaving the festival doesn't lead back into the minigame it was entered from.
+  - Test seen failing first: `a_dungeon_entered_at_an_inner_entrance_quits_to_the_exit_beside_it`. Not run in the
+    game.

@@ -23,7 +23,7 @@ use open_shen_world_scene::scene::scene_entity;
 use tracing::{debug, warn};
 
 use crate::def::{DungeonDef, PlayType};
-use crate::enter::{QuitReason, ReturnPoint, quit, save_return_point};
+use crate::enter::{Jump, QuitReason, ReturnPoint, quit, save_return_point};
 use crate::events::DungeonStarted;
 use crate::instance::data::{notify_kills, notify_revise_level};
 use crate::instance::level_config::init_level_configs;
@@ -78,8 +78,8 @@ pub struct DungeonScene {
     pub challenge_left_times: ChallengeLeftTimes,
     /// The ids whose configs were added.
     pub level_config_ids: BTreeMap<u32, u32>,
-    /// The dungeon `enter_from` left, which every quit re-enters.
-    pub quit_to: Option<DungeonId>,
+    /// The dungeon this one was entered from, when every quit re-enters it.
+    pub quit_to: Option<Jump>,
     /// This persistent instance is not stored, so a restart clears it.
     pub mark_reset: bool,
 }

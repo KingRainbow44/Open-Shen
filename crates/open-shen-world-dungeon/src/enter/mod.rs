@@ -537,18 +537,18 @@ pub fn quit(world: &mut World, player: Entity, reason: QuitReason) -> Result<(),
     let (scene, left) = leaving(world, player, reason)?;
     let jump = world
         .get::<DungeonScene>(scene)
-        .and_then(|instance| pass_jump(instance).or(instance.quit_to));
+        .and_then(|instance| pass_jump(instance).map(Jump::to_born).or(instance.quit_to));
     let has_left = is_on_the_way_out(world, player);
     let headed_for = entering_instance(world, player).map(|next| next.def.id);
     // The map may send the point before the quit, and a jump dungeon would replace that entry.
-    if has_left && (jump.is_none() || jump != headed_for) {
+    if has_left && (jump.is_none() || jump.map(|jump| jump.dungeon_id) != headed_for) {
         return Err(DungeonError::Refused(left.dungeon_id, Retcode::IN_TRANSFER));
     }
 
     settle_lone_run(world, player, scene, reason);
 
     if let Some(jump) = jump {
-        jump_on(world, player, left.uid, scene, Jump::to_born(jump))?;
+        jump_on(world, player, left.uid, scene, jump)?;
         if !has_left {
             emit(world, left);
         }
@@ -743,7 +743,7 @@ pub fn enter_from(
 
     let entered = jump_on(world, player, uid, scene, Jump::to_born(dungeon_id))?;
     if let Some(mut instance) = world.get_mut::<DungeonScene>(entered) {
-        instance.quit_to = Some(left);
+        instance.quit_to = Some(Jump::to_born(left));
     }
 
     Ok(entered)
@@ -752,12 +752,39 @@ pub fn enter_from(
 /// Off the instance the player stands in and into the next one, as a quest leads through several.
 ///
 /// The way out is the new entrance, or stays the first one when the new one is in a dungeon.
+///
+/// With an exit beside an entrance of the dungeon left, every quit comes back there instead.
 pub fn enter_onward(world: &mut World, player: Entity, jump: Jump) -> Result<Entity, DungeonError> {
     let (scene, left) = leaving(world, player, QuitReason::Transfer)?;
+    let way_back = way_back(world, scene, jump.entry_point);
     let entered = jump_on(world, player, left.uid, scene, jump)?;
+    if way_back.is_some()
+        && let Some(mut instance) = world.get_mut::<DungeonScene>(entered)
+    {
+        instance.quit_to = way_back;
+    }
     emit(world, left);
 
     Ok(entered)
+}
+
+/// Back into the dungeon of `scene`, at the exit beside one of its own entrances.
+fn way_back(world: &World, scene: Entity, entrance: Option<(SceneId, PointId)>) -> Option<Jump> {
+    let (scene_id, point_id) = entrance?;
+    let left = &world.get::<DungeonScene>(scene)?.def;
+    if left.scene_id != scene_id {
+        return None;
+    }
+
+    let data = &world.resource::<GameData>().0;
+    let points = data.scene().points.get(&scene_id)?;
+    let exit = points.exit_beside(point_id)?;
+
+    Some(Jump {
+        dungeon_id: left.id,
+        arrival: Some(exit.arrival()),
+        entry_point: None,
+    })
 }
 
 /// The next dungeon, entered from inside another.
@@ -1467,6 +1494,35 @@ mod tests {
         harness.settle();
         assert_eq!(harness.events::<DungeonLeft>()[0].dungeon_id, FIGHT);
         harness.arrive(OWNER);
+
+        quit(&mut harness.world, player, QuitReason::Client).unwrap();
+
+        let dest = harness.entering(OWNER).unwrap().dest;
+        assert_eq!((dest.scene_id, dest.pos), (BIG_WORLD, ENTRANCE_TRAN_POS));
+    }
+
+    #[test]
+    fn a_dungeon_entered_at_an_inner_entrance_quits_to_the_exit_beside_it() {
+        let mut harness = Harness::new();
+        harness.enter(OWNER, FIGHT);
+        let player = harness.player(OWNER);
+        let jump = Jump {
+            dungeon_id: REVISED,
+            arrival: None,
+            entry_point: Some((DUNGEON_SCENE, INNER_ENTRANCE)),
+        };
+
+        enter_onward(&mut harness.world, player, jump).unwrap();
+        harness.settle();
+        harness.arrive(OWNER);
+        quit(&mut harness.world, player, QuitReason::Client).unwrap();
+
+        let dest = harness.entering(OWNER).unwrap().dest;
+        assert_eq!((dest.scene_id, dest.pos), (DUNGEON_SCENE, INNER_EXIT_POS));
+        harness.settle();
+        harness.arrive(OWNER);
+        assert_eq!(harness.instance().def.id, FIGHT);
+        assert_eq!(harness.instance().players, [OWNER]);
 
         quit(&mut harness.world, player, QuitReason::Client).unwrap();
 

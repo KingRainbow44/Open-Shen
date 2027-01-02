@@ -115,6 +115,9 @@ pub(crate) const WAY_POINT: PointId = PointId(1);
 pub(crate) const SLIP_POINT: PointId = PointId(2);
 pub(crate) const SLIP_TRAN_POS: Vec3 = Vec3::new(20.0, 0.0, 20.0);
 pub(crate) const LATER_WAY_POINT: PointId = PointId(3);
+/// An entrance inside the dungeon, with an exit beside it.
+pub(crate) const INNER_ENTRANCE: PointId = PointId(4);
+pub(crate) const INNER_EXIT_POS: Vec3 = Vec3::new(90.0, 0.0, 91.0);
 /// Where a quest's transmit set the revive, far off every point of the scene.
 pub(crate) const STORY: StoryRevive = StoryRevive {
     pos: Vec3::new(600.0, 5.0, 600.0),
@@ -334,6 +337,11 @@ fn scene_tables(dungeon_subtype: &str) -> SceneTables {
         ..point(kind, tran_pos)
     };
 
+    let inner_exit = ScenePoint {
+        entry_point_id: INNER_ENTRANCE,
+        ..point(ScenePointKind::DungeonExit, INNER_EXIT_POS)
+    };
+
     let dungeon_points = ScenePoints {
         points: [
             (
@@ -348,6 +356,11 @@ fn scene_tables(dungeon_subtype: &str) -> SceneTables {
                 LATER_WAY_POINT,
                 point(ScenePointKind::DungeonWayPoint, Vec3::new(80.0, 0.0, 80.0)),
             ),
+            (
+                INNER_ENTRANCE,
+                point(ScenePointKind::DungeonEntry, Vec3::new(90.0, 0.0, 90.0)),
+            ),
+            (PointId(5), inner_exit),
         ]
         .into(),
     };
