@@ -474,8 +474,9 @@ Galleries:
   duration timer, the client interrupt and the luminance stone's `AvatarDie`, on for the owner
   leaving; Lua `StopGallery` passes its `is_fail`, `StopGalleryByReason` `reason != LuaSuccess`.
   `StopReason::None` is code 0, which `StopGalleryByReason` accepts as official.
-- Notifies go to the gallery's players standing in its scene. Start: `GalleryStartNotify`, then
-  `SceneGalleryInfoNotify`. Stop: `GalleryStopNotify` with the reason (7.2's message drops it).
+- Notifies go to the gallery's players standing in its scene. Start: `GalleryInitNotify` before
+  the prepare or the start, `GalleryStartNotify`, then `SceneGalleryInfoNotify`. Stop:
+  `GalleryStopNotify` with the reason (7.2's message drops it).
 - Transaction: `"<owner uid>-<gallery id>-<unix seconds>-<n>"`, `n` counting per world task.
 - Automatic stops: a gallery player leaving the scene raises `GALLERY_PLAYER_LEAVE_SCENE` (`uid`,
   `param1` the scene id, `param2` the destination scene id or 0); the owner leaving for another
@@ -2766,9 +2767,9 @@ player's scene that hold the player); 7.2 sends them on 29535 and 346 (009).
 the group's end stage request event, as designed under the multistage base; the kinds' own
 requests come with their tasks.
 
-Sent: `GalleryPreStartNotify`, `GalleryStartNotify`, `GalleryStopNotify`,
-`SceneGalleryInfoNotify`, `SealBattleBeginNotify`, `SealBattleProgressNotify`,
-`SealBattleEndNotify`. Later tasks add `GalleryWillStartCountdownNotify`, the kinds' notifies and
+Sent: `GalleryInitNotify`, `GalleryPreStartNotify`, `GalleryStartNotify`,
+`GalleryStopNotify`, `SceneGalleryInfoNotify`, `SealBattleBeginNotify`,
+`SealBattleProgressNotify`, `SealBattleEndNotify`. Later tasks add `GalleryWillStartCountdownNotify`, the kinds' notifies and
 the multistage notifies.
 
 Orderings: start sends `GalleryStartNotify` before the Lua `GalleryStart` triggers' effects
@@ -3521,9 +3522,9 @@ None.
   `npcScore`), `TargetInfo` (`HitNumber`, `MaxNumber`), `StartCountdown` (`StartTimeStamp`, `Duration`). In-game checks
   under WLD-474, not run.
 - [01-02-2027] (02:50:00) The gun fight at the robots (WLD-477). From the 7.3 client: the page `InLevelRobotAbyssalPage`
-  reads its state from the running gallery, which a `GalleryStartNotify` creates and `GalleryContextNotify` fills. A client
-  that reconnects makes it anew from `GetAllSceneGalleryInfoRsp`, whose `SceneGalleryInfo.context_info` holds the same
-  contexts, so `fill_info` puts the state there (7.3 only, the 7.2 field has no name yet).
+  reads its state from the running gallery, which a `GalleryInitNotify` creates, `GalleryStartNotify` starts and
+  `GalleryContextNotify` fills. A client that reconnects makes it anew from `GetAllSceneGalleryInfoRsp`, whose
+  `SceneGalleryInfo.context_info` holds the same contexts, so `fill_info` puts the state there (7.3 only, the 7.2 field has no name yet).
   The title `SniperEndPhase` (`Phase`) ends an act, once each. Any other title replaces the whole state from the first
   entry: `Health` (of 100), `Injury`, `HUDSTATE`, `HEALTHBAR`, `FIRESTATE`, a key left out reading 0 or off.
   `FIRESTATE` gates the shot. `kinds/robot_sniper.rs` keeps the state and sends it whole.

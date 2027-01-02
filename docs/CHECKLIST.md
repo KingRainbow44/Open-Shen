@@ -503,7 +503,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **WLD 5.1** Monster spawn, names and levels (7 tests): WLD-298, WLD-372, WLD-373, WLD-301, WLD-304, WLD-429, WLD-430, WLD-431, WLD-306
 - [ ] **WLD 5.3** Monster death and drops (9 tests): WLD-311, WLD-312, WLD-314, WLD-317, WLD-318, WLD-319, WLD-411, WLD-315, WLD-433
 - [ ] **WLD 5.5** NPCs (1 test): WLD-322
-- [ ] **WLD 6.1** Galleries (timed minigames) (2 tests): WLD-328, WLD-334, WLD-418
+- [ ] **WLD 6.1** Galleries (timed minigames) (3 tests): WLD-325, WLD-328, WLD-334, WLD-418
 - [ ] **WLD 6.2** Gallery kinds (5 tests): WLD-474, WLD-477
 - [ ] **WLD 6.3** Multistage plays (10 tests): WLD-345, WLD-387, WLD-419, WLD-383
 - [ ] **WLD 6.4** Seal battles (1 test): WLD-392
@@ -524,7 +524,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **CMB 7.19** Climate meters, weather and Snezhnaya frigid (6 tests): CMB-114, CMB-115, CMB-116
 - [ ] **CMB 7.20** Ability ScriptLib bindings (5 tests): CMB-117, CMB-187, CMB-118, CMB-119
 - [ ] **DUN 8.1** Group challenges: start, banners, timers and view (4 tests): DUN-1, DUN-3, DUN-4, DUN-5
-- [ ] **DUN 8.2** Group challenge conditions (6 tests): DUN-7, DUN-9, DUN-10, DUN-11, DUN-12, DUN-77, DUN-78, DUN-79
+- [ ] **DUN 8.2** Group challenge conditions (10 tests): DUN-7, DUN-9, DUN-10, DUN-11, DUN-12, DUN-77, DUN-78, DUN-79
 - [ ] **DUN 8.3** Father and child challenges (3 tests): DUN-13, DUN-14, DUN-15, DUN-111
 - [ ] **DUN 8.4** Challenge records (1 test): DUN-16
 - [ ] **DUN 8.5** Domain entrances and the entry panel (1 test): DUN-17, DUN-18
@@ -533,7 +533,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **DUN 8.8** Dungeon instances, levels and pass rules (2 tests): DUN-31, DUN-32, DUN-89, DUN-114
 - [ ] **DUN 8.9** Death, revive and way points in dungeons (17 tests): DUN-126, DUN-34, DUN-36,
   DUN-118, DUN-123, DUN-125, DUN-37
-- [ ] **DUN 8.10** Settle and the result screen (9 tests): DUN-120, DUN-128
+- [ ] **DUN 8.10** Settle and the result screen (3 tests): DUN-120, DUN-128
 - [ ] **DUN 8.11** Reward tree (statue) claims (6 tests): DUN-42, DUN-44
 - [ ] **DUN 8.12** Co-op domains: candidate teams (4 tests): DUN-46, DUN-49, DUN-50
 - [ ] **DUN 8.13** Persistent dungeons (1 test): DUN-51
