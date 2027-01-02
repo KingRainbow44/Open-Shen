@@ -29,10 +29,8 @@ pub(super) const ELITE: MixinHooks = MixinHooks {
 };
 
 /// The global main shield mixin.
-///
-/// 7.2 does not map the invoke's `max_shield`.
 pub(super) const GLOBAL_MAIN: MixinHooks = MixinHooks {
-    on_invoke: None,
+    on_invoke: Some(reported_capacity),
     on_added: Some(global_main_added),
     on_removed: Some(clear_cost_ratio),
     on_owner_killed: None,
@@ -146,6 +144,34 @@ fn player_num(
     Ok(())
 }
 
+/// Refills the shield to the capacity its client reports.
+///
+/// The server can't work out a crystallize shard's.
+fn reported_capacity(
+    world: &mut World,
+    ctx: &ExecCtx,
+    mixin: &ConfigMixin,
+    slot: MixinSlot,
+) -> Result<(), ExecError> {
+    let AbilityData::AbilityMixinGlobalShield(msg) = ctx.payload else {
+        debug!(
+            "{}: {} invoke without its payload",
+            ctx.entity, mixin.type_name
+        );
+        return Ok(());
+    };
+
+    let max = msg.max_shield;
+    if !max.is_finite() || max <= 0.0 {
+        return Ok(());
+    }
+
+    let full = MixinState::Shield { cur: max, max };
+    set_state(world, ctx.entity, slot, mixin.kind, full);
+
+    Ok(())
+}
+
 fn elite_added(
     world: &mut World,
     ctx: &ExecCtx,
@@ -239,7 +265,8 @@ mod tests {
 
     use open_shen_proto::game::ability_mixin_recover_info::Source;
     use open_shen_proto::game::{
-        AbilityInvokeEntryHead, AbilityMixinElementShield, AbilityMixinShieldBar,
+        AbilityInvokeEntryHead, AbilityMixinElementShield, AbilityMixinGlobalShield,
+        AbilityMixinShieldBar,
     };
     use open_shen_resources::{ConfigAbility, DynamicFloat, LocalId, ShieldParams, Site, Sites};
 
@@ -313,6 +340,36 @@ mod tests {
 
         let infos = recover_infos(&stage.harness.world, monster);
         assert_eq!(infos[0].data_list, [501_500, 501_500]);
+    }
+
+    #[test]
+    fn a_global_main_shield_takes_the_capacity_its_client_reports() {
+        let mut stage = Stage::new(&BASE);
+        let avatar = stage.avatar;
+        let unknown_hp = MixinParams::Shield(Box::default());
+        let main = mixin(MixinKind::GlobalMainShield, unknown_hp);
+        let id = stage.ability_with(avatar, vec![(site(0), main)], &[], 1);
+        stage.apply(avatar, id, 0, 4);
+
+        let mut recovered = Vec::new();
+        for max_shield in [800.0, 0.0, f32::INFINITY] {
+            let head = AbilityInvokeEntryHead {
+                instanced_ability_id: id.0,
+                instanced_modifier_id: 4,
+                local_id: site(0).encode(),
+                ..AbilityInvokeEntryHead::default()
+            };
+            let report =
+                AbilityMixinGlobalShield { max_shield, ..AbilityMixinGlobalShield::default() };
+            stage.invoke_head(avatar, head, AbilityData::AbilityMixinGlobalShield(report));
+            recovered.push(
+                recover_infos(&stage.harness.world, avatar)[0]
+                    .data_list
+                    .clone(),
+            );
+        }
+
+        assert_eq!(recovered, vec![[800_000, 800_000]; 3]);
     }
 
     #[test]

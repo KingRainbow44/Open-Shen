@@ -53,8 +53,8 @@ authorities read.
   `state_duration_ratio`, official `getAbilityStateDurationRatio`), and Nod-Krai's (`nod_krai.rs`):
   `ChangeMagnetPower` with `add_magnet_power` on the team's charge, seeded at 0, `TriggerSingleMagnet`,
   the `ForceCancel..AbsorbThrow..` actions and `SetLunarisLevel`.
-- `src/exec/damage.rs`: S4 behind world-combat's `[game.combat] recompute_damage` (off, every
-  hook returns at once): `DamageHooks.attack` (official `fromClient`: the attacker config's anim
+- `src/exec/damage.rs`: S4, run when world-combat works out a hit (`[game.combat] recompute_damage`
+  on, or a challenge counts the hit's absorb): `DamageHooks.attack` (official `fromClient`: the attacker config's anim
   event by `hashed_anim_event_id`, a gadget's damage trigger action, else the hit's
   `DamageByAttackValue`, `TriggerAttackEvent` or `TriggerAttackTargetMapEvent` site by its
   `ability_identifier`, floats through `eval`, and a bullet's `bulletWane`; none for a modifier
@@ -65,8 +65,8 @@ authorities read.
   there, which takes a hit inside its `shieldAngle` of the hit's force angle to no damage, and
   `EliteShieldMixin` and `GlobalMainShieldMixin`, which absorb such a hit by official
   `tryCostEliteShield` and write `costShieldRatioName`, then, once the hit's mixins all resolve
-  it, emit world-combat's `ShieldAbsorbed` and heal the hit creature by `amountByGetDamage` of the
-  absorb (an avatar's through `SwitchHealToHPDebtsMixin` first; a global main shield's then sends
+  it, emit world-combat's `ShieldAbsorbed` and, under `recompute_damage`, heal the hit creature by
+  `amountByGetDamage` of the absorb (an avatar's through `SwitchHealToHPDebtsMixin` first; a global main shield's then sends
   world-combat's heal entry), and an avatar's
   `GlobalSubShieldMixin`, which hands the hit to the team entity's main shield of its modifier);
   `ByTargetForwardAndSelfPosition` reads the hit's entity angle. The hit keeps the client number
@@ -108,7 +108,8 @@ authorities read.
   kept only for their recover info (`recover.rs`), `DrawPlaySyncMixin`'s `PaintBoard` of an object's
   shots, read with `synced_paint` (`paint.rs`), `PartMoveMixin`'s `PartMove`, where a moving part
   started, when and whether it arrived, for who sees it later (`part_move.rs`), the
-  element, shield bar, elite and global shields (`shield.rs`, with official
+  element, shield bar, elite and global shields (`shield.rs`, a global main shield's capacity from
+  its client's invoke as official, with official
   `shield_ability_name_map_`: an avatar's sub, element and elite shield mixins per ability, and
   `ShieldSourceNumUpdated` with their ability count on each add), `AvatarSteerByCameraMixin`'s
   stamina hold (`steer.rs`), and `LimitHpDebtsByTagMixin` with `SwitchHealToHPDebtsMixin`, whose

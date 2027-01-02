@@ -420,7 +420,7 @@ Mixins (all reached through `on_invoke` unless noted):
 | `SwitchHealToHPDebtsMixin` | 2 | S1 | ability | hook in `HealHP` before the heal: when its predicate matches the heal tag, 043 `change_hp_debts(+heal * ratio)` and no HP is healed; its invoke payload (not in the dump) is decoded by hand, field 1 float `heal_amount`, field 2 string `heal_tag`; a switch holding a heal tag check ignores its invoke, since that layout is unverified on 7.2 |
 | `LimitHpDebtsByTagMixin` | 1 | S1 | ability | `on_added`: 043 `set_hp_debt_limit(maxHpDebtRatio, hpDebtTags, modifier)`; `on_removed`: `clear_hp_debt_limit` |
 | `ReviveElemEnergyMixin` | 16 | S1 | ability | periodic `add_energy` (`on_tick`) |
-| `ElementShieldMixin`, `EliteShieldMixin`, `GlobalMainShieldMixin`, `GlobalSubShieldMixin`, `ShieldBarMixin` | 192, 11, 38, 33, 223 | S1 | ability | shield value mirror for late joiners (`mixin_recover_infos`); under recompute, S4's absorbs emit 043's `ShieldAbsorbed { defender, attacker, amount }` |
+| `ElementShieldMixin`, `EliteShieldMixin`, `GlobalMainShieldMixin`, `GlobalSubShieldMixin`, `ShieldBarMixin` | 192, 11, 38, 33, 223 | S1 | ability | shield value mirror for late joiners (`mixin_recover_infos`); on a hit the server works out, S4's absorbs emit 043's `ShieldAbsorbed { defender, attacker, amount }` |
 | `AvatarCombatMixin` | 41 | S1 | ability | combat flag on the avatar (042's `InCombat`, not read yet) |
 | `AvatarSteerByCameraMixin`, `DebugMixin` | 58, 1 | S1 | ability | mirror only, `trace!` |
 | `ServerCreateGadgetOnKillMixin` | 90 | S2 | gadget (048) | `on_owner_killed`: create the configured gadget |
@@ -1860,8 +1860,7 @@ Unit tests:
 - `actions/hp.rs`: `heal_hp_sums_every_amount_field`, `heal_hp_applies_heal_bonuses_unless_ignored`,
   `lose_hp_without_lethal_stops_at_one`, `kill_self_with_duration_waits_for_the_timer`,
   `heal_hp_does_nothing_under_lock_heal`, `attack_by_energy_skips_an_invincible_target`.
-- S4 executors: `s4_kinds_return_at_once_with_recompute_off`,
-  `modify_damage_mixin_changes_the_recomputed_damage`,
+- S4 executors: `modify_damage_mixin_changes_the_recomputed_damage`,
   `a_modify_damage_mixin_skips_an_attack_tag_it_does_not_list`,
   `a_listed_damage_mixin_with_an_unread_key_keeps_the_client_damage`,
   `a_modify_damage_count_mixin_keeps_the_client_damage`,
@@ -2489,8 +2488,8 @@ the design above, official is built:
     `infiniteShield`), `cur = max`; recover `[10000 * cur / (max + 1e-6)]`. `GlobalMainShieldMixin`
     the same on the caster's MAX_HP; recover `[cur * 1000, max * 1000]`. Both clear
     `costShieldRatioName` from the parent's server override map on removal. Their damage side
-    (`onBeingHit`, `ShieldAbsorbed`) is S4. `GlobalMainShieldMixin`'s invoke is not run: 7.2 does
-    not map `max_shield`, its only field.
+    (`onBeingHit`, `ShieldAbsorbed`) is S4. `GlobalMainShieldMixin`'s invoke sets
+    `cur` and `max` to its `max_shield`.
   - `GlobalSubShieldMixin`: held only, for `ByHasShield`.
   - `AvatarCombatMixin` invoke: `is_enter_combat`; recover `[flag]`; world-combat's `InCombat` is
     on the actor while any of its flags is set.
@@ -2583,7 +2582,8 @@ the design above, official is built:
     hit's `ability_identifier`: the caster's instance, its site at `local_id`, the property's
     floats through `eval`; `None` for a missing caster, instance or site, another site kind, or a
     level element ability) and `DamageHooks.mixins`, which walks the actor's mixins in official
-    `foreachMixin` order and runs the S4 hooks. Both return at once with `recompute_damage` off.
+    `foreachMixin` order and runs the S4 hooks. World-combat calls both, with `recompute_damage` on
+    or for a hit whose absorb a challenge counts (047).
     `onHittingOther` (owner, then attacker): `ModifyDamageMixin` checks official
     `checkConditionAndPredicates` (not under `ignoreModifyDamage`; `ignoreEventInfo`, the anim
     event, the attack tag or the attack type matches; then its predicates on the defender) and
@@ -2612,8 +2612,7 @@ the design above, official is built:
     duration of a server-added modifier in `addModifierOnIndex`, which this crate does not run).
   - Tests: resources `the_attack_actions_read_their_attack_info`,
     `damage_mixins_read_their_fields_and_mark_unnamed_keys`, `the_hit_predicates_read_their_fields`;
-    world-ability `exec/damage.rs` `s4_kinds_return_at_once_with_recompute_off`,
-    `modify_damage_mixin_changes_the_recomputed_damage`,
+    world-ability `exec/damage.rs` `modify_damage_mixin_changes_the_recomputed_damage`,
     `a_modify_damage_mixin_skips_an_attack_tag_it_does_not_list`,
     `a_damage_mixin_with_an_unnamed_key_stays_inert`,
     `modify_be_hit_damage_adds_to_the_attack`, `clamp_damage_received_caps_at_a_max_hp_ratio`,

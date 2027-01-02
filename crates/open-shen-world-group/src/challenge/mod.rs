@@ -24,8 +24,8 @@ use open_shen_resources::{AbilityState, DungeonChallengeRow, ResourcePack};
 use open_shen_types::{ConfigId, EntityCategory, EntityId, GroupId, LifeState, SceneId, Uid};
 use open_shen_world_ability::{AbilityStateChanged, StateChange};
 use open_shen_world_combat::{
-    CombatLimits, CreatureDamaged, ElementReactionTriggered, FightProps, HpRatioChanged,
-    LifeStateChanged, ShieldAbsorbed, all_avatars_dead,
+    CreatureDamaged, ElementReactionTriggered, FightProps, HpRatioChanged, LifeStateChanged,
+    ShieldAbsorbed, all_avatars_dead,
 };
 use open_shen_world_scene::enter::Entering;
 use open_shen_world_scene::entity::EntityKind;
@@ -669,6 +669,21 @@ pub(crate) fn on_creature_damaged(world: &mut World, damaged: &CreatureDamaged) 
     for_conds(world, from.group, &indices, |cond, _| {
         cond.on_creature_hurt(damaged.amount)
     });
+}
+
+/// Whether a challenge of the monster's own group counts what shields absorb from it.
+pub(crate) fn counts_absorbs(world: &World, attacker: Entity) -> bool {
+    let Some(from) = world.get::<FromGroup>(attacker) else {
+        return false;
+    };
+
+    slots(world, from.group).is_some_and(|slots| {
+        let kind = ChallengeType::SheildAbsorbDamageCount;
+        slots
+            .challenges
+            .values()
+            .any(|challenge| challenge.kind == kind && challenge.start_ms.is_some())
+    })
 }
 
 /// Forwards the absorb to the attacking monster's own group.
@@ -1421,10 +1436,6 @@ fn build_conds(
     challenge: &mut Challenge,
     params: Vec<u32>,
 ) -> Result<(), ChallengeError> {
-    if challenge.kind == ChallengeType::SheildAbsorbDamageCount && !recompute_damage(world) {
-        return Err(ChallengeError::Unsupported(challenge.kind));
-    }
-
     let own = group_id(world, group).ok_or(GroupError::NotAGroup(group))?;
     let built = compose(challenge.kind, &params, own.0).map_err(|error| match error {
         ComposeError::Unsupported => ChallengeError::Unsupported(challenge.kind),
@@ -1447,15 +1458,6 @@ fn build_conds(
     challenge.display = built.display;
 
     Ok(())
-}
-
-/// Only the recompute emits `ShieldAbsorbed`.
-///
-/// Without it the count could never move.
-fn recompute_damage(world: &World) -> bool {
-    world
-        .get_resource::<CombatLimits>()
-        .is_some_and(|limits| limits.recompute_damage)
 }
 
 /// Finds `GuardHp`'s gadget, by group id in the challenge's scene.
@@ -1578,7 +1580,9 @@ mod tests {
     };
     use open_shen_types::{Guid, Retcode, Vec3};
     use open_shen_world_ability::{AbilityGroups, GroupTarget};
-    use open_shen_world_combat::{Life, ReactionReport, ReactionType, record_reaction};
+    use open_shen_world_combat::{
+        DamageHooks, Life, ReactionReport, ReactionType, record_reaction,
+    };
     use open_shen_world_scene::entity::despawn_entities;
     use open_shen_world_scene::scene::SceneRoot;
 
@@ -2450,10 +2454,6 @@ function action_lost(context, evt) Record(context, "lost") return 0 end
     #[test]
     fn a_group_monster_hit_an_avatar_shield_absorbs_counts_toward_its_shield_challenge() {
         let mut world = world();
-        world
-            .harness
-            .world
-            .insert_resource(CombatLimits { recompute_damage: true, ..CombatLimits::default() });
         world.begin(21, 21, &[100]).unwrap();
         let begun = world.harness.sent::<DungeonChallengeBeginNotify>();
         assert_eq!(begun[0].1.param_list, [100]);
@@ -2473,10 +2473,25 @@ function action_lost(context, evt) Record(context, "lost") return 0 end
     }
 
     #[test]
-    fn a_shield_absorb_challenge_is_refused_while_recompute_damage_is_off() {
+    fn absorbs_are_counted_for_a_group_s_monsters_only_while_its_shield_challenge_runs() {
         let mut world = world();
-        let refused = world.begin(21, 21, &[100]);
-        assert!(matches!(refused, Err(ChallengeError::Unsupported(_))));
+        let counts = world.harness.world.resource::<DamageHooks>().counts_absorbs;
+        let counts = counts.expect("set at world init");
+        let monster = world.harness.member(world.group, MemberKind::Monster, 1);
+        let monster = monster.unwrap();
+
+        world.begin(17, 17, &[8, 2]).unwrap();
+        let other_kind = counts(&world.harness.world, monster);
+        world.begin(21, 21, &[100]).unwrap();
+        let running = counts(&world.harness.world, monster);
+        let outsider = counts(&world.harness.world, world.avatar);
+        world.absorb(world.avatar, monster, 100.0);
+        let won = counts(&world.harness.world, monster);
+
+        assert!(!other_kind);
+        assert!(running);
+        assert!(!outsider);
+        assert!(!won);
     }
 
     #[test]

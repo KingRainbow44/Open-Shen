@@ -524,7 +524,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **CMB 7.19** Climate meters, weather and Snezhnaya frigid (6 tests): CMB-114, CMB-115, CMB-116
 - [ ] **CMB 7.20** Ability ScriptLib bindings (5 tests): CMB-117, CMB-187, CMB-118, CMB-119
 - [ ] **DUN 8.1** Group challenges: start, banners, timers and view (4 tests): DUN-1, DUN-3, DUN-4, DUN-5
-- [ ] **DUN 8.2** Group challenge conditions (5 tests): DUN-7, DUN-9, DUN-10, DUN-11, DUN-12, DUN-77, DUN-78
+- [ ] **DUN 8.2** Group challenge conditions (6 tests): DUN-7, DUN-9, DUN-10, DUN-11, DUN-12, DUN-77, DUN-78, DUN-79
 - [ ] **DUN 8.3** Father and child challenges (3 tests): DUN-13, DUN-14, DUN-15, DUN-111
 - [ ] **DUN 8.4** Challenge records (1 test): DUN-16
 - [ ] **DUN 8.5** Domain entrances and the entry panel (1 test): DUN-17, DUN-18

@@ -1410,3 +1410,12 @@ each proves:
   - A gather point and a monster without HP report their death before they leave, as chests do.
   - A win that needs a second event of the group's own after the die event, such as a changed
     variable, still comes too late when nothing else is in sight.
+- [01-01-2027] (23:20:00) DUN-79 no longer needs `recompute_damage`, which is off by default, so
+  the Crystallize trial 4028 could not be won: its third child, 1500 damage absorbed, was refused.
+  - `DamageHooks::counts_absorbs` tells world-combat which monster's hits a running
+    `SHEILD_ABSORB_DAMAGE_COUNT` challenge counts. With the switch off such a hit still goes through
+    `server_damage` for its absorb, and the client's damage stands. The shield loses what it absorbs, but
+    its heal is left out.
+  - A global main shield takes the capacity of its client's invoke, as official, since a crystallize
+    shield's own number comes from an override the server reads only under
+    `use_server_override_map`. A `max_shield` of 0 is skipped, which official does not do.

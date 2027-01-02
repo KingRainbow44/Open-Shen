@@ -24,6 +24,7 @@ mod testing;
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::ClientScriptEventNotify;
 use open_shen_world_ability::exec::lua::LuaCallHooks;
+use open_shen_world_combat::DamageHooks;
 use open_shen_world_scene::aoi::{ViewHooks, refilter_vision_types, update_sight};
 use open_shen_world_scene::info::InfoHooks;
 use open_shen_world_scene::weather::WeatherCells;
@@ -127,6 +128,7 @@ fn init(world: &mut World, _: &WorldInit) {
     world.insert_resource(WeatherCells(Some(load::weather_cell)));
     world.init_resource::<LuaCallHooks>();
     world.resource_mut::<LuaCallHooks>().group_member = Some(group::lua_member);
+    world.get_resource_or_init::<DamageHooks>().counts_absorbs = Some(challenge::counts_absorbs);
     event::ability::install(world);
     if !world.contains_resource::<ScriptInputs>() {
         warn!("no ScriptInputs were preset, group scripts never run in this world");
