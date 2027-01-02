@@ -103,6 +103,13 @@ fn scene_info_list(
     }
 }
 
+pub(crate) fn world_map_layers(world: &World, scene_id: SceneId) -> Option<MapLayerInfo> {
+    let owner = world.resource::<WorldState>().owner;
+    let player = world.resource::<PlayerIndex>().get(owner)?;
+
+    map_layer_info(world.get::<SceneUnlockFacts>(player)?, scene_id)
+}
+
 /// The 7.2 client adds its default layers to the list and shows only the listed groups.
 fn map_layer_info(facts: &SceneUnlockFacts, scene_id: SceneId) -> Option<MapLayerInfo> {
     let layers = facts.map_layers.get(&scene_id);

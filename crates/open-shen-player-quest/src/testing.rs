@@ -3512,7 +3512,11 @@ fn map_layer_floor() -> MapLayerFloorRow {
 }
 
 fn map_layer_group() -> MapLayerGroupRow {
-    MapLayerGroupRow { id: MAP_LAYER_GROUP, area_id_list: vec![CITY_AREA] }
+    MapLayerGroupRow {
+        id: MAP_LAYER_GROUP,
+        area_id_list: vec![CITY_AREA],
+        ..Default::default()
+    }
 }
 
 fn level_holds(_: &CondCx, _: &QuestCond) -> bool {

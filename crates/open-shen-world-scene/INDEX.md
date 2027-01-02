@@ -50,6 +50,7 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   `MapLayerInfo` with its layers and groups from the facts, empty ones included; a layer or
   group change resends it, and so does a new nation of the region switcher) and
   `broadcast_world_scene_list` (a big world's players, then `WorldSceneListSent` for the home).
+  `world_map_layers` reads the owner's cached layer info for entry and scene-data updates.
 - `src/area/play.rs`: `AreaPlay` (official `last_area_play_type_`, saved with the presence part),
   `on_climate_area_changed` and `on_climate_type_changed` (official `onChangeClimateArea`,
   `onChangeClimateType`) and `notify_area_play` (`AreaPlayInfoNotify`, official
