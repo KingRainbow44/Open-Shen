@@ -5228,6 +5228,7 @@ Crates: script (`call/gadget.rs`), script-world-gadget. Plans: 048, 053. Milesto
     `execute_gadget_lua_without_a_controller_or_its_function_fails`,
     `the_client_request_answers_the_call_or_a_missing_entity`,
     `the_ability_action_runs_the_entity_controller_with_the_modifier_owner_as_param3`,
+    `the_ability_action_runs_the_controller_of_the_target_it_names`,
     `the_controller_sees_the_uid_whose_client_asked`,
     `a_dead_gadget_runs_its_controller_on_die_without_a_group`,
     `a_hurt_gadget_runs_on_be_hurt_with_its_element_host_flag_and_attacker_uid`,
@@ -5247,6 +5248,9 @@ Crates: script (`call/gadget.rs`), script-world-gadget. Plans: 048, 053. Milesto
   - [ ] **In-game:** press "Enter" at the snowball launcher of group 133705086 (gadget 73172047,
     scene 3, 7820 189 7978); a snowball vehicle (45008003) appears, the avatar rides it and it can
     be aimed and fired.
+  - [ ] **In-game:** with quest step 7104418 running, place a Geo construct by the seed launcher 134004 of group 133106134
+    (gadget 70330145, scene 3, -819 152 1669) and pick up the seed it leaves; once the launcher takes the seed in, it
+    starts (`GearStart`) and fires.
   - [ ] **In-game:** operate the undersea fish cannon of group 133402745 (gadget 70291515, scene 3,
     3820 440 3020); each direction button turns it one step, up to its end stops.
   - [ ] **In-game:** the fish cannon at 3313 450 3103 (group 133402680) offers nothing before quest step 7418902 ends,
