@@ -103,10 +103,9 @@ pub(crate) fn generate_elem_ball(
 /// None when it gives no energy per ball.
 fn ball_count(energy: f32, row: &MaterialRow) -> Option<u32> {
     let item_use = row.item_use.first()?;
-    // 7.x only: 3.4 has neither op and refuses it.
     let per_ball = if matches!(
         item_use.use_op,
-        ItemUseOp::AddPhlogiston | ItemUseOp::AddMagnetPower
+        ItemUseOp::AddPhlogiston | ItemUseOp::AddMagnetPower | ItemUseOp::AddSnezhnayaEnergy
     ) {
         item_use.use_param.first()?.trim().parse().ok()?
     } else {
@@ -207,6 +206,15 @@ mod tests {
         let charge = material(ItemUseOp::AddMagnetPower, &["100", "", "", "", ""]);
 
         assert_eq!(ball_count(100.0, &charge), Some(1));
+    }
+
+    #[test]
+    fn kresnik_generators_drop_their_configured_energy_as_balls() {
+        let charge = material(ItemUseOp::AddSnezhnayaEnergy, &["100", "", "", "", ""]);
+
+        assert_eq!(ball_count(100.0, &charge), Some(1));
+        assert_eq!(ball_count(300.0, &charge), Some(3));
+        assert_eq!(ball_count(150.0, &charge), Some(2));
     }
 
     struct Fixture {
