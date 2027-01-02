@@ -32,7 +32,13 @@ The `open-shen:plugin` WIT package, the Rust guest SDK and the guest packages fo
   config names, `ponger` by default, on any game for a pong, on `ping` or a posted message),
   `ponger` (answers requests with `pong` and their payload, keeps who sent the last message),
   `printer` (stdout, stderr and a
-  chat line on login), `service_rules` (answers the sdk, dispatch and multi checks by its config's
+  chat line on login), `rock_seed_fix` (starts rock-seed launchers when their absorb bullet
+  spawns and rearms them when their group reloads, covering a server that runs
+  `ExecuteGadgetLua` on the wrong entity; rides the Chasm mine-entrance lift when the
+  server refuses its cross-scene `TransPlayerToPos`; and in the dream tree of quest 3003 steps
+  the amber door along its client ability states and re-enters the scene after a quest step
+  swaps its layer tags, which the client loads only on entry), `service_rules`
+  (answers the sdk, dispatch and multi checks by its config's
   rules, records their events and node's, lists them with `heard`), `script_define` (defines the
   `ScriptLib` names its config lists, answering the integers' sum and the calling group),
   `session_log` (logs the gate's

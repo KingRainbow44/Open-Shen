@@ -29,6 +29,7 @@ not to show a feature.
 | `pinger` | Rust | A request to a ponger on any game, on `ping` or a posted message. | No |
 | `ponger` | Rust | Answers each request with `pong` and its payload. | No |
 | `printer` | Rust | Prints to stdout and stderr on login, then sends its own chat line. | Yes |
+| `rock_seed_fix` | Rust | Starts rock-seed launchers when their absorb bullet spawns and rearms them when their group reloads, rides the Chasm mine-entrance lift, steps the dream-tree amber door along its client ability states, and re-enters the dream tree after a quest step swaps its layer tags, covering a server build that misses `ExecuteGadgetLua`'s target, refuses the lift's cross-scene `TransPlayerToPos`, never runs the door ability, and has a client that loads layer tags only on scene entry. | No |
 | `script_define` | Rust | `ScriptLib` functions of its own, named in its config. | No |
 | `service_rules` | Rust | The sdk, dispatch and multi checks by its rules, their events and node's, and the `heard` command. | No |
 | `session_log` | Rust | The gate's session events, listed with the `sessions` command. | No |

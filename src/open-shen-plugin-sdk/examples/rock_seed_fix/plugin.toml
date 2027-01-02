@@ -1,0 +1,20 @@
+id = "rock_seed_fix"
+name = "Rock seed fix"
+version = "0.1.8"
+api = "0.1"
+services = ["game"]
+description = "Starts rock-seed launchers when their absorb bullet spawns, rearms them when their group reloads, rides the Chasm mine-entrance lift, steps the dream-tree amber door along its client ability states and re-enters the dream tree after a quest step swaps its layer tags, covering a server build with a missed ExecuteGadgetLua target, a refused cross-scene TransPlayerToPos, an amber door the client ability never reaches and a client that loads layer tags only on scene entry."
+license = "AGPL-3.0-only"
+
+requires = [
+  "event.game.entity.spawned",
+  "game.read",
+  "game.write.teleport",
+  "packet.read.select_worktop_option_req",
+  "packet.read.select_worktop_option_rsp",
+  "script.call.getconfigidbyentityid",
+  "script.call.getgadgetstatebyconfigid",
+  "script.call.getgroupidbyentityid",
+  "script.call.setgroupgadgetstatebyconfigid",
+  "script.call.setgroupvariablevaluebygroup",
+]
