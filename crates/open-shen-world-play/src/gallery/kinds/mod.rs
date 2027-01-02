@@ -15,6 +15,7 @@ pub mod instable_spray;
 pub mod irodori_master;
 pub mod luminance;
 pub mod musket;
+pub mod robot_sniper;
 pub mod vintage_hunting;
 
 use std::collections::{BTreeMap, BTreeSet};

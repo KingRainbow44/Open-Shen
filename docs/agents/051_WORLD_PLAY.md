@@ -3520,3 +3520,14 @@ None.
   `SniperInitPlay` (`groupID`, `configID`), `SniperChangeStage` (`stage`), `SniperUpdateScore` (`playerScore`,
   `npcScore`), `TargetInfo` (`HitNumber`, `MaxNumber`), `StartCountdown` (`StartTimeStamp`, `Duration`). In-game checks
   under WLD-474, not run.
+- [01-02-2027] (02:50:00) The gun fight at the robots (WLD-477). From the 7.3 client: the page `InLevelRobotAbyssalPage`
+  reads its state from the running gallery, which a `GalleryStartNotify` creates and `GalleryContextNotify` fills. A client
+  that reconnects makes it anew from `GetAllSceneGalleryInfoRsp`, whose `SceneGalleryInfo.context_info` holds the same
+  contexts, so `fill_info` puts the state there (7.3 only, the 7.2 field has no name yet).
+  The title `SniperEndPhase` (`Phase`) ends an act, once each. Any other title replaces the whole state from the first
+  entry: `Health` (of 100), `Injury`, `HUDSTATE`, `HEALTHBAR`, `FIRESTATE`, a key left out reading 0 or off.
+  `FIRESTATE` gates the shot. `kinds/robot_sniper.rs` keeps the state and sends it whole.
+  - The title `SniperState` is ours, as the client compares with `SniperEndPhase` alone.
+  - Group 220293001 has to start the gallery and send the state. What a hit takes (`SLC_WildHunt_Attack`) is not in the
+    client, nor is the row's team ability `Activity_TargetShooting_Shoot_TeamAbility_V2`.
+  - Tests seen failing first. Not run in the game.
