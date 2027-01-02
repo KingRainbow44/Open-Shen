@@ -356,7 +356,10 @@ fn enter_one(
         .get::<DungeonScene>(scene)
         .map(|instance| instance.def.scene_id)
         .ok_or(Retcode::FAIL)?;
-    let back = return_point(world, player, plan.entry_point)?;
+    let back = match kept_way_out(world, player, plan.entry_point) {
+        Some(back) => back,
+        None => return_point(world, player, plan.entry_point)?,
+    };
     let dest = TransferDest::Dungeon {
         scene_id,
         dungeon_id: plan.dungeon_id,
@@ -420,6 +423,20 @@ pub(crate) fn save_return_point(world: &mut World, player: Entity, back: ReturnP
         return;
     }
     set_return_location(world, player, back.scene_id, back.pos, back.rot);
+}
+
+/// The way out the player has already, when the entrance is itself in a dungeon.
+fn kept_way_out(
+    world: &World,
+    player: Entity,
+    entry_point: Option<(SceneId, PointId)>,
+) -> Option<ReturnPoint> {
+    let is_inside = entry_point.is_some_and(|(scene_id, _)| is_dungeon_scene(world, scene_id));
+
+    world
+        .get::<ReturnPoint>(player)
+        .copied()
+        .filter(|_| is_inside)
 }
 
 /// The entrance's way out when given, else where the player stands.
@@ -785,6 +802,17 @@ fn way_back(world: &World, scene: Entity, entrance: Option<(SceneId, PointId)>) 
         arrival: Some(exit.arrival()),
         entry_point: None,
     })
+}
+
+/// The way back into `dungeon_id`, when the player's run was entered from inside it.
+///
+/// A second press of a page's button finds the run on its way, the one it was pressed in gone.
+pub fn way_back_into(world: &World, player: Entity, dungeon_id: DungeonId) -> Option<Jump> {
+    let run = dungeon_of(world, player)
+        .and_then(|scene| world.get::<DungeonScene>(scene))
+        .or_else(|| entering_instance(world, player))?;
+
+    run.quit_to.filter(|back| back.dungeon_id == dungeon_id)
 }
 
 /// The next dungeon, entered from inside another.
@@ -1528,6 +1556,23 @@ mod tests {
 
         let dest = harness.entering(OWNER).unwrap().dest;
         assert_eq!((dest.scene_id, dest.pos), (BIG_WORLD, ENTRANCE_TRAN_POS));
+    }
+
+    #[test]
+    fn an_entrance_of_the_scene_just_left_for_a_new_run_is_no_way_out() {
+        let mut harness = Harness::new();
+        harness.enter(OWNER, FIGHT);
+        let player = harness.player(OWNER);
+        let first = harness.world.get::<ReturnPoint>(player).copied();
+        fresh::enter_again(&mut harness.world, player).unwrap();
+
+        let plan = EnterPlan {
+            entry_point: Some((DUNGEON_SCENE, INNER_ENTRANCE)),
+            ..plan(&harness, FIGHT)
+        };
+        enter(&mut harness.world, plan).unwrap();
+
+        assert_eq!(harness.world.get::<ReturnPoint>(player).copied(), first);
     }
 
     #[test]

@@ -64,7 +64,7 @@ pub fn enter_again(world: &mut World, player: Entity) -> Result<Entity, DungeonE
     let instance = world
         .get::<DungeonScene>(scene)
         .ok_or(DungeonError::NotInDungeon)?;
-    let id = instance.def.id;
+    let (id, quit_to) = (instance.def.id, instance.quit_to);
     if instance.players.len() > 1 {
         return Err(DungeonError::Refused(id, Retcode::FAIL));
     }
@@ -83,6 +83,10 @@ pub fn enter_again(world: &mut World, player: Entity) -> Result<Entity, DungeonE
         if let Some(back) = left.back {
             world.entity_mut(player).insert(back);
         }
+    }
+
+    if let Some(mut fresh) = world.get_mut::<DungeonScene>(scene) {
+        fresh.quit_to = quit_to;
     }
 
     Ok(scene)

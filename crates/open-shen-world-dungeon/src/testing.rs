@@ -17,8 +17,9 @@ use open_shen_resources::{
     AbilityTables, AvatarSkillDepotRow, AvatarSkillRow, AvatarTables, BuffRow, ConstValueRow,
     ConstValues, DropTables, DungeonChallengeRow, DungeonLevelEntityRow, DungeonPassCond,
     DungeonPassRow, DungeonRow, DungeonTables, GadgetTables, ItemTables, LevelEntity, MonsterRow,
-    MonsterTables, MultiTable, NpcTables, ResourcePack, ScenePoint, ScenePointKind, ScenePoints,
-    SceneRow, SceneTables, SceneTagRow, ServerBuffType, Table as ResourceTable, WeaponTables,
+    MonsterTables, MultiTable, NpcTables, PinballLevelRow, ResourcePack, ScenePoint,
+    ScenePointKind, ScenePoints, SceneRow, SceneTables, SceneTagRow, ServerBuffType,
+    Table as ResourceTable, WeaponTables,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, DropId, DungeonId, ElementType, FightProp, GadgetId, GroupId, Guid,
@@ -92,6 +93,9 @@ pub(crate) const PLOT_FORBIDDEN: DungeonId = DungeonId(21);
 pub(crate) const LEVELLED: DungeonId = DungeonId(22);
 /// As `FIGHT` in `SECOND_SCENE`, with the Lower Difficulty offer.
 pub(crate) const LOWERABLE: DungeonId = DungeonId(23);
+/// The quest's bird pinball of level `PINBALL_LEVEL`.
+pub(crate) const PINBALL: DungeonId = DungeonId(24);
+pub(crate) const PINBALL_LEVEL: u32 = 1001;
 /// Level configs `FIRE_LEVEL` then `WATER_LEVEL`.
 pub(crate) const LEVEL_SET: u32 = 1000;
 /// Level config `MONTHLY_LEVEL`.
@@ -453,6 +457,7 @@ fn dungeon_tables() -> DungeonTables {
             limit_level: 10,
             ..dungeon(COOP, "DUNGEON_FIGHT", "INVOLVE_SINGLE_MULTIPLE")
         },
+        dungeon(PINBALL, "DUNGEON_BIRD_PIN_BALL_PLOT", "INVOLVE_ONLY_SINGLE"),
         dungeon(CHESS, "DUNGEON_CHESS", "INVOLVE_SINGLE_MULTIPLE"),
         dungeon(HACHI_DUNGEON, "DUNGEON_HACHI", "INVOLVE_SINGLE_MULTIPLE"),
         DungeonRow {
@@ -505,6 +510,7 @@ fn dungeon_tables() -> DungeonTables {
             ..dungeon(LEVELLED, "DUNGEON_FIGHT", "INVOLVE_ONLY_SINGLE")
         },
     ];
+    let pinball = PinballLevelRow { level_id: PINBALL_LEVEL, dungeon_id: PINBALL };
     let level =
         |id: u32, name: &str| DungeonLevelEntityRow { id, level_config_name: name.to_owned() };
     let levels = vec![
@@ -524,6 +530,7 @@ fn dungeon_tables() -> DungeonTables {
         challenges: ResourceTable::from_rows("DungeonChallengeConfigData.json", vec![timed])
             .unwrap(),
         level_entities: MultiTable::from_rows("DungeonLevelEntityConfigData.json", levels),
+        pinball_levels: ResourceTable::from_rows("PinballLevels.json", vec![pinball]).unwrap(),
         ..DungeonTables::default()
     }
 }

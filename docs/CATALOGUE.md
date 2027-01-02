@@ -8376,6 +8376,20 @@ Crates: world-play (`gallery/*.rs`, `gallery/kinds/*.rs`), script-world-play (`g
     again.
   - [ ] **In-game:** `quest accept @s 7083102 force` at the same place, on a pack whose group 133009122 starts gallery
     88502; the targets come in waves, and after the last one the page closes and the step ends. Then once more and quit.
+- [x] **WLD-477** The gun fight at the robots (`GALLERY_TYPE_ROBOT_SNIPER`, 85803, step 601303): while the gallery runs, a
+  script's `UpdatePlayerGalleryScore` with `health` (of 100), `injury`, `hud_state`, `health_bar` or `fire_state` sends
+  the page its whole state (`GalleryContextNotify`), values not named staying as they were; `end_phase` ends an act
+  (`SniperEndPhase`). The gun shoots only while `fire_state` is on. On 7.3 the gallery's own info brings
+  the state back after a reconnect.
+  - crates: world-play (`gallery/kinds/robot_sniper.rs`)
+  - partial: the health a hit takes and the steps of `injury`, which the script has to choose
+  - unit-tested: world-play `each_update_sends_the_whole_state_as_the_page_forgets_what_is_left_out`,
+    `the_gallery_s_info_brings_the_state_back_to_a_client_that_lost_it`,
+    `an_ended_phase_goes_out_under_its_own_title_without_the_state`; proto
+    `v73_gallery_info_with_its_contexts_round_trips_on_9735`
+  - [ ] **In-game:** play 601303 on a pack whose group 220293001 starts gallery 85803 and sends its state; in each of the
+    four acts the gun shoots, the health bar shows and falls with a hit, and after the act the talk goes on.
+  - [ ] **In-game:** the same, but reconnect in the second act; the fight starts over and the gun shoots again.
 - [x] **WLD-344** The Stage A score notifies (balloon, fall, flower, bullet, broken floor): the
   server sends them on the base schema; the 7.2 client has no command for them.
   - see also: WLD-335, WLD-336, WLD-337, WLD-338, PRO-184
@@ -10549,8 +10563,8 @@ Crates: world-dungeon (`settle/mod.rs`), game seam (`dungeon/mod.rs` settle rout
 - [x] **DUN-39** A settle (success, fail, cancel) happens once: the fallen revive on a success, `DungeonSettled` goes out, then `EVENT_DUNGEON_SETTLE` (0 for a fail), then the result's settle countdown sends everyone back to the entrance; the seam sends `DungeonSettleNotify` (result, close and use time, creator, fail conditions, the row's `settleShows` by official type: time cost, chest count with a trailing 0, kill count) and grants each player's records once.
   - unit-tested: world-dungeon `settle_emits_dungeon_settled_before_raising_the_lua_event`, `a_failed_settle_tells_lua_zero`, `settled_players_keep_entry_order`, `element_counts_come_from_the_team`, `the_close_time_adds_the_countdown_of_the_result`, `a_success_revives_the_fallen`, `the_settle_countdown_sends_everyone_back_to_the_entrance`; game `a_settled_dungeon_grants_rewards_once_per_player`, `a_co_op_dungeon_counts_every_player_but_grants_no_first_pass`, `the_settle_notify_carries_the_rows_settle_shows_by_type`
   - [x] **In-game:** at level 25 clear Valley of Remembrance I (dungeon 5008, door at scene 3 point 42, `tp @<uid> 1710 258 -663 3`); the challenge-complete banner and the result screen show, the gate trace's `DungeonSettleNotify` carries `settle_show` key 1 with the seconds the run took, and when the row's 999 s settle countdown ends the player stands at the domain entrance.
-- [x] **DUN-120** An entrance inside a dungeon leads on into the next one (`PlayerEnterDungeonReq` from a dungeon scene, official `enterDungeon`): the player leaves the old run without its pass jump, lands at the quest's enter-dungeon point, and leaving the new run returns to the entrance asked at. When that one is in a dungeon, leaving goes back into that dungeon at the exit beside the entrance, or to the first entrance when there is no such exit. A request into the dungeon the player is in answers `SUCC` and moves nobody.
-  - unit-tested: world-dungeon `a_dungeon_entered_onward_lands_at_the_arrival_and_quits_to_the_first_entrance`, `a_dungeon_entered_at_an_inner_entrance_quits_to_the_exit_beside_it`, `an_entrance_outside_becomes_the_way_out_of_a_dungeon_entered_onward`; game `a_request_into_the_dungeon_the_player_is_in_succeeds_and_moves_nobody`, `an_entry_from_inside_a_dungeon_looks_for_its_entrance_outside`, `only_a_quest_may_name_another_scene_s_entrance`
+- [x] **DUN-120** An entrance inside a dungeon leads on into the next one (`PlayerEnterDungeonReq` from a dungeon scene, official `enterDungeon`): the player leaves the old run without its pass jump, lands at the quest's enter-dungeon point, and leaving the new run returns to the entrance asked at. When that one is in a dungeon, leaving goes back into that dungeon at the exit beside the entrance, or to the first entrance when there is no such exit. A plain request into that outer dungeon, which the pages of the minigames send to quit, lands at the same exit. A request into the dungeon the player is in answers `SUCC` and moves nobody.
+  - unit-tested: world-dungeon `a_dungeon_entered_onward_lands_at_the_arrival_and_quits_to_the_first_entrance`, `a_dungeon_entered_at_an_inner_entrance_quits_to_the_exit_beside_it`, `an_entrance_outside_becomes_the_way_out_of_a_dungeon_entered_onward`, `an_entrance_of_the_scene_just_left_for_a_new_run_is_no_way_out`; game `an_entry_into_the_dungeon_around_leads_back_beside_the_entrance`, `a_request_into_the_dungeon_the_player_is_in_succeeds_and_moves_nobody`, `an_entry_from_inside_a_dungeon_looks_for_its_entrance_outside`, `only_a_quest_may_name_another_scene_s_entrance`
   - see also: QST-18
   - [x] **In-game:** in dungeon 1353 with 4025711 running, `quest finish @s 4025711`; the client asks for dungeon 1378 at point 2295 of scene 3 (`entry_scene_id` 3), gets retcode 0 and the player stands in scene 1165 near (0, 0, 42). Leave through the menu: the player stands at that entrance in scene 3.
   - [x] **In-game:** in the mirror 1177 (scene 20180) with 801103 running, press "Open Door" at (-861, 167, 2088); the
@@ -10561,9 +10575,44 @@ Crates: world-dungeon (`settle/mod.rs`), game seam (`dungeon/mod.rs` settle rout
     dungeon 102 at point 185 of scene 3 by itself and the player lands in the sea battle, 102402.
     - 2026-12-24 DUN-120: passed on 696c3b26a, script `c3-dun120-childe-osial.lua`; retcode 0, 102402 running in scene 1051.
   - [x] **In-game:** 4025711 leads from its dungeon into dungeon 1378 the same way.
-  - [ ] **In-game:** in dungeon 1282 (scene 20303), enter dungeon 10811 at its entrance (point 5) and leave it through
-    the menu; the player stands in scene 20303 again near (1669, 228, 9498). Leave once more: the player stands at the
-    entrance 1282 was entered at.
+  - [ ] **In-game:** in dungeon 1282 (scene 20303), enter dungeon 10811 at its entrance (point 5), play its game to the end
+    and press the result page's quit button; the player stands in scene 20303 again near (1669, 228, 9498). Leave once
+    more: the player stands at the entrance 1282 was entered at.
+  - [ ] **In-game:** in dungeon 1282, enter Alice's booth (dungeon 1294, point 2 of scene 20303) and leave its game by the
+    page's own exit; the player stands beside the booth near (1672, 228, 9496), not at the start of the scene near
+    (1650, 228, 9466).
+- [x] **DUN-128** The bird pinball of a quest (dungeon 10811, scene 51171, during step 602703), which the client plays on a page
+  of its own: the server opens the page with the dungeon's level at the end of each arrival
+  (`BirdPinballStartNotify`), and the client's result (`BirdPinballSettleReq`) settles the run by `is_succ`, a game left
+  early as a failure. The answer opens the result page, whose two buttons enter the same dungeon again as a new run or go
+  back into the dungeon around it (DUN-120). A relogin after the result starts the run over with a new game, as the client
+  has lost the result page. 7.3 only.
+  - crates: resources (`excel/dungeon/pinball.rs`), world-dungeon (`pinball.rs`, `enter/fresh.rs`), game seam
+    (`dungeon/mod.rs`)
+  - partial: the activity's dungeon 10810, where the player picks a level / the new record mark on the result page
+  - unit-tested: world-dungeon `arriving_in_the_pinball_dungeon_opens_the_page_of_its_level`,
+    `a_dungeon_without_a_level_opens_no_page`, `a_finished_game_wins_the_dungeon_and_answers_its_score`,
+    `a_game_left_early_fails_the_dungeon_and_is_answered_too`,
+    `a_result_from_another_dungeon_is_refused_and_settles_nothing`,
+    `playing_again_enters_a_new_run_that_keeps_the_way_back`,
+    `a_game_still_running_is_not_started_over_by_a_second_entry`,
+    `a_result_the_run_did_not_wait_for_is_answered_by_how_the_run_ended`,
+    `a_relogin_after_the_result_opens_the_page_for_a_game_that_counts_anew`; game
+    `a_game_of_pinball_entered_again_after_its_result_is_a_new_run`,
+    `a_way_back_asked_before_the_next_game_is_reached_leads_to_the_same_spot`; resources
+    `the_real_pack_plays_pinball_level_1001_in_the_quest_s_dungeon_alone`; proto
+    `v73_bird_pinball_start_and_settle_round_trip`
+  - see also: DUN-120
+  - [ ] **In-game:** with 602703 running, enter dungeon 10811 from scene 20303, on a pack whose group 251171001 no
+    longer wins it by a timer; the pinball page opens by itself and the flippers answer.
+  - [ ] **In-game:** play that game to its end; the result page shows the score, and the gate trace's
+    `DungeonSettleNotify` carries result 1. The quit button puts the player back in scene 20303 near
+    (1669, 228, 9498), 602703 still runs and the talk 602724 is offered.
+  - [ ] **In-game:** on the result page press "Again", then leave that second game halfway; the result page shows a
+    failure, and its quit button leads back to the same spot. The first game of an account has no exit button: the page
+    shows it only once open state 6211 is set, which the client asks for at that first game.
+  - [ ] **In-game:** relogin on the result page; the pinball page opens again, and its result page comes at the end with
+    both buttons working.
 - [x] **DUN-40** A timed dungeon challenge that runs out shows the challenge-failed banner without settling the dungeon; the group's Lua resets the start device.
   - unit-tested: world-dungeon `a_challenge_left_time_is_the_least_over_its_groups_and_untimed_ones_are_left_out`
   - [x] **In-game:** start Valley of Remembrance I's (5008) challenge and let its 300 s clock run out; the challenge-failed banner shows, the domain does not settle, and the start device offers the challenge again (official leaves this to the group's Lua, which resets it). Unticked: the failed challenge finish now also carries the strengthen advice (DUN-41).

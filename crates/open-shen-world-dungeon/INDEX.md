@@ -66,6 +66,7 @@ settle and its countdown.
   and an instance entered with `enter_from` goes back into the one it left),
   `enter_onward` (from inside a dungeon into the next, whose quit goes back to the exit beside an
   inner entrance, else to the first entrance),
+  `way_back_into` (that exit, for an entry into the dungeon around as the minigames' pages quit),
   `quit_request` with `Departure` (official `handlePlayerQuitDungeon`: without
   `is_quit_immediately` a lone player's running run only settles and its quit countdown moves
   them; a tower level is left at once on the player's own quit, not on the die prompt's give
@@ -86,7 +87,7 @@ settle and its countdown.
   into the dungeon the player is in, which checks only the base rules and refuses a special
   replay dungeon).
 - `src/enter/fresh.rs`: `enter_again` (the dungeon the player stands in, as a new scene the client
-  loads anew), and the way off the old instance the tower retry shares: `Left`, `leave`, `enter_off`;
+  loads anew, the run keeping its `quit_to`), and the way off the old instance the tower retry shares: `Left`, `leave`, `enter_off`;
   `on_joining` (a retry's first arrival: a new mp level entity, the scene root's values and
   modifiers dropped).
 - `src/enter/restart_invite.rs`: Official `onDungeonRestartReq`, `startRestartInviteFlow` and
@@ -135,6 +136,9 @@ settle and its countdown.
   (`QuitReason::Reset`).
 - `src/lib.rs`: Module list, re-exports and `PLUGIN` (`world-dungeon`), its save entry and
   despawning hooks.
+- `src/pinball.rs`: The bird pinball of a quest's dungeon: the page's level on each arrival
+  (`BirdPinballStartNotify`, a settled run starting over), the client's result
+  (`BirdPinballSettleReq`) settling the run, and `play_again`, the result page's entry into it again.
 - `src/proto.rs`: The generated save messages.
 - `src/revive/mod.rs`: `on_all_dead` (`DungeonPlayerDieNotify` with the revives used, the const
   wait and world-group's `strengthen_advice` map, `EVENT_DUNGEON_ALL_AVATAR_DIE`; a settled run

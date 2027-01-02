@@ -6907,6 +6907,19 @@ fn the_real_pack_s_element_trials_all_enter_at_scene_3_point_22() {
 }
 
 #[test]
+fn the_real_pack_plays_pinball_level_1001_in_the_quest_s_dungeon_alone() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Dungeon]).unwrap();
+
+    let dungeons = resources.dungeon();
+    assert_eq!(dungeons.only_pinball_level(DungeonId(10811)), Some(1001));
+    assert_eq!(dungeons.only_pinball_level(DungeonId(10810)), None);
+}
+
+#[test]
 fn the_real_pack_places_every_map_layer_in_one_world_scene() {
     let Some(config) = real_pack() else {
         return;

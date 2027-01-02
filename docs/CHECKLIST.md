@@ -504,7 +504,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **WLD 5.3** Monster death and drops (9 tests): WLD-311, WLD-312, WLD-314, WLD-317, WLD-318, WLD-319, WLD-411, WLD-315, WLD-433
 - [ ] **WLD 5.5** NPCs (1 test): WLD-322
 - [ ] **WLD 6.1** Galleries (timed minigames) (2 tests): WLD-328, WLD-334, WLD-418
-- [ ] **WLD 6.2** Gallery kinds (3 tests): WLD-474
+- [ ] **WLD 6.2** Gallery kinds (5 tests): WLD-474, WLD-477
 - [ ] **WLD 6.3** Multistage plays (10 tests): WLD-345, WLD-387, WLD-419, WLD-383
 - [ ] **WLD 6.4** Seal battles (1 test): WLD-392
 - [ ] **WLD 6.5** Scene play battles (9 tests): WLD-352, WLD-413, WLD-420
@@ -533,7 +533,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **DUN 8.8** Dungeon instances, levels and pass rules (2 tests): DUN-31, DUN-32, DUN-89, DUN-114
 - [ ] **DUN 8.9** Death, revive and way points in dungeons (17 tests): DUN-126, DUN-34, DUN-36,
   DUN-118, DUN-123, DUN-125, DUN-37
-- [ ] **DUN 8.10** Settle and the result screen (4 tests): DUN-120
+- [ ] **DUN 8.10** Settle and the result screen (9 tests): DUN-120, DUN-128
 - [ ] **DUN 8.11** Reward tree (statue) claims (6 tests): DUN-42, DUN-44
 - [ ] **DUN 8.12** Co-op domains: candidate teams (4 tests): DUN-46, DUN-49, DUN-50
 - [ ] **DUN 8.13** Persistent dungeons (1 test): DUN-51

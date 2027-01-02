@@ -292,6 +292,7 @@ pub use excel::dungeon::matching::{
     MpPlayGroupRow, MpPlayMatchRow, MpPlayReward, MpPlayScoreRow, MpPlayWatcherRow,
 };
 pub use excel::dungeon::multistage::MultistageRow;
+pub use excel::dungeon::pinball::PinballLevelRow;
 pub use excel::dungeon::{
     DailyDungeonRow, DungeonChallengeRow, DungeonElementChallengeRow, DungeonEntryCond,
     DungeonEntryRow, DungeonLevelEntityRow, DungeonPassCond, DungeonPassRow, DungeonRosterPool,

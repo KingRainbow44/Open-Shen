@@ -1,6 +1,7 @@
 pub(crate) mod gallery;
 pub(crate) mod matching;
 pub(crate) mod multistage;
+pub(crate) mod pinball;
 
 use std::collections::{BTreeMap, BTreeSet};
 

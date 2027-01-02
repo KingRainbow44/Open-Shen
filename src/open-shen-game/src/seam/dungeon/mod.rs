@@ -41,7 +41,8 @@ use open_shen_world_dungeon::{
     CandidateTeam, CandidateTeamChanged, DungeonLeft, DungeonOutcome, DungeonScene, DungeonSettled,
     EnterPlan, EntryLead, Jump, PassInput, PlayerStats, RestartReason, StepReviveHook,
     StoryArrivalHook, StoryRevive, TowerRun, check_enter_led, dungeon_of, enter_again, enter_led,
-    enter_onward, pass_input, relax_time, restart, set_exit_point, set_story_revive,
+    enter_onward, pass_input, play_again, relax_time, restart, set_exit_point, set_story_revive,
+    way_back_into,
 };
 use open_shen_world_group::challenge::StrengthenAdviceHook;
 use open_shen_world_scene::enter::{Entering, ScenePresence};
@@ -214,28 +215,35 @@ fn entry_scenes(
     Ok(scenes)
 }
 
-/// An entry from inside a dungeon leads on into the next one, and one into the same does nothing.
+/// An entry from inside a dungeon leads on into the next one, or back into the one around it.
+///
+/// One into the same only starts a settled game of pinball over.
 ///
 /// Returns the scene of the dungeon entered.
 fn enter_requested(
     world: &mut World,
     player: Entity,
-    plan: EnterPlan,
+    mut plan: EnterPlan,
 ) -> Result<Option<Entity>, Retcode> {
+    // A spot of the quest wins over the one beside the entrance.
+    let back = way_back_into(world, player, plan.dungeon_id).filter(|_| plan.arrival.is_none());
     let Some(current) = current_dungeon(world, player) else {
+        plan.arrival = back.map_or(plan.arrival, |back| back.arrival);
         return enter_checked(world, player, plan, EntryLead::Owner).map(Some);
     };
+
     if current == plan.dungeon_id {
+        play_again(world, player).map_err(|error| error.retcode())?;
         return Ok(None);
     }
 
     dungeon_records::check_enter(world, player, plan.dungeon_id).map_err(|code| Retcode(code.0))?;
 
-    let jump = Jump {
+    let jump = back.unwrap_or(Jump {
         dungeon_id: plan.dungeon_id,
         arrival: plan.arrival,
         entry_point: plan.entry_point,
-    };
+    });
     let entered = enter_onward(world, player, jump).map_err(|error| error.retcode())?;
 
     Ok(Some(entered))
@@ -973,10 +981,10 @@ mod tests {
     use open_shen_proto::Command;
     use open_shen_proto::game::ServerCombatEndNotify;
     use open_shen_resources::{
-        DropTables, DungeonRow, DungeonTables, ItemTables, MainQuestRow, MaterialRow, QuestTables,
-        ResourcePack, RewardRow, SceneRow, SceneTables, StrengthenBasePointRow,
-        StrengthenBaseScore, StrengthenPointRow, StrengthenPointType, SubQuestRow, Table,
-        WeaponTables,
+        DropTables, DungeonRow, DungeonTables, ItemTables, MainQuestRow, MaterialRow,
+        PinballLevelRow, QuestTables, ResourcePack, RewardRow, ScenePoint, ScenePointKind,
+        ScenePoints, SceneRow, SceneTables, StrengthenBasePointRow, StrengthenBaseScore,
+        StrengthenPointRow, StrengthenPointType, SubQuestRow, Table, WeaponTables,
     };
     use open_shen_types::{
         ItemCount, ItemId, ItemType, MainQuestId, RewardId, SceneType, SkillDepotId, SkillId,
@@ -1740,6 +1748,118 @@ mod tests {
 
         assert_eq!(entered, Ok(None));
         assert!(run.world.get::<Entering>(run.host).is_none());
+    }
+
+    const AROUND: DungeonId = DungeonId(2);
+    const AROUND_SCENE: SceneId = SceneId(1002);
+    const BESIDE_THE_BOOTH: (Vec3, Vec3) = (Vec3::new(1669.0, 228.0, 9498.0), Vec3::ZERO);
+
+    /// A run entered from inside `AROUND`, with the one point that leads into both dungeons.
+    fn booth(pinball_levels: Vec<PinballLevelRow>) -> QuestRun {
+        use open_shen_world_scene::scene::SceneLayouts;
+
+        use crate::coop::testing::DUNGEON_SCENE;
+
+        let mut run = QuestRun::new();
+        let booth = current_dungeon(&run.world, run.host).unwrap();
+        let dungeon = |id, scene_id| DungeonRow {
+            id,
+            scene_id,
+            pass_cond: 1,
+            ..DungeonRow::default()
+        };
+        let rows = vec![dungeon(booth, DUNGEON_SCENE), dungeon(AROUND, AROUND_SCENE)];
+        let scene = |id| SceneRow {
+            id,
+            scene_type: SceneType::Dungeon,
+            ..SceneRow::default()
+        };
+        let scenes = vec![scene(DUNGEON_SCENE), scene(AROUND_SCENE)];
+        let entrance = ScenePoint {
+            kind: ScenePointKind::DungeonEntry,
+            dungeon_ids: vec![booth, AROUND],
+            ..ScenePoint::default()
+        };
+        let points = ScenePoints { points: [(PointId(1), entrance)].into() };
+
+        let mut pack = crate::runtime::testing::fixture_pack();
+        pack.set_dungeon(DungeonTables {
+            dungeons: Table::from_rows("dungeons", rows).unwrap(),
+            pinball_levels: Table::from_rows("levels", pinball_levels).unwrap(),
+            ..DungeonTables::default()
+        });
+        pack.set_scene(SceneTables {
+            scenes: Table::from_rows("scenes", scenes).unwrap(),
+            points: [(DUNGEON_SCENE, points)].into(),
+            ..SceneTables::default()
+        });
+        run.world.insert_resource(GameData(Arc::new(pack)));
+
+        let mut layouts = (*run.world.resource::<SceneLayouts>().0).clone();
+        layouts.insert(DUNGEON_SCENE, layouts[&SceneId(3)]);
+        layouts.insert(AROUND_SCENE, layouts[&SceneId(3)]);
+        run.world.insert_resource(SceneLayouts(Arc::new(layouts)));
+
+        let mut instance = run.world.get_mut::<DungeonScene>(run.scene).unwrap();
+        instance.quit_to = Some(Jump {
+            dungeon_id: AROUND,
+            arrival: Some(BESIDE_THE_BOOTH),
+            entry_point: None,
+        });
+
+        run
+    }
+
+    /// As `booth`, with its game of pinball over.
+    fn finished_pinball() -> QuestRun {
+        let level = PinballLevelRow { level_id: 1001, dungeon_id: DungeonId(1) };
+        let mut run = booth(vec![level]);
+        let mut instance = run.world.get_mut::<DungeonScene>(run.scene).unwrap();
+        instance.phase = DungeonPhase::Settled(DungeonOutcome::Success);
+
+        run
+    }
+
+    /// Asks at the point of the booth's own scene, as its pages do.
+    fn ask(run: &mut QuestRun, dungeon_id: DungeonId) {
+        let plan = plan_from(&run.world, run.host, dungeon_id, PointId(1));
+        enter_requested(&mut run.world, run.host, plan).unwrap();
+    }
+
+    fn entering(run: &QuestRun) -> (SceneId, Vec3) {
+        let dest = run.world.get::<Entering>(run.host).unwrap().dest;
+
+        (dest.scene_id, dest.pos)
+    }
+
+    #[test]
+    fn a_game_of_pinball_entered_again_after_its_result_is_a_new_run() {
+        let mut run = finished_pinball();
+
+        ask(&mut run, DungeonId(1));
+
+        let mut runs = run.world.query_filtered::<Entity, With<DungeonScene>>();
+        assert_ne!(runs.single(&run.world).unwrap(), run.scene);
+        assert!(run.world.get::<Entering>(run.host).is_some());
+    }
+
+    #[test]
+    fn an_entry_into_the_dungeon_around_leads_back_beside_the_entrance() {
+        let mut run = booth(Vec::new());
+
+        ask(&mut run, AROUND);
+
+        assert_eq!(entering(&run), (AROUND_SCENE, BESIDE_THE_BOOTH.0));
+    }
+
+    #[test]
+    fn a_way_back_asked_before_the_next_game_is_reached_leads_to_the_same_spot() {
+        let mut run = finished_pinball();
+
+        ask(&mut run, DungeonId(1));
+        ask(&mut run, AROUND);
+
+        assert_eq!(entering(&run), (AROUND_SCENE, BESIDE_THE_BOOTH.0));
     }
 
     #[test]

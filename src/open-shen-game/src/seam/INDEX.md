@@ -159,7 +159,7 @@ and info hooks, and the moderation callout.
   quest's share config enter-dungeon point as the arrival, official
   `getEnterPosFromQuestConfig`, or for a dungeon page's button (`is_continue`) the running step's
   own point, `QuestScripts::story_point`, and from inside another dungeon world-dungeon's
-  `enter_onward`; a point with `set_revive_point` then goes to world-dungeon's `set_story_revive`),
+  `enter_onward`, back to the spot of `way_back_into` when it is the one around, and `play_again` for the same one; a point with `set_revive_point` then goes to world-dungeon's `set_story_revive`),
   `story_of_run` (world-dungeon's `StoryArrivalHook`: a retry's place, by the running step, else by
   `EnteredForStep`, the step the run was entered for),
   world-dungeon's `StepReviveHook` over `QuestScripts::revive_spot`, `enter_by_gm`

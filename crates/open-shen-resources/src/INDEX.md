@@ -247,6 +247,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   minutes) and `DungeonElementChallengeRow` (an element trial dungeon and its lent trial avatars).
 - `excel/dungeon/multistage.rs`: `MultistageRow`, a multistage play type (scrambled 7.2 key) and
   whether its main group may unload.
+- `excel/dungeon/pinball.rs`: `PinballLevelRow`, a level of the bird pinball and its dungeon.
 - `excel/exploration/aranara.rs`: 069's `AranaraCollectionRow` and `AranaraCollectionType` (its 3.4
   code), reading `type` under the dump's scrambled key too.
 - `excel/exploration/group_link.rs`: 069's `GroupLinksBundleRow` (`GroupLinkRewardType`, the

@@ -56,6 +56,7 @@ use crate::excel::dungeon::matching::{
     MpPlayMatchRow, MpPlayScoreRow, MpPlayWatcherRow,
 };
 use crate::excel::dungeon::multistage::MultistageRow;
+use crate::excel::dungeon::pinball::PinballLevelRow;
 use crate::excel::dungeon::{
     DailyDungeonRow, DungeonChallengeRow, DungeonElementChallengeRow, DungeonEntryRow,
     DungeonLevelEntityRow, DungeonPassRow, DungeonRosterRow, DungeonRow, DungeonSerialRow,
@@ -457,6 +458,7 @@ const MATCH_NEW_RULE_EXCEL: &str = "ExcelBinOutput/MatchNewRuleExcelConfigData.j
 const DRAFT_EXCEL: &str = "ExcelBinOutput/DraftExcelConfigData.json";
 const GALLERY_EXCEL: &str = "ExcelBinOutput/GalleryExcelConfigData.json";
 const MULTISTAGE_EXCEL: &str = "ExcelBinOutput/MultistageExcelConfigData.json";
+const PINBALL_LEVEL_EXCEL: &str = "ExcelBinOutput/ActivityBirdPinBallLevelExcelConfigData.json";
 const COOK_RECIPE_EXCEL: &str = "ExcelBinOutput/CookRecipeExcelConfigData.json";
 const COOK_BONUS_EXCEL: &str = "ExcelBinOutput/CookBonusExcelConfigData.json";
 const COMPOUND_EXCEL: &str = "ExcelBinOutput/CompoundExcelConfigData.json";
@@ -813,6 +815,8 @@ pub struct DungeonTables {
     pub galleries: Table<GalleryRow>,
     /// One per listed play type. Optional, a type it lacks keeps its control group loaded.
     pub multistages: Vec<MultistageRow>,
+    /// Optional: a pack without it opens no pinball page.
+    pub pinball_levels: Table<PinballLevelRow>,
     /// The optional `Server/StrengthenBasePoint.json`. 3.4 data only, no newer dungeon.
     pub strengthen_bases: Table<StrengthenBasePointRow>,
     /// The optional `Server/StrengthenPoint.json`.
@@ -2384,6 +2388,7 @@ impl DungeonTables {
             drafts: load.read_table(DRAFT_EXCEL),
             galleries: load.read_table(GALLERY_EXCEL),
             multistages: load.optional_rows(MULTISTAGE_EXCEL),
+            pinball_levels: load.optional_table(PINBALL_LEVEL_EXCEL),
             strengthen_bases: load.optional_table(STRENGTHEN_BASE_POINT_OVERLAY),
             strengthen_points: load.optional_table(STRENGTHEN_POINT_OVERLAY),
         };
@@ -2438,6 +2443,19 @@ impl DungeonTables {
         rows
     }
 
+    /// The bird pinball level a dungeon plays by itself.
+    ///
+    /// None for the activity's dungeon, where the player picks one of many.
+    pub fn only_pinball_level(&self, dungeon_id: DungeonId) -> Option<u32> {
+        let mut levels = self
+            .pinball_levels
+            .iter()
+            .filter(|row| row.dungeon_id == dungeon_id);
+        let only = levels.next()?;
+
+        levels.next().is_none().then_some(only.level_id)
+    }
+
     /// The entry row standing on the scene's point.
     pub fn entry_at(&self, scene_id: SceneId, point_id: PointId) -> Option<&DungeonEntryRow> {
         self.entries
@@ -2466,6 +2484,7 @@ impl DungeonTables {
             self.drafts.len(),
             self.galleries.len(),
             self.multistages.len(),
+            self.pinball_levels.len(),
             self.strengthen_bases.len(),
             self.strengthen_points.len(),
             self.challenge_counts.len(),
