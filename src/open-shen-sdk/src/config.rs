@@ -29,6 +29,9 @@ pub struct SdkConfig {
     pub regions: Vec<String>,
     #[serde(default)]
     pub auto_create: bool,
+    /// Lets the CN Android client, whose password we cannot decrypt, sign in by name alone.
+    #[serde(default)]
+    pub cn_android_passwordless: bool,
     #[serde(default)]
     pub registration: Registration,
     #[serde(default)]
@@ -490,6 +493,7 @@ kind = "in_process"
     fn the_defaults_load_from_the_minimal_sections() {
         let config = load("", "").unwrap();
         assert!(!config.auto_create);
+        assert!(!config.cn_android_passwordless);
         assert_eq!(config.registration, Registration::Closed);
         assert_eq!(config.session_token_ttl_secs, 2_592_000);
         assert_eq!(config.combo_token_ttl_secs, 86_400);

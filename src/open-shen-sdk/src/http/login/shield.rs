@@ -2,6 +2,7 @@ use std::net::SocketAddr;
 
 use axum::body::Bytes;
 use axum::extract::{ConnectInfo, State};
+use axum::http::header::USER_AGENT;
 use axum::http::{HeaderMap, Uri};
 use axum::response::{IntoResponse, Response};
 use open_shen_data::AccountRow;
@@ -94,18 +95,27 @@ pub(crate) async fn login(
     }
 
     let client = state.client_ip(peer, &headers);
-    let password = if sent.is_crypto {
-        ClientPassword::Encrypted(&sent.password)
-    } else {
-        ClientPassword::Plain(&sent.password)
-    };
-
     let now = UnixMillis::now();
     let admit = |name| super::admit(&state, name, client);
-    let logged_in =
-        state
-            .accounts
-            .login_password_admitted(&sent.account, password, client, now, admit);
+    let passwordless = state.config.cn_android_passwordless && is_cn_android(&uri, &headers);
+    let logged_in = async {
+        if passwordless {
+            state
+                .accounts
+                .login_skipped_password_admitted(&sent.account, client, now, admit)
+                .await
+        } else {
+            let password = if sent.is_crypto {
+                ClientPassword::Encrypted(&sent.password)
+            } else {
+                ClientPassword::Plain(&sent.password)
+            };
+            state
+                .accounts
+                .login_password_admitted(&sent.account, password, client, now, admit)
+                .await
+        }
+    };
     let login = match bounded(logged_in).await {
         Ok(login) => login,
         #[cfg(feature = "plugins")]
@@ -130,6 +140,15 @@ pub(crate) async fn login(
     let token = login.session.secret.expose().to_owned();
 
     Api::ok(login_data(&login.account, token, country)).into_response()
+}
+
+/// The CN Android client calls `/hk4e_cn` paths with an `okhttp` user agent.
+fn is_cn_android(uri: &Uri, headers: &HeaderMap) -> bool {
+    uri.path().starts_with("/hk4e_cn")
+        && headers
+            .get(USER_AGENT)
+            .and_then(|value| value.to_str().ok())
+            .is_some_and(|agent| agent.contains("okhttp"))
 }
 
 /// `POST {P}/mdk/shield/api/verify`, the older cached login.
@@ -207,5 +226,26 @@ fn login_data(account: &AccountRow, token: String, country: String) -> LoginData
         realperson_required: false,
         reactivate_required: false,
         realname_operation: "None",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn headers(agent: &str) -> HeaderMap {
+        let mut headers = HeaderMap::new();
+        headers.insert(USER_AGENT, agent.parse().unwrap());
+        headers
+    }
+
+    #[test]
+    fn only_the_cn_prefix_with_an_okhttp_agent_counts_as_cn_android() {
+        let cn: Uri = "/hk4e_cn/mdk/shield/api/login".parse().unwrap();
+        let global: Uri = "/hk4e_global/mdk/shield/api/login".parse().unwrap();
+        assert!(is_cn_android(&cn, &headers("okhttp/4.9.3")));
+        assert!(!is_cn_android(&global, &headers("okhttp/4.9.3")));
+        assert!(!is_cn_android(&cn, &headers("Mozilla/5.0")));
+        assert!(!is_cn_android(&cn, &HeaderMap::new()));
     }
 }

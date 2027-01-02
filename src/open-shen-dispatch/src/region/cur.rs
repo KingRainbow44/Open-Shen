@@ -13,7 +13,7 @@ use serde::Deserialize;
 
 use crate::gates::{Chosen, GateAddress, GateTable};
 use crate::region::maintenance::Maintenance;
-use crate::region::seal::seal_region_config;
+use crate::region::seal::{custom_config_for, seal_region_config};
 use crate::version::ClientVersion;
 use crate::{DispatchError, DispatchState};
 
@@ -191,6 +191,10 @@ fn served(
 ) -> Result<QueryCurrRegionHttpRsp, DispatchError> {
     let config = &state.regions[region];
     let mut info = hotfix_region_info(state, version);
+    // The CN client stops dispatching when `game_biz` is empty.
+    if info.game_biz.is_empty() && version.is_cn() {
+        info.game_biz = "hk4e_cn".to_owned();
+    }
     match &gate.address {
         GateAddress::Ip { host, port } => {
             info.gateserver_ip = host.clone();
@@ -213,7 +217,7 @@ fn served(
         region_info: Some(info),
         client_secret_key: state.region_ec2b[region].as_bytes().to_vec(),
         region_custom_config_encrypted: seal_region_config(
-            &config.region_custom_config,
+            &custom_config_for(&config.region_custom_config, version),
             &state.keys,
         )?,
         connect_gate_ticket: ticket.encode_signed(&state.keys),

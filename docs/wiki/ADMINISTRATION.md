@@ -308,6 +308,13 @@ fresh production deployment, accounts are therefore created only through the CLI
 > Do not enable `auto_create` on a server that is reachable by untrusted users. Anyone who can
 > reach the login port can create any number of accounts.
 
+> [!WARNING]
+> With `[sdk] cn_android_passwordless = true`, a CN Android client (a `/hk4e_cn` request with an
+> `okhttp` user agent) logs in through the shield endpoint by account name alone, because the
+> server cannot decrypt the password that client sends. Anyone who can reach the sdk port can
+> then log in as any existing account by naming it. Leave it off on a server reachable by
+> untrusted users. Accounts auto-created this way receive the password `12345678`.
+
 An account created through any region's admin server can log in to every region.
 
 ### Creating an account

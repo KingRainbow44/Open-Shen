@@ -19672,6 +19672,10 @@ Crates: sdk (`accounts/`, `http/login/passport.rs`, `http/login/shield.rs`, `htt
   - [ ] **In-game:** sign in on the website with Discord, rename the `discord-...` account there and set a password on the account page, then log into the game by password with the new name; the client reaches the door screen logged in.
   - [ ] **In-game:** sign in through the website (Google button, Discord on the website), enter the world, then return to the title screen and sign in again without the website; the client logs in on its cached session (`verifySToken`) and reaches the door screen, with no "This sign-in has expired or was already used." toast.
 
+- [x] **PLT-375** The CN Android client logs in: dispatch answers `CN*` versions with `sdkenv` set to `0` and `game_biz` `hk4e_cn`; the SDK registers every login and stub route under `/hk4e_cn`, serves the CN login panel text at `/admin/mi18n` for `*-zh-cn.json`, and answers the CN stubs; with `[sdk] cn_android_passwordless = true` (off by default) a `/hk4e_cn` shield login carrying an `okhttp` user agent skips the password check, and an auto-created account gets the password `12345678`.
+  - unit-tested: dispatch `custom_config_sets_sdkenv_for_cn_clients_and_keeps_the_rest_verbatim`; sdk `only_the_cn_prefix_with_an_okhttp_agent_counts_as_cn_android`, `mi18n_serves_the_cn_bundle_and_keeps_the_version_answer`, `skipped_password_login_creates_the_account_with_the_placeholder_password`, `skipped_password_login_with_auto_create_off_rejects_an_unknown_account`, `cn_android_shield_login_skips_the_password_only_when_enabled`
+  - [x] **In-game:** with `sdk.cn_android_passwordless = true`, log in from the 7.3 CN Android client; the login panel loads its Chinese text, the client passes the door screen and enters the world, and its SDK calls use `/hk4e_cn` paths with an `okhttp` user agent.
+
 ### 14.4 SDK web endpoints
 Crates: sdk (`http/`), bootstrap (`http/mod.rs`, `http/client_ip.rs`, `http/limiter.rs`), resources. Plans: 024, 023, 063, 064. Milestones: M1, M8.
 

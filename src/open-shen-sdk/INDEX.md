@@ -94,7 +94,7 @@ and the registration page.
   `G.sdk.plugin.kv.call` (the global plugin key-value rows, for sdk and dispatch plugin hosts)
   and its `G.sdk.plugin.kv` fan-out, `ListenerEnded`, `retcode` and `AccountInfo`.
 - `src/config.rs`: `[sdk]` (`SdkConfig`, `TurnstileConfig` and its `secret_file`, `[sdk.frontend]`, `[sdk.http]`
-  as bootstrap's `HttpConfig`, `country`, `[sdk.geoip]`, `static_dir`, `[sdk.announcements]`,
+  as bootstrap's `HttpConfig`, `country`, `cn_android_passwordless`, `[sdk.geoip]`, `static_dir`, `[sdk.announcements]`,
   `gacha_history_days`, `pack_path`, `gate_address`, `gate_addresses`, `public_url`,
   `external_account_pages`, `operator_token_ttl_secs`, `[sdk.socials]` as `Socials`, each link an http(s) URL or left out),
   `load_config` and its checks (it also takes `[crypto] keys_dir`,
@@ -136,15 +136,17 @@ and the registration page.
   is -1 with its own text) and `POST {P}/account/ma-passport/token/verifySToken` (`token` and
   `tokens` both sent).
 - `src/http/login/shield.rs`: `POST {P}/mdk/shield/api/login` and `verify`, the older logins; the
-  account carries both `id` and `uid`.
+  account carries both `id` and `uid`; a `/hk4e_cn` login with an `okhttp` user agent skips the
+  password check while `sdk.cn_android_passwordless` is on.
 - `src/http/luckycat.rs`: `POST {P}/mdk/luckycat/luckycat/createOrder` (a `freetopup<unix ms>` order
   with the same `session_token` and cluster `default`), `pay_page` (`static/pages/free_pay.html` at
   `CHECKOUT_PATH`, the 7.2 client's checkout page) and `pay_page_or_unknown`, the router's fallback
   serving the same page to any other `GET` carrying our order number.
-- `src/http/mod.rs`: `SdkState`, `router` (every client route under `/hk4e_global` and bare, the
-  stubs, 1 MiB body limit, request logging, the `unhandled` info line and 404 for unknown paths
-  other than the free pay page, and for unregistered methods), `unknown` (that fallback, public so assembled routers reuse it),
-  `prefixed`, `health` (`GET /healthz`), the `/admin/mi18n` version answer.
+- `src/http/mod.rs`: `SdkState`, `router` (every client route under `/hk4e_global`, bare and
+  `/hk4e_cn`, the stubs, 1 MiB body limit, request logging, the `unhandled` info line and 404 for
+  unknown paths other than the free pay page, and for unregistered methods), `unknown` (that
+  fallback, public so assembled routers reuse it), `prefixed`, `health` (`GET /healthz`), the
+  `/admin/mi18n` version answer and CN login panel text.
 - `src/http/operator.rs`: `POST /operator/login` and `/operator/logout`, the admin CLI's operator
   token behind the failed-login limiter.
 - `src/http/patch.rs`: `GET /starlight/patchConfig` (`sdkKey`, `checkSignKey`, `useSdkRsa`),
@@ -196,6 +198,7 @@ and the registration page.
   script.
 - `static/pages/third_party_oauth.html`: The page saying the server offers no sign-in with other
   accounts.
+- `static/webstatic/zh-cn.json`: The CN client's login panel text, served at `/admin/mi18n`.
 - `tests/accounts.rs`: `Accounts` on in-memory SQLite, the sweep, and the `0002` and `0007`
   migrations applied to an older database file.
 - `tests/api/`: `/api/v1` through `api::router` on in-memory SQLite: `harness.rs`, the foundation
@@ -207,7 +210,8 @@ and the registration page.
 - `tests/fixtures/keys/password.der`: Test-only 2048-bit key from `openssl genpkey` (PKCS#8 DER).
 - `tests/fixtures/turnstile.secret`: Test-only Turnstile secret file, with its trailing newline.
 - `tests/http.rs`: The client routes through `router` on in-memory SQLite: logins, refusals,
-  stubs, body limit, patch config, `/server.json`, board and its page, the free top-up pay chain.
+  stubs, body limit, patch config, `/server.json`, board and its page, the free top-up pay chain,
+  and the CN Android login.
 - `tests/login_limits.rs`: `LoginLimiter`s sharing a JetStream bucket: a combined limit, parallel
   guesses, a full bucket, and one paused through `OPEN_SHEN_TEST_JETSTREAM_CONTAINER`; run with
   `--ignored` and `OPEN_SHEN_TEST_JETSTREAM_URL`.

@@ -41,10 +41,12 @@ use crate::http::stubs::{COUNTRY, STUBS, Stub, StubError, StubSet, client_regist
 
 /// `/mdk/shield/api/login` is served under `/hk4e_global` and bare.
 ///
-/// The CN client is no target.
+/// The CN routes add their `/hk4e_cn` form on top.
 pub(crate) const PREFIXES: [&str; 2] = ["/hk4e_global", ""];
 const BODY_LIMIT: usize = 1024 * 1024;
 const STORE_TIMEOUT: Duration = Duration::from_secs(10);
+/// The CN client's login screen text, served at `/admin/mi18n`.
+const WEBSTATIC_ZH_CN: &str = include_str!("../../static/webstatic/zh-cn.json");
 
 /// What every client-facing handler reads, cheap to clone.
 #[derive(Clone)]
@@ -201,6 +203,8 @@ fn login_routes(mut router: Router<SdkState>) -> Router<SdkState> {
         for path in prefixed(path) {
             router = router.route(&path, method.clone());
         }
+        // The CN client prefixes every SDK call with `/hk4e_cn`.
+        router = router.route(&format!("/hk4e_cn{path}"), method.clone());
     }
 
     router
@@ -210,7 +214,9 @@ fn stub_routes(mut router: Router<SdkState>) -> Router<SdkState> {
     for stub in STUBS {
         for &path in stub.paths {
             let paths = if stub.prefixed {
-                prefixed(path).to_vec()
+                let mut paths = prefixed(path).to_vec();
+                paths.push(format!("/hk4e_cn{path}"));
+                paths
             } else {
                 vec![path.to_owned()]
             };
@@ -316,17 +322,24 @@ async fn serve_stub(
     ([(header::CONTENT_TYPE, "application/json")], body).into_response()
 }
 
-/// `GET /admin/mi18n/{*path}`: `{"version": 1}` for a `*-version.json`, the bundles are not ours.
+/// `GET /admin/mi18n/{*path}`: `{"version": 1}` for a `*-version.json`, the CN bundle for `*-zh-cn.json`.
 async fn mi18n(Path(path): Path<String>) -> Response {
-    if !path.ends_with("-version.json") {
-        return StatusCode::NOT_FOUND.into_response();
+    if path.ends_with("-version.json") {
+        return (
+            [(header::CONTENT_TYPE, "application/json")],
+            r#"{"version":1}"#,
+        )
+            .into_response();
+    }
+    if path.ends_with("-zh-cn.json") {
+        return (
+            [(header::CONTENT_TYPE, "application/json")],
+            WEBSTATIC_ZH_CN,
+        )
+            .into_response();
     }
 
-    (
-        [(header::CONTENT_TYPE, "application/json")],
-        r#"{"version":1}"#,
-    )
-        .into_response()
+    StatusCode::NOT_FOUND.into_response()
 }
 
 #[cfg(test)]
@@ -355,5 +368,24 @@ mod tests {
         assert_eq!(mask(Some("ab")), "ab");
         assert_eq!(mask(Some("a")), "");
         assert_eq!(mask(None), "");
+    }
+
+    #[tokio::test]
+    async fn mi18n_serves_the_cn_bundle_and_keeps_the_version_answer() {
+        let path = "plat_oversea/m202003049/m202003049-zh-cn.json";
+        let bundle = mi18n(Path(path.into())).await;
+        assert_eq!(bundle.status(), StatusCode::OK);
+        let body = axum::body::to_bytes(bundle.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        assert_eq!(body, WEBSTATIC_ZH_CN.as_bytes());
+
+        let version = "m202003049/m202003049-zh-cn-version.json";
+        assert_eq!(mi18n(Path(version.into())).await.status(), StatusCode::OK);
+        let other = "m202003049/m202003049-en-us.json";
+        assert_eq!(
+            mi18n(Path(other.into())).await.status(),
+            StatusCode::NOT_FOUND
+        );
     }
 }

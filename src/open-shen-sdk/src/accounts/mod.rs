@@ -47,6 +47,8 @@ use crate::config::{PasswordTransport, Registration, SdkConfig};
 static THROTTLED: AtomicU32 = AtomicU32::new(0);
 /// What an unknown account's password is checked against, so it takes as long as a known one.
 static DECOY_HASH: OnceCell<String> = OnceCell::const_new();
+/// The password a CN Android auto-created account carries; its login never checks it.
+const SKIPPED_PASSWORD: &str = "12345678";
 
 const REVOKED_ON_DELETE: [TokenKind; 9] = [
     TokenKind::Session,
@@ -336,13 +338,57 @@ impl Accounts {
             self.check_password(&account, password, address, now)
                 .await?;
         }
+        self.finish_password_login(account, created, "with a password", now)
+            .await
+    }
+
+    /// Signs in a CN Android client, whose password the server cannot decrypt.
+    ///
+    /// An unknown name follows `sdk.auto_create` and is stored with a placeholder password.
+    pub async fn login_skipped_password_admitted<
+        Admitted: Future<Output = Result<(), AccountError>>,
+    >(
+        &self,
+        identifier: &str,
+        client: IpAddr,
+        now: UnixMillis,
+        admit: impl FnOnce(String) -> Admitted,
+    ) -> Result<Login, AccountError> {
+        let address = self.reserve_address(client, now)?;
+        let (account, created) = match self.find(identifier).await? {
+            Some(account) => (account, Created::Existing),
+            None if !self.auto_create => {
+                keep_address(address, client).await?;
+                return Err(AccountError::UnknownAccount);
+            }
+            None => {
+                Username::parse(identifier)?;
+                if let Err(refused) = admit(identifier.to_owned()).await {
+                    keep_address(address, client).await?;
+                    return Err(refused);
+                }
+                self.auto_create(identifier, SKIPPED_PASSWORD, now).await?
+            }
+        };
+
+        self.finish_password_login(account, created, "without a password check", now)
+            .await
+    }
+
+    async fn finish_password_login(
+        &self,
+        account: AccountRow,
+        created: Created,
+        method: &str,
+        now: UnixMillis,
+    ) -> Result<Login, AccountError> {
         check_not_deleted(&account)?;
         self.check_email_verified(&account)?;
         let session = self
             .issue_for_password(&account, TokenKind::Session, self.ttl.session, now)
             .await?;
 
-        debug!("account {} logged in with a password", account.id);
+        debug!("account {} logged in {method}", account.id);
 
         Ok(Login { account, session, created })
     }
