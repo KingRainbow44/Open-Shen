@@ -13293,8 +13293,8 @@ Crates: feature-gacha, game (`seam/gacha.rs`, calendar glue), sdk (history and d
     calendar set banner 1032 32 <now> <in a year>`, the same for `1301 301` and `1020 20`, then open
     the wish menu; Keqing's 1.3 banner, Odette's banner and the 1.0 weapon banner show their own
     art, title and featured items.
-  - [x] **In-game:** on a pack with the script-written event rows, open `1289 289` (Nicole, a row
-    with no four-star up list); the banner shows with Nicole featured and no four-star list.
+  - [ ] **In-game:** open `1289 289` (Nicole); the banner shows her and its Details list three promotional four-stars.
+    Unticked: the row had no four-star list when this was run.
   - [x] **In-game:** run `open-shen-cli activity calendar set banner 1302 302 <now> <in a year>`,
     the same for `1304 304`, `1305 305` and `1306 306`, then open the wish menu; each shows its own
     art (Arlecchino, Flins, Ineffa, two polearms), its title and its featured items.
@@ -13312,10 +13312,11 @@ Crates: feature-gacha, game (`seam/gacha.rs`, calendar glue), sdk (history and d
     that weapon followed by "etc.", as the 1.0 weapon banner does, instead of `A306`. The 7.2 client
     fills one name per panel slot from `display_up4_item_list` and adds "etc." only to the list's
     last entry.
-- [ ] **FEA-7** Rows for Mitya and the six five-star weapons without one: each prefab from `GachaShowPanel_A309` on opened in the 7.2 client, its art, four-stars and weapon five-stars noted, then rows added.
+- [x] **FEA-7** Rows for Mitya and the weapons that had none: the pack names `GachaShowPanel_A309` to `A318`, Mitya on `A313`.
+  - partial: which five-star weapons `A309`, `A312`, `A315` and `A318` show is not checked against their art
   - plan: 063 (task "Mitya and the six five-star weapons")
-  - waiting: client recovery (a runtime read of the 7.2 client: each prefab from `A309` rendered in the 7.2 client; noted for lane A 12-06)
-  - [ ] **In-game:** with a test row on prefab `A309`, set its calendar entry and open the wish menu; the panel loads with its own art, title and featured items.
+  - [ ] **In-game:** set the calendar entries of `309` and `313` and open the wish menu; each panel loads with its own art,
+    title and featured items.
 - [x] **FEA-8** The four-star up lists of banners `304` and `305` name the three four-stars their art shows.
   - partial: Flins' and Ineffa's rows list Lan Yan, Iansan and Aino / not checked against the panel art, which only the 7.2 client renders (the check below)
   - [x] **In-game:** run `open-shen-cli activity calendar set banner 1304 304 <now> <in a year>`
