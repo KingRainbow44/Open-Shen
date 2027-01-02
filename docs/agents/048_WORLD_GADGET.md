@@ -4452,3 +4452,8 @@ In-game checks live in `docs/CATALOGUE.md` (4, World: gadgets) under the feature
   gadgets its summons create, else the first of them would send the notify after all. Leaving the team
   from off the field now tells and takes the by-owner gadgets along. Tests seen failing first but for
   the owner's death off the field, which held already. In-game checks not run.
+- [01-01-2027] (09:26:00) WLD-453: read param 0 for `AddSnezhnayaEnergy` in `ball_count`.
+  Material 2035 gives 100 per ball. Test the generators' 100 and 300 energy requests and
+  rounding before changing the calculation. Keep the existing spawn and pickup paths.
+- [01-01-2027] (12:30:22) WLD-453: the regression failed before the fix and passed after it.
+  The player confirmed in game that approaching a generator restores Kresnik energy.

@@ -5724,12 +5724,15 @@ Crates: world-gadget (`chest/mod.rs`, `loot/trifle.rs`), game seam (`interact.rs
   energy ball adds 100 Kresnik energy.
   - unit-tested: feature-exploration `material_stops_at_the_limit_and_says_so_once`,
     `each_material_ball_adds_its_param`, `material_is_saved_with_the_player`, world-gadget
-    `ice_listed_twice_refunds_its_material_once`, world-ability
+    `ice_listed_twice_refunds_its_material_once`,
+    `kresnik_generators_drop_their_configured_energy_as_balls`, world-ability
     `a_ball_s_energy_survives_a_higher_tick_of_the_same_window`, game
     `melted_ice_shows_its_material_on_the_owners_team_entity`
   - [ ] **In-game:** with the glasses, melt a small ice rock (73159005): the ice creature menu shows 15
     more material, and the same after a relog.
   - [ ] **In-game:** break a Kresnik crystal at 7607.1 235.1 8268.9; its ball fills the energy bar by 100.
+  - [x] **In-game:** approach a generator with Kresnik energy below its limit. Energy balls fly
+    to the avatar and refill the energy bar.
 - [ ] **WLD-456** Building ice creatures: `IceCreatureBuildReq` puts up a look the player knows for its
   material and Kresnik energy, within the area's or dungeon's limit; one that gives way, melts or
   breaks refunds its material. Those on firm ground are saved and stand again on return. The ones 0.1.11
