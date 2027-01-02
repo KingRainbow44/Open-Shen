@@ -80,6 +80,7 @@ pub(crate) fn activity_info(
         detail: (kind.detail)(world, player, activity),
         activity_coin_map,
         activity_push_tips_data_list: record.push_tips.iter().map(started_tip).collect(),
+        view_mark_list: record.view_marks.clone(),
         ..ActivityInfo::default()
     })
 }

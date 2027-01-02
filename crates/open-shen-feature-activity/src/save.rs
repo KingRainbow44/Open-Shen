@@ -105,6 +105,7 @@ fn record_bin(activity: ActivityId, record: &ActivityRecord) -> ActivityRecordBi
                 ..ScenePointBin::default()
             })
             .collect(),
+        view_marks: record.view_marks.clone(),
         ..ActivityRecordBin::default()
     }
 }
@@ -177,6 +178,7 @@ fn record_from_bin(bin: ActivityRecordBin) -> ActivityRecord {
             .into_iter()
             .map(|pair| (SceneId(pair.scene_id), PointId(pair.point_id)))
             .collect(),
+        view_marks: bin.view_marks,
     }
 }
 
@@ -228,6 +230,7 @@ mod tests {
             notify_mail_sent: true,
             content_closed: true,
             disabled_transfer_points: BTreeSet::from([(SceneId(3), PointId(357))]),
+            view_marks: vec![1, 6],
         };
         let mut activities = small();
         activities.records.insert(ActivityId(6001), record);

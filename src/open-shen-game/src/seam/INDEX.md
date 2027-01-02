@@ -159,7 +159,7 @@ and info hooks, and the moderation callout.
   quest's share config enter-dungeon point as the arrival, official
   `getEnterPosFromQuestConfig`, or for a dungeon page's button (`is_continue`) the running step's
   own point, `QuestScripts::story_point`, and from inside another dungeon world-dungeon's
-  `enter_onward`; a point with `set_revive_point` then goes to world-dungeon's `set_story_revive`),
+  `enter_onward`, back to the spot of `way_back_into` when it is the one around, and `play_again` for the same one; a point with `set_revive_point` then goes to world-dungeon's `set_story_revive`),
   `story_of_run` (world-dungeon's `StoryArrivalHook`: a retry's place, by the running step, else by
   `EnteredForStep`, the step the run was entered for),
   world-dungeon's `StepReviveHook` over `QuestScripts::revive_spot`, `enter_by_gm`
@@ -562,7 +562,7 @@ and info hooks, and the moderation callout.
 - `quest/exec.rs`: Executors of player-quest's exec intents, each in the player's own world only:
   group suite refresh and `EVENT_QUEST_START` or `EVENT_QUEST_FINISH` to a group, loaded if missing
   as official `Scene::findGroup` (a dungeon the player is in counts too), scene and level tags,
-  weather areas opened and closed on their row's world or room scene (the assumed
+  weather areas opened and closed on their row's scene, a dungeon the player is in too (the assumed
   `SetDungeonWeatherArea` on the dungeon scene the player is in), a climate area changed on
   the exec's scene (`modify_climate_area`, no meter carried over), the weather and clock locks,
   and the forward-only game time set, and the daily task groups registered and unregistered through

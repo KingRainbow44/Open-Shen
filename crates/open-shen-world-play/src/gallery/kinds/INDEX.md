@@ -76,6 +76,8 @@ settle detail.
   `ScoreUpdate` (whole numbers, every number as a float, booleans, strings, whole-number lists,
   the caller's uid and source entity); a type with no
   module runs on the base and warns once.
+- `robot_sniper.rs`: The gun fight at the robots: its page's health, injury and switches, kept and sent
+  whole (`GalleryContextNotify`) on each score update and in the gallery's info, and the end of an act.
 - `vintage_hunting.rs`: Official `VintageHuntingGallery`: `VintageHunting` (the stage
   the row naming the gallery picks: boars scored by stage 1's `boarScoreList`, captures typed by
   the hunting monster table, boss weak times), the info oneof, `is_finish` and an avatar death

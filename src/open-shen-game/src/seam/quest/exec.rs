@@ -277,13 +277,24 @@ pub(in crate::seam) fn own_world(world: &World, uid: Uid) -> bool {
     world.resource::<WorldState>().owner == uid
 }
 
+/// Whether an exec of the player's quest may change the scene.
+fn reaches_scene(world: &World, uid: Uid, scene_id: SceneId) -> bool {
+    let data = &world.resource::<GameData>().0;
+    let Some(scene) = data.scene().scenes.get(scene_id) else {
+        return false;
+    };
+    let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
+        return false;
+    };
+    let current = world
+        .get::<ScenePresence>(player)
+        .map(|presence| presence.scene_id);
+
+    scene_allowed(scene.scene_type, own_world(world, uid), current, scene_id)
+}
+
 /// A dungeon the player is in, else their own world or room.
-fn group_scene_allowed(
-    kind: SceneType,
-    own: bool,
-    current: Option<SceneId>,
-    scene_id: SceneId,
-) -> bool {
+fn scene_allowed(kind: SceneType, own: bool, current: Option<SceneId>, scene_id: SceneId) -> bool {
     match kind {
         SceneType::Dungeon => current == Some(scene_id),
         SceneType::World | SceneType::Room => own,
@@ -302,13 +313,7 @@ fn lua_event(event: QuestLuaEvent) -> (EventType, i64) {
 
 /// The group in a scene the player may reach, loaded now if it is missing.
 fn group_of(world: &mut World, uid: Uid, scene_id: SceneId, group_id: GroupId) -> Option<Entity> {
-    let data = &world.resource::<GameData>().0;
-    let kind = data.scene().scenes.get(scene_id)?.scene_type;
-    let player = world.resource::<PlayerIndex>().get(uid)?;
-    let current = world
-        .get::<ScenePresence>(player)
-        .map(|presence| presence.scene_id);
-    if !group_scene_allowed(kind, own_world(world, uid), current, scene_id) {
+    if !reaches_scene(world, uid, scene_id) {
         return None;
     }
 
@@ -502,7 +507,7 @@ fn change_level_tag(world: &mut World, intent: ChangeLevelTag) {
     }
 }
 
-/// Changes a weather area of a world or room scene in the player's own world.
+/// Changes a weather area of the player's own world, or of the dungeon they are in there.
 fn set_weather_area(world: &mut World, intent: SetWeatherArea) {
     if !own_world(world, intent.uid) {
         debug!("{intent:?} outside the player's own world, ignored");
@@ -515,16 +520,12 @@ fn set_weather_area(world: &mut World, intent: SetWeatherArea) {
         return;
     };
 
-    let kind = data.scenes.get(row.scene_id).map(|scene| scene.scene_type);
-    if !matches!(kind, Some(SceneType::World | SceneType::Room)) {
-        warn!(
-            "{intent:?} names a weather area of scene {}, not a world or room",
-            row.scene_id
-        );
+    let scene = row.scene_id;
+    if !reaches_scene(world, intent.uid, scene) {
+        debug!("{intent:?} names a weather area of scene {scene}, out of the player's reach");
         return;
     }
 
-    let scene = row.scene_id;
     if let Err(error) = change_weather_area(world, scene, intent.area_id, intent.state) {
         debug!("{intent:?} refused: {error}");
     }
@@ -532,32 +533,19 @@ fn set_weather_area(world: &mut World, intent: SetWeatherArea) {
 
 /// Assumed to reach only an area of the dungeon scene the player is in.
 fn set_dungeon_weather_area(world: &mut World, intent: SetDungeonWeatherArea) {
-    let Some(player) = world.resource::<PlayerIndex>().get(intent.uid) else {
-        return;
-    };
-
-    let here = world
-        .get::<ScenePresence>(player)
-        .map(|presence| presence.scene_id);
     let data = world.resource::<GameData>().0.scene();
-    let Some(row) = data.weathers.get(intent.area_id) else {
-        warn!("{intent:?} names no weather row, ignored");
-        return;
-    };
-
-    let kind = data.scenes.get(row.scene_id).map(|scene| scene.scene_type);
-    if kind != Some(SceneType::Dungeon) || here != Some(row.scene_id) {
-        warn!(
-            "{intent:?} names a weather area of scene {}, not the dungeon the player is in",
-            row.scene_id
-        );
+    let kind = data
+        .weathers
+        .get(intent.area_id)
+        .and_then(|row| data.scenes.get(row.scene_id))
+        .map(|scene| scene.scene_type);
+    if kind != Some(SceneType::Dungeon) {
+        warn!("{intent:?} names no weather area of a dungeon, ignored");
         return;
     }
 
-    let scene = row.scene_id;
-    if let Err(error) = change_weather_area(world, scene, intent.area_id, intent.state) {
-        debug!("{intent:?} refused: {error}");
-    }
+    let SetDungeonWeatherArea { uid, area_id, state } = intent;
+    set_weather_area(world, SetWeatherArea { uid, area_id, state });
 }
 
 fn change_weather_area(
@@ -750,14 +738,19 @@ mod tests {
     use std::sync::Arc;
 
     use open_shen_lua::{SandboxSpec, ScriptCache, Vm, VmLimits};
+    use open_shen_resources::{SceneRow, SceneTables, Table, WeatherRow};
     use open_shen_types::{BlockId, UnixMillis};
     use open_shen_world_group::group::dynamic::DynamicGroups;
     use open_shen_world_group::load::GroupLoadConfig;
     use open_shen_world_group::persist::{BlockStore, insert_loaded_blocks};
     use open_shen_world_group::scripts::{MemberLevels, load_scene_scripts};
     use open_shen_world_scene::aoi::{VisionLevel, VisionSpec, VisionTable};
+    use open_shen_world_scene::kind::SceneKind;
+    use open_shen_world_scene::scene::get_or_spawn_scene_of_kind;
+    use open_shen_world_scene::weather::scene_weather_areas;
 
     use super::*;
+    use crate::coop::testing;
     use crate::runtime::testing::fixture_pack;
 
     const HOST: Uid = Uid(1);
@@ -869,37 +862,103 @@ block_rects = { { min = { x = 0.0, z = 0.0 }, max = { x = 2000.0, z = 2000.0 } }
         let three = SceneId(3);
         let dungeon = SceneId(20356);
 
-        assert!(group_scene_allowed(SceneType::World, true, None, three));
-        assert!(group_scene_allowed(
+        assert!(scene_allowed(SceneType::World, true, None, three));
+        assert!(scene_allowed(
             SceneType::Room,
             true,
             Some(three),
             SceneId(2010)
         ));
-        assert!(!group_scene_allowed(
-            SceneType::World,
-            false,
-            Some(three),
-            three
-        ));
-        assert!(group_scene_allowed(
+        assert!(!scene_allowed(SceneType::World, false, Some(three), three));
+        assert!(scene_allowed(
             SceneType::Dungeon,
             false,
             Some(dungeon),
             dungeon
         ));
-        assert!(!group_scene_allowed(
+        assert!(!scene_allowed(
             SceneType::Dungeon,
             true,
             Some(three),
             dungeon
         ));
-        assert!(!group_scene_allowed(
+        assert!(!scene_allowed(
             SceneType::HomeWorld,
             true,
             None,
             SceneId(2001)
         ));
+    }
+
+    const DUNGEON_AREA: u32 = 10472;
+    const WORLD_AREA: u32 = 1;
+
+    /// `HOST`'s world with `uid` in a `kind` scene, and a closed weather area in each scene.
+    fn weather_world(uid: Uid, kind: SceneKind) -> World {
+        let registry = testing::registry();
+        let mut world = testing::world(&registry, HOST);
+        testing::player(&mut world, &registry, uid, kind);
+
+        let scene = |id, scene_type| SceneRow { id, scene_type, ..SceneRow::default() };
+        let scenes = vec![
+            scene(MAIN_SCENE, SceneType::World),
+            scene(testing::DUNGEON_SCENE, SceneType::Dungeon),
+        ];
+        let area = |area_id, scene_id| WeatherRow { area_id, scene_id, ..WeatherRow::default() };
+        let areas = vec![
+            area(DUNGEON_AREA, testing::DUNGEON_SCENE),
+            area(WORLD_AREA, MAIN_SCENE),
+        ];
+
+        let mut pack = fixture_pack();
+        pack.set_scene(SceneTables {
+            scenes: Table::from_rows("scenes", scenes).unwrap(),
+            weathers: Table::from_rows("weathers", areas).unwrap(),
+            ..SceneTables::default()
+        });
+        world.resource_mut::<GameData>().0 = Arc::new(pack);
+        get_or_spawn_scene_of_kind(&mut world, testing::DUNGEON_SCENE, SceneKind::Dungeon).unwrap();
+
+        world
+    }
+
+    fn is_open(world: &World, scene: SceneId, area_id: u32) -> bool {
+        let areas = scene_weather_areas(world, scene);
+
+        areas.open.contains(&WeatherAreaId(area_id))
+    }
+
+    #[test]
+    fn a_dungeon_weather_area_opens_only_for_the_host_standing_in_its_scene() {
+        let cases = [
+            (HOST, SceneKind::Dungeon, true),
+            (HOST, SceneKind::BigWorld, false),
+            (GUEST, SceneKind::Dungeon, false),
+        ];
+        for (uid, kind, opens) in cases {
+            let mut world = weather_world(uid, kind);
+            let (area_id, state) = (DUNGEON_AREA, AreaState::Open);
+            set_weather_area(&mut world, SetWeatherArea { uid, area_id, state });
+            let open = is_open(&world, testing::DUNGEON_SCENE, DUNGEON_AREA);
+            assert_eq!(open, opens, "{uid} in {kind:?}");
+
+            let mut world = weather_world(uid, kind);
+            set_dungeon_weather_area(&mut world, SetDungeonWeatherArea { uid, area_id, state });
+            let open = is_open(&world, testing::DUNGEON_SCENE, DUNGEON_AREA);
+            assert_eq!(open, opens, "the dungeon exec, {uid} in {kind:?}");
+        }
+    }
+
+    #[test]
+    fn a_world_weather_area_opens_from_anywhere_but_not_by_the_dungeon_exec() {
+        let (uid, area_id, state) = (HOST, WORLD_AREA, AreaState::Open);
+        let mut world = weather_world(HOST, SceneKind::Dungeon);
+
+        set_dungeon_weather_area(&mut world, SetDungeonWeatherArea { uid, area_id, state });
+        assert!(!is_open(&world, MAIN_SCENE, WORLD_AREA));
+
+        set_weather_area(&mut world, SetWeatherArea { uid, area_id, state });
+        assert!(is_open(&world, MAIN_SCENE, WORLD_AREA));
     }
 
     #[test]

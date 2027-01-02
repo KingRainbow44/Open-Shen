@@ -2102,7 +2102,7 @@ each proves:
 - [12-07-2026] (19:52:20) On `feat/game-answered-gameplay-decisions-2`: the hold rule (q151) is
   the human's ruling (11-28-2026), everywhere. Rechecked: no `on_later_day` or `boundaries_since`
   is left, so every daily and weekly stamp already holds and no code changed.
-- [01-01-2027] `fix/player-core-seen-red-points`, seen red points (ACC-411, design), from a static
+- [01-01-2027] `fix/player-core-seen-red-points`, seen red points (ACC-413, design), from a static
   reading of the 7.3 client:
   - Event 5338's dot is red points 509004 and 509005 of `ServerRedPointIdExcelConfigData`, shown
     while their bit is unset (0x14E973180). The bits come from cmd 7248 (0x148006B20), and the
@@ -2114,4 +2114,4 @@ each proves:
   - `SeenRedPoints` (words, version) is saved in `player-core/basic`. It belongs to the player, as
     the table's 871 rows cover more than activities. The server reads none of the bits.
   - Tests: the empty first login, a mark across a relog, a word replaced, the version kept, forged
-    indexes dropped, the wire numbers on 7.2 and 7.3. In-game: ACC-411.
+    indexes dropped, the wire numbers on 7.2 and 7.3. In-game: ACC-413.

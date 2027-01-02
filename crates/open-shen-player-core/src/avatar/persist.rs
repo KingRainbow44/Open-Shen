@@ -369,6 +369,7 @@ fn trial_to_bin(guid: Guid, object: EntityRef) -> Option<TrialAvatarBin> {
         TrialGrant::Activity
             | TrialGrant::MistTrial
             | TrialGrant::TrialAvatarActivity
+            | TrialGrant::ElementTrial
             | TrialGrant::RoleCombat
             | TrialGrant::CrystalLink
             | TrialGrant::VintageHunting

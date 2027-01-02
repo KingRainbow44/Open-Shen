@@ -10,6 +10,7 @@ use open_shen_ecs::prelude::{
     TimerSpec, World, WorldKind, WorldOwner, schedule,
 };
 use open_shen_i18n::Locale;
+use open_shen_player_core::avatar;
 use open_shen_player_core::basic::props::{self, PlayerProp, PropOwner, set_prop};
 use open_shen_player_core::event::{PlayerEventKind, emit_player};
 use open_shen_player_core::item::{
@@ -28,7 +29,7 @@ use open_shen_player_quest::{
 use open_shen_proto::game::{
     ActionReasonType, GadgetBornType, MonsterBornType, Retcode as ProtoRetcode, VisionType,
 };
-use open_shen_resources::Lang;
+use open_shen_resources::{ItemUseOp, Lang};
 use open_shen_transport::admin::{
     AdminError, AdminOp, CustomOp, GodmodeOp, GrantItemsOp, GrantProductOp, GrantWeaponOp,
     QuestAction, QuestContentList, QuestOp, QuestStepState, SetPropOp, SpawnKind, SpawnOp,
@@ -211,17 +212,33 @@ fn give(
     locale: Locale,
 ) -> Result<Vec<Text>, ExecError> {
     let items: Vec<ItemCount> = op.items.iter().cloned().map(ItemCount::from).collect();
-    check_grant(world, player, &items, GM_REASON)
-        .map_err(|retcode| ExecError::Rejected(Retcode(retcode.0)))?;
-
-    let report = grant(world, player, &items, GM_REASON);
-
     let uid = world
         .get::<PlayerUid>(player)
         .map(|uid| uid.0)
         .unwrap_or_default();
 
+    // The born request refuses a player who already has an avatar.
+    if avatar::count(world, player) == 0 && items.iter().any(|line| is_avatar_card(world, line)) {
+        let text = said(locale, "admin-card-before-born", &[("uid", &uid)]);
+        return Err(ExecError::Custom(text));
+    }
+
+    check_grant(world, player, &items, GM_REASON)
+        .map_err(|retcode| ExecError::Rejected(Retcode(retcode.0)))?;
+
+    let report = grant(world, player, &items, GM_REASON);
+
     Ok(gave(&items, &report.lost, uid, locale))
+}
+
+fn is_avatar_card(world: &World, line: &ItemCount) -> bool {
+    let pack = &world.resource::<GameData>().0;
+    let row = pack.item().materials.get(line.item);
+
+    row.is_some_and(|row| {
+        let mut uses = row.item_use.iter();
+        uses.any(|item_use| item_use.use_op == ItemUseOp::GainAvatar)
+    })
 }
 
 fn give_weapon(
@@ -1259,7 +1276,7 @@ mod tests {
     use open_shen_proto::game::{ChangeHpReason, MotionState};
     use open_shen_resources::{
         AbilityConfigs, AbilityTables, AcceptData, AvatarTables, ConfigAbility, DefaultAbilities,
-        DungeonRow, DungeonTables, ItemTables, LogicType, MainQuestRow, MaterialRow,
+        DungeonRow, DungeonTables, ItemTables, ItemUse, LogicType, MainQuestRow, MaterialRow,
         MonsterAffixRow, MonsterRow, MonsterTables, OverlaySource, QuestCond, QuestCondType,
         QuestContent, QuestContentType, QuestGlobalVarRow, QuestTables, ResourcePack, Sites,
         SubQuestRow, Table, TalkExec, TalkExecType, TalkRow, TalkTables, TypeName, WeaponTables,
@@ -1388,17 +1405,8 @@ mod tests {
         assert_eq!(count, 0);
     }
 
-    #[test]
-    fn a_give_skips_the_lifetime_item_limit() {
-        let keepsake = ItemId(101_501);
-        let row = MaterialRow {
-            id: keepsake,
-            item_type: ItemType::Material,
-            stack_limit: 100,
-            global_item_limit: 10,
-            ..MaterialRow::default()
-        };
-
+    /// A player still on the born screen, in a world whose pack holds one material.
+    fn world_with_material(row: MaterialRow) -> (World, Entity) {
         let mut pack = ResourcePack::for_tests("7.2.0");
         pack.set_avatar(AvatarTables::default());
         pack.set_weapon(WeaponTables::default());
@@ -1423,6 +1431,52 @@ mod tests {
         let player = registry
             .restore_player(&mut world, QUEST_UID, &envelope, WorldRole::Owner)
             .unwrap();
+
+        (world, player)
+    }
+
+    #[test]
+    fn a_give_of_an_avatar_card_waits_for_the_born_screen() {
+        let card = ItemId(1_021);
+        let gain = ItemUse {
+            use_op: ItemUseOp::GainAvatar,
+            ..ItemUse::default()
+        };
+        let row = MaterialRow {
+            id: card,
+            item_type: ItemType::Material,
+            stack_limit: 1,
+            use_on_gain: true,
+            item_use: vec![gain],
+            ..MaterialRow::default()
+        };
+
+        let (mut world, player) = world_with_material(row);
+        let give = op(admin_op::Op::GrantItems(GrantItemsOp {
+            items: vec![ItemCount { item: card, count: 1 }.into()],
+            ..GrantItemsOp::default()
+        }));
+
+        let ran = exec(&mut world, player, &give, Lang::En);
+
+        let refused = format!(
+            "Player {QUEST_UID} has not chosen a Traveler yet. Give avatar cards once the opening has chosen one."
+        );
+        assert_eq!(ran, Err(ExecError::Custom(refused)));
+    }
+
+    #[test]
+    fn a_give_skips_the_lifetime_item_limit() {
+        let keepsake = ItemId(101_501);
+        let row = MaterialRow {
+            id: keepsake,
+            item_type: ItemType::Material,
+            stack_limit: 100,
+            global_item_limit: 10,
+            ..MaterialRow::default()
+        };
+
+        let (mut world, player) = world_with_material(row);
         let give = op(admin_op::Op::GrantItems(GrantItemsOp {
             items: vec![ItemCount { item: keepsake, count: 20 }.into()],
             ..GrantItemsOp::default()

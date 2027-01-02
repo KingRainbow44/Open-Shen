@@ -9,6 +9,7 @@ pub mod error;
 pub mod events;
 mod handlers;
 pub mod instance;
+mod pinball;
 pub mod proto;
 pub mod revive;
 pub mod settle;
@@ -30,7 +31,7 @@ pub use enter::fresh::enter_again;
 pub use enter::{
     EnterPlan, EntryLead, Jump, QuitReason, RestartReason, ReturnPoint, check_enter,
     check_enter_led, enter, enter_from, enter_led, enter_onward, in_lone_run, is_on_the_way_out,
-    leave_to, quit, replace_rule, restart, set_exit_point,
+    leave_to, quit, replace_rule, restart, set_exit_point, way_back_into,
 };
 pub use error::DungeonError;
 pub use events::{DungeonLeft, DungeonStarted, DungeonStatueClaimed};
@@ -41,6 +42,7 @@ pub use instance::{
     ChallengeLeftTimes, DungeonPhase, DungeonScene, StoryArrivalHook, TowerTime, apply_input,
     dungeon_of, pass_input,
 };
+pub use pinball::play_again;
 pub use revive::points::{StepReviveHook, StoryRevive, activate_check_point, set_story_revive};
 pub use revive::{
     DieOption, DungeonDeath, Killer, ReviveState, die_option, on_all_dead, revive_by_slip,
@@ -82,6 +84,7 @@ fn build(r: &mut Registrar) {
     r.on_event(enter::candidate::on_left_scene);
     r.on_event(enter::candidate::on_member_left);
     r.on_event(combat_end::on_transfer_finished);
+    r.on_event(pinball::on_transfer_finished);
     r.on_player(PlayerPhase::Leaving, enter::candidate::on_leaving_world);
     r.on_notify(combat_end::on_client_removed);
     r.on_request(enter::candidate::on_change_avatar);
@@ -99,6 +102,7 @@ fn build(r: &mut Registrar) {
     r.on_request(handlers::on_quit);
     r.on_request(handlers::on_restart);
     r.on_request(handlers::on_restart_invite_reply);
+    r.on_request(pinball::on_settle);
     r.on_request(revive::points::on_slip_revive_point_activate);
     r.on_request(revive::points::on_way_point_activate);
 }

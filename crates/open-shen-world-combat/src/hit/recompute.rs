@@ -161,6 +161,8 @@ pub struct DamageHooks {
     ///
     /// player-core holds theirs.
     pub avatar_level: Option<fn(&World, Entity) -> Option<u32>>,
+    /// Does a challenge count what shields absorb from this attacker?
+    pub counts_absorbs: Option<fn(&World, Entity) -> bool>,
     /// The ability and modifier lookups of the hit, on every hit.
     pub hit_source: Option<HitSourceFn>,
 }

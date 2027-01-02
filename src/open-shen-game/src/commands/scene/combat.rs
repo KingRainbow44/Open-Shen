@@ -147,15 +147,28 @@ fn kill_all(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Fai
     };
 
     let killer = current_avatar(world, player);
-    let killed = kill_monsters(world, presence.scene, scope, killer, reason);
-    let killed = i64::try_from(killed).unwrap_or(i64::MAX);
+    let Kills { killed, held } = kill_monsters(world, presence.scene, scope, killer, reason);
 
-    let killed = Text::new()
+    let mut reply = Text::new()
         .plain("Killed ")
         .counted(killed, "monster", "monsters")
         .plain(".");
+    if held > 0 {
+        reply = reply
+            .plain(" An ability keeps ")
+            .counted(held, "monster", "monsters")
+            .plain(" above 0 HP. Run killall with force to kill through it.");
+    }
 
-    Ok(Reply::success(killed))
+    Ok(Reply::success(reply))
+}
+
+/// What a `killall` did, in monsters.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Kills {
+    pub killed: i64,
+    /// Hit, but an ability kept it above 0 HP.
+    pub held: i64,
 }
 
 /// `killall`'s kill, public for the group test.
@@ -165,7 +178,7 @@ pub fn kill_monsters(
     scope: KillScope,
     killer: Option<Entity>,
     reason: HpReason,
-) -> usize {
+) -> Kills {
     let mut monsters = world.query::<(Entity, &Monster, &InScene, Option<&FromGroup>)>();
     let in_scope = |entity: Entity, from: Option<&FromGroup>| match scope {
         KillScope::Scene => true,
@@ -187,7 +200,7 @@ pub fn kill_monsters(
     doomed.sort_unstable();
 
     let killer_uid = killer.and_then(|killer| original_player(world, killer));
-    let mut killed = 0;
+    let mut kills = Kills::default();
     for (_, monster) in doomed {
         // A summon leaves with its summoner, so an earlier kill may have despawned it.
         if world.get_entity(monster).is_err() {
@@ -195,17 +208,18 @@ pub fn kill_monsters(
         }
 
         match take_hp(world, monster, reason, killer) {
-            HpOutcome::Killed { .. } => killed += 1,
+            HpOutcome::Killed { .. } => kills.killed += 1,
+            HpOutcome::Changed { .. } | HpOutcome::Unchanged(Blocked::ZeroDelta) => kills.held += 1,
             // No HP to take: world-gadget's script kill runs the pipeline straight away.
             HpOutcome::Unchanged(Blocked::NotACreature) => {
                 kill_monster(world, monster, killer_uid);
-                killed += 1;
+                kills.killed += 1;
             }
             _ => {}
         }
     }
 
-    killed
+    kills
 }
 
 /// Fills the energy of the whole field team once, without keeping it full.
@@ -1165,7 +1179,7 @@ mod tests {
         let camp_dead = !alive(&world, camp);
         let rest = kill_monsters(&mut world, scene, KillScope::Scene, None, HpReason::SubGm);
 
-        assert_eq!((one_group, rest), (1, 2));
+        assert_eq!((one_group.killed, rest.killed), (1, 2));
         assert!(camp_dead);
         assert!(!alive(&world, other_camp));
         assert!(!alive(&world, spawned));
@@ -1312,7 +1326,13 @@ mod tests {
         let floor = world.get::<FightProps>(boss).unwrap().cur_hp();
         let forced = ran(&mut world, player, "killall @s FORCE");
 
-        assert_eq!(plain, said("Killed 0 monsters."));
+        assert_eq!(
+            plain,
+            said(
+                "Killed 0 monsters. An ability keeps 1 monster above 0 HP. \
+                 Run killall with force to kill through it."
+            )
+        );
         assert_eq!(floor, 1.0);
         assert_eq!(forced, said("Killed 1 monster."));
         assert!(!alive(&world, boss));

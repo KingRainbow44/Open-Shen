@@ -1882,7 +1882,8 @@ suites = { { monsters = {}, gadgets = {}, rand_weight = 100 } }
 
     fn lounge_quit_to(fixture: &Fixture) -> Option<DungeonId> {
         let scene = scene_entity(&fixture.world, LOUNGE_SCENE).unwrap();
-        fixture.world.get::<DungeonScene>(scene).unwrap().quit_to
+        let instance = fixture.world.get::<DungeonScene>(scene).unwrap();
+        instance.quit_to.map(|jump| jump.dungeon_id)
     }
 
     #[test]

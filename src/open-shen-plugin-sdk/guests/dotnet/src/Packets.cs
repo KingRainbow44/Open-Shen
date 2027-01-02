@@ -287,6 +287,9 @@ public static class Packets
     public static readonly Packet BeyondSeasonNotify = new("beyond_season_notify", 2186);
     public static readonly Packet BigTalentPointConvertReq = new("big_talent_point_convert_req", 158);
     public static readonly Packet BigTalentPointConvertRsp = new("big_talent_point_convert_rsp", 2187);
+    public static readonly Packet BirdPinballSettleReq = new("bird_pinball_settle_req", 2550);
+    public static readonly Packet BirdPinballSettleRsp = new("bird_pinball_settle_rsp", 2551);
+    public static readonly Packet BirdPinballStartNotify = new("bird_pinball_start_notify", 2549);
     public static readonly Packet BlessingAcceptAllGivePicRsp = new("blessing_accept_all_give_pic_rsp", 159);
     public static readonly Packet BlessingAcceptGivePicReq = new("blessing_accept_give_pic_req", 160);
     public static readonly Packet BlessingAcceptGivePicRsp = new("blessing_accept_give_pic_rsp", 161);

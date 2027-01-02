@@ -329,7 +329,7 @@ fn killall_unlocks_the_camp_chest_through_the_death_pipeline() {
         None,
         HpReason::SubGm,
     );
-    let killed = kill_monsters(
+    let kills = kill_monsters(
         &mut owner.world,
         owner.scene,
         KillScope::Scene,
@@ -338,7 +338,7 @@ fn killall_unlocks_the_camp_chest_through_the_death_pipeline() {
     );
     owner.settle();
 
-    assert_eq!((other_group, killed), (0, 2));
+    assert_eq!((other_group.killed, kills.killed), (0, 2));
     assert_eq!(owner.monster_count(camp), 0);
     assert_eq!(owner.chest_state(camp), Some(GadgetState::DEFAULT));
 }
@@ -348,7 +348,7 @@ fn killall_runs_the_pipeline_for_monsters_spawned_without_hp() {
     let mut owner = OwnerWorld::new(SceneKind::BigWorld);
     let camp = owner.load_camp();
 
-    let killed = kill_monsters(
+    let kills = kill_monsters(
         &mut owner.world,
         owner.scene,
         KillScope::Scene,
@@ -357,7 +357,7 @@ fn killall_runs_the_pipeline_for_monsters_spawned_without_hp() {
     );
     owner.settle();
 
-    assert_eq!(killed, 2);
+    assert_eq!(kills.killed, 2);
     assert_eq!(owner.monster_count(camp), 0);
     assert_eq!(owner.chest_state(camp), Some(GadgetState::DEFAULT));
 }
@@ -381,7 +381,7 @@ fn killall_skips_a_summon_that_left_with_its_summoner() {
         born_slot_index: 0,
     });
 
-    let killed = kill_monsters(
+    let kills = kill_monsters(
         &mut owner.world,
         owner.scene,
         KillScope::Scene,
@@ -390,7 +390,7 @@ fn killall_skips_a_summon_that_left_with_its_summoner() {
     );
     owner.settle();
 
-    assert_eq!(killed, 1);
+    assert_eq!(kills.killed, 1);
     assert!(owner.world.get_entity(summon).is_err());
 }
 

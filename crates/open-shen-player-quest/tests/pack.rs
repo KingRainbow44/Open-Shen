@@ -176,10 +176,10 @@ fn main_70067_ends_on_its_group_s_key_not_on_a_never_set_var() {
 }
 
 /// Each walks past a talk gadget, plot or Lua key the pack's scripts provide.
-const ENDS_ON_SCRIPTS: [u32; 8] = [3020, 11019, 19043, 23019, 70003, 71006, 73298, 79029];
+const ENDS_ON_SCRIPTS: [u32; 9] = [3020, 11019, 19043, 23019, 70003, 71006, 73298, 74217, 79029];
 
 /// A talk on a gadget no group script lists, a key nothing sends, and plot 0.
-fn script_gaps() -> [(u32, u32, Stall); 6] {
+fn script_gaps() -> [(u32, u32, Stall); 5] {
     let talk = |talk| Stall::Spent(Touch::Talk(TalkId(talk)));
     let key = |key: &str| Stall::Spent(Touch::LuaNotify(key.into()));
     let plot_0 = || Stall::ContentNeverHolds("QUEST_CONTENT_FINISH_PLOT".into());
@@ -189,7 +189,6 @@ fn script_gaps() -> [(u32, u32, Stall); 6] {
         (13024, 1302407, talk(1302407)),
         (25033, 2503303, key("1335041031")),
         (70064, 7006405, plot_0()),
-        (74217, 7421703, talk(7421703)),
         (75121, 7512102, talk(7512102)),
     ]
 }

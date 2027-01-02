@@ -44,8 +44,10 @@ pub struct ExecState {
     /// Each took its stamps, so the finished ones past them are still to claim.
     pub anecdote_rewards_taken: u32,
     pub anecdote_wish: Option<AnecdoteWish>,
-    /// Finished ones a wish brought back.
-    pub reopened_anecdotes: BTreeSet<u32>,
+    /// A finished one is among them once a wish brought it back.
+    pub open_anecdotes: BTreeSet<u32>,
+    /// Were any drawn since the guide quest?
+    pub anecdotes_drawn: bool,
     /// An anecdote to its finishes after the first, which paid no stamp.
     pub anecdote_repeats: BTreeMap<u32, u32>,
     /// The switch of the bored play.
@@ -245,7 +247,8 @@ pub(crate) fn to_bin(state: &ExecState) -> ExecStateBin {
         finished_anecdotes: state.finished_anecdotes.iter().copied().collect(),
         anecdote_rewards_taken: state.anecdote_rewards_taken,
         anecdote_wish: state.anecdote_wish.map(wish_to_bin),
-        reopened_anecdotes: state.reopened_anecdotes.iter().copied().collect(),
+        open_anecdotes: state.open_anecdotes.iter().copied().collect(),
+        anecdotes_drawn: state.anecdotes_drawn,
         anecdote_repeats: state.anecdote_repeats.clone().into_iter().collect(),
         bored_open: state.bored_open,
         held,
@@ -292,7 +295,8 @@ pub(crate) fn from_bin(bin: ExecStateBin) -> ExecState {
         finished_anecdotes: bin.finished_anecdotes.into_iter().collect(),
         anecdote_rewards_taken: bin.anecdote_rewards_taken,
         anecdote_wish: bin.anecdote_wish.map(wish_from_bin),
-        reopened_anecdotes: bin.reopened_anecdotes.into_iter().collect(),
+        open_anecdotes: bin.open_anecdotes.into_iter().collect(),
+        anecdotes_drawn: bin.anecdotes_drawn,
         anecdote_repeats: bin.anecdote_repeats.into_iter().collect(),
         bored_open: bin.bored_open,
         held,
@@ -404,7 +408,8 @@ mod tests {
                 npc: Some(NpcId(9801)),
                 made_at: UnixMillis(1_795_003_200_000),
             }),
-            reopened_anecdotes: BTreeSet::from([100001]),
+            open_anecdotes: BTreeSet::from([100001]),
+            anecdotes_drawn: true,
             anecdote_repeats: BTreeMap::from([(100001, 1)]),
             bored_open: true,
             held: vec![held],

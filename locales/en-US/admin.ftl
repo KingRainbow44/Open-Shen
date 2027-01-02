@@ -15,6 +15,7 @@ admin-spawn-unknown-kind = spawn kind { $kind } is unknown
 
 admin-gave = Gave { $count } of item { $item } to player { $uid }.
 admin-gave-capped = Gave { $count } of item { $item } to player { $uid }. A cap kept back { $cut } more.
+admin-card-before-born = Player { $uid } has not chosen a Traveler yet. Give avatar cards once the opening has chosen one.
 admin-weapon-not-weapon = Item { $item } is not a weapon, so it takes no level, ascension or refinement.
 admin-weapon-bad-level = Weapon { $item } takes a level from 1 to { $top }.
 admin-weapon-bad-ascension = Weapon { $item } cannot be at ascension { $ascension } and level { $level }.

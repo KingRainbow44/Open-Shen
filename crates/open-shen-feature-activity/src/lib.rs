@@ -190,6 +190,7 @@ fn build(r: &mut Registrar) {
     r.on_request(activities::expedition::path::on_assist_list_req);
     r.on_notify(activities::gear::on_finish_play_gear);
     r.on_notify(handlers::on_play_open_anim);
+    r.on_notify(handlers::on_set_view_mark);
     activities::h5_activity::register(r);
     activities::h5_activity::red_point::register(r);
     activities::op::bonus::register(r);

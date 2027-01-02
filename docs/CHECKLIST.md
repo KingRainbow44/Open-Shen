@@ -426,7 +426,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **Batch 16** Other (48 tests): FUT-11, FUT-12, QST-59, QST-148, QST-160, FEA-146, FEA-196, FEA-199, FEA-200, FEA-333, FEA-229, FEA-335, FEA-238, FEA-242, FEA-252, PRO-83, PRO-132, PRO-140, ACC-290, QST-129, CMB-132, ACC-390 (its check runs on the ja-JP machine draft)
 - [ ] **Batch 17** Card game duels (154 tests): FEA-212, GCG-17, GCG-18, GCG-19, GCG-20, GCG-89, GCG-32, PRO-142, QST-37, QST-57, QST-59, QST-286, GCG-2, GCG-16, GCG-29, GCG-30, GCG-35, GCG-42, GCG-50, GCG-105, GCG-53, GCG-55, GCG-56, GCG-58, GCG-60, GCG-62, GCG-63, GCG-87, GCG-64, GCG-68, GCG-70, GCG-71, GCG-72, GCG-73, GCG-74, GCG-75, GCG-76, GCG-77, GCG-78, GCG-79, GCG-80, GCG-83, GCG-84, PRO-140, PRO-143, PRO-292, GCG-100, GCG-101, GCG-49, GCG-67, GCG-81, GCG-113, GCG-117, GCG-116
 - [ ] **Batch 18** Server config and restarts (57 tests): ACC-10, FEA-13, ACC-86, ACC-95, ACC-213, WLD-52, WLD-190, WLD-193, WLD-210, WLD-214, WLD-228, WLD-229, WLD-276, CMB-5, CMB-27, CMB-126, CMB-132, CMB-133, CMB-143, CMB-30, CMB-65, CMB-88, DUN-28, DUN-87, DUN-51, QST-246, FEA-81, GCG-53, PLT-9, PLT-23, PLT-41, PLT-42, PLT-43, PLT-48, PLT-52, PLT-54, PLT-250, PLT-95, PLT-262, PLT-132, PLT-143, PLT-200, PLT-226, PRO-88, PRO-275, PLT-114, PLT-124, CMB-109, CMB-131, PLT-68, PLT-142, PLT-59, CMB-169, HOM-14, HOM-15, PLT-312, PLT-108, CMB-175, PLT-361, PLT-363, PLT-364, PLT-365, PLT-366, PLT-367, PLT-372, ACC-391 (its check needs the leaf layout of 096)
-- [ ] **Batch 19** Packet checks (read the gate trace) (81 tests): ACC-263, WLD-50, WLD-412, DUN-89, QST-81, QST-147, FEA-91, FEA-297, FEA-105, FEA-106, FEA-136, FEA-339, PLT-53, PLT-55, PLT-84, PLT-88, PLT-96, PLT-190, PLT-191, PLT-215, PLT-308, PRO-33, PRO-40, PRO-193, PRO-196, PRO-200, PRO-47, PRO-48, PRO-56, PRO-57, PRO-59, PRO-211, PRO-83, PRO-85, PRO-87, PRO-88, PRO-229, PRO-231, PRO-232, PRO-233, PRO-235, PRO-100, PRO-101, PRO-190, PRO-207, PRO-239, PRO-248, PRO-250, PRO-252, PRO-253, PRO-254, PRO-255, PRO-108, PRO-112, PRO-259, PRO-118, PRO-186, PRO-273, PRO-274, PRO-276, PRO-279, PRO-285, QST-238, FEA-25, HOM-77, PRO-105, WLD-65, PRO-163, PRO-165, QST-233, PRO-166, QST-122, PRO-167, PRO-309, PRO-314, PRO-26, CMB-52, CMB-71, QST-291, PRO-322, FEA-243, CMB-164, WLD-105, PRO-127, CMB-38, ACC-333, PRO-326, ACC-360, ACC-361, FEA-423, FEA-414
+- [ ] **Batch 19** Packet checks (read the gate trace) (82 tests): ACC-263, WLD-50, WLD-412, DUN-89, QST-81, QST-147, FEA-91, FEA-297, FEA-105, FEA-106, FEA-136, FEA-339, PLT-53, PLT-55, PLT-84, PLT-88, PLT-96, PLT-190, PLT-191, PLT-215, PLT-308, PRO-33, PRO-40, PRO-193, PRO-196, PRO-200, PRO-47, PRO-48, PRO-56, PRO-57, PRO-59, PRO-211, PRO-83, PRO-85, PRO-87, PRO-88, PRO-229, PRO-231, PRO-232, PRO-233, PRO-235, PRO-100, PRO-101, PRO-190, PRO-207, PRO-239, PRO-248, PRO-250, PRO-252, PRO-253, PRO-254, PRO-255, PRO-108, PRO-112, PRO-259, PRO-118, PRO-186, PRO-273, PRO-274, PRO-276, PRO-279, PRO-285, QST-238, FEA-25, HOM-77, PRO-105, WLD-65, PRO-163, PRO-165, QST-233, PRO-166, QST-122, PRO-167, PRO-309, PRO-314, PRO-26, CMB-52, CMB-71, QST-291, PRO-322, FEA-243, CMB-164, WLD-105, PRO-127, CMB-38, ACC-333, PRO-326, ACC-360, ACC-361, FEA-423, FEA-414
 - [ ] **ACC 1.1** Logging in and the login burst (4 tests): ACC-248, ACC-12, ACC-18, ACC-15
 - [ ] **ACC 1.2** The born screen (2 tests): ACC-23, ACC-24
 - [ ] **ACC 1.3** Leaving, saving and offline grants (3 tests): ACC-37, ACC-39, ACC-40
@@ -503,8 +503,8 @@ Setup batches first, then the rest by sub-area.
 - [ ] **WLD 5.1** Monster spawn, names and levels (7 tests): WLD-298, WLD-372, WLD-373, WLD-301, WLD-304, WLD-429, WLD-430, WLD-431, WLD-306
 - [ ] **WLD 5.3** Monster death and drops (9 tests): WLD-311, WLD-312, WLD-314, WLD-317, WLD-318, WLD-319, WLD-411, WLD-315, WLD-433
 - [ ] **WLD 5.5** NPCs (1 test): WLD-322
-- [ ] **WLD 6.1** Galleries (timed minigames) (2 tests): WLD-328, WLD-334, WLD-418
-- [ ] **WLD 6.2** Gallery kinds (3 tests): WLD-474
+- [ ] **WLD 6.1** Galleries (timed minigames) (3 tests): WLD-325, WLD-328, WLD-334, WLD-418
+- [ ] **WLD 6.2** Gallery kinds (5 tests): WLD-474, WLD-477
 - [ ] **WLD 6.3** Multistage plays (10 tests): WLD-345, WLD-387, WLD-419, WLD-383
 - [ ] **WLD 6.4** Seal battles (1 test): WLD-392
 - [ ] **WLD 6.5** Scene play battles (9 tests): WLD-352, WLD-413, WLD-420
@@ -524,7 +524,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **CMB 7.19** Climate meters, weather and Snezhnaya frigid (6 tests): CMB-114, CMB-115, CMB-116
 - [ ] **CMB 7.20** Ability ScriptLib bindings (5 tests): CMB-117, CMB-187, CMB-118, CMB-119
 - [ ] **DUN 8.1** Group challenges: start, banners, timers and view (4 tests): DUN-1, DUN-3, DUN-4, DUN-5
-- [ ] **DUN 8.2** Group challenge conditions (5 tests): DUN-7, DUN-9, DUN-10, DUN-11, DUN-12, DUN-77, DUN-78
+- [ ] **DUN 8.2** Group challenge conditions (10 tests): DUN-7, DUN-9, DUN-10, DUN-11, DUN-12, DUN-77, DUN-78, DUN-79
 - [ ] **DUN 8.3** Father and child challenges (3 tests): DUN-13, DUN-14, DUN-15, DUN-111
 - [ ] **DUN 8.4** Challenge records (1 test): DUN-16
 - [ ] **DUN 8.5** Domain entrances and the entry panel (1 test): DUN-17, DUN-18
@@ -533,7 +533,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **DUN 8.8** Dungeon instances, levels and pass rules (2 tests): DUN-31, DUN-32, DUN-89, DUN-114
 - [ ] **DUN 8.9** Death, revive and way points in dungeons (17 tests): DUN-126, DUN-34, DUN-36,
   DUN-118, DUN-123, DUN-125, DUN-37
-- [ ] **DUN 8.10** Settle and the result screen (4 tests): DUN-120
+- [ ] **DUN 8.10** Settle and the result screen (3 tests): DUN-120, DUN-128
 - [ ] **DUN 8.11** Reward tree (statue) claims (6 tests): DUN-42, DUN-44
 - [ ] **DUN 8.12** Co-op domains: candidate teams (4 tests): DUN-46, DUN-49, DUN-50
 - [ ] **DUN 8.13** Persistent dungeons (1 test): DUN-51
@@ -546,12 +546,12 @@ Setup batches first, then the rest by sub-area.
 - [ ] **QST 9.2** The quest log, variables and quest notifies (28 tests): QST-20, QST-22, QST-25, QST-296, QST-27, QST-28, QST-29, QST-311, QST-312, QST-317, QST-320, QST-321, QST-322, QST-323, QST-326, QST-329, QST-330
 - [ ] **QST 9.3** Accept conditions (3 tests): QST-32, QST-39, QST-261
 - [ ] **QST 9.4** Quest objectives (contents) (8 tests): QST-42, QST-44, QST-47, QST-50, QST-212, QST-54, QST-55, QST-59, QST-248, QST-216
-- [ ] **QST 9.5** Quest effects (execs) (42 tests): QST-217, QST-62, QST-219, QST-64, QST-67, QST-68, QST-69, QST-70, QST-74, QST-75, QST-222, QST-77, QST-71, QST-331, QST-332, QST-333, QST-336, QST-337
+- [ ] **QST 9.5** Quest effects (execs) (44 tests): QST-217, QST-62, QST-219, QST-64, QST-67, QST-68, QST-69, QST-70, QST-73, QST-74, QST-75, QST-222, QST-77, QST-71, QST-331, QST-332, QST-333, QST-336, QST-337
 - [ ] **QST 9.6** Quest entities, quest teleports and world routes (9 tests): QST-79, QST-81, QST-82, QST-84
 - [ ] **QST 9.7** The startability gate and quest accept data (96 tests): QST-87, QST-88, QST-224, QST-225, QST-286, QST-91, QST-92, QST-93, QST-94, QST-276, QST-278, QST-280, QST-284, QST-285, QST-299
 - [ ] **QST 9.8** NPC talks (4 tests): QST-97, QST-99, QST-100, QST-257, QST-294
 - [ ] **QST 9.9** Bargains (3 tests): QST-103, QST-104, QST-105
-- [ ] **QST 9.9** Talks and talk execs: anecdote wishes (4 tests): QST-316
+- [ ] **QST 9.9** Talks and talk execs: anecdotes, their wishes and stamps (9 tests): QST-301, QST-316
 - [ ] **QST 9.10** Item giving (4 tests): QST-106, QST-107, QST-108
 - [ ] **QST 9.11** Sumeru deduction pages (2 tests): QST-110, QST-111
 - [ ] **QST 9.12** Quest renames (1 test): QST-112
@@ -771,7 +771,6 @@ queued: builds, client recovery by method, hosts, then server data.
 - [ ] client recovery (a runtime read of the 7.2 client: trace RVAs 0x12BF8040 (the Leave Domain handler) and 0x13A39630 (the dungeon quit; in domain 5008 one call per press, 009 12-06) while picking Leave Domain in dungeon 10001, and read the quit's first test (0x8287380, hot, so from inside the quit); a char master row sends `PlayerQuitDungeonReq` once the quit runs, so no call means the pause menu never reaches it; request noted for lane C 12-06): DUN-85 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: how the duel page shows a side's reserve from `GCGPlayerField.waiting_list`, an entry, a defeated character leaving the zone and a side with no character on stage until its pick; the duel's PVE info panel carries a reinforcement tip, `MonoGcgUIActiveProxyPveInfo.PveTipsReinforce`, the read noted for lane C 12-06): GCG-16 (test), GCG-103 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: the page that sends `ActivityTakeWatcherRewardBatchReq` (24101), R12-1; 5177's page claims its one watcher alone, FEA-337): FEA-338 (test)
-- [ ] client recovery (a runtime read of the 7.2 client: each Mitya and five-star weapon prefab from `GachaShowPanel_A309` rendered in the 7.2 client; noted for lane A 12-06): FEA-7
 - [ ] client recovery (static: the page that sends `GetShopBatchReq`): FEA-420 (test)
 - [ ] client recovery (static: which 7.2 quest's client Lua calls `ActorUtils.FinishQuestWithParam`, the 4942 sender): QST-310 (test)
 - [ ] client recovery (static: which 7.2 talk carries a change scene tag action, the only 9987 sender): WLD-434 (test)
@@ -790,15 +789,12 @@ queued: builds, client recovery by method, hosts, then server data.
 - [ ] client recovery (a runtime read of the 7.2 client: the 7.2 tank config of 373604: its born map, water height, fish scale and pose, `Fishtank.json` unreadable in the dump; asked of lane D 12-06): HOM-56 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: when it sends a vehicle move in `MOTION_DESTROY_VEHICLE`, 048 12-03; asked of lane B 12-06): WLD-421 (test)
 - [ ] client recovery (statically still unread: which overall column of the Snezhnaya train table is the called train, 045 "Snezhnaya trains"): CMB-173 (test)
-- [ ] client recovery (IDA: the name and reply of 7.2 cmd 4804, which the gate drops as
-  undecodable; the event page sends it on opening the banner tabs of 5353, 5354, 5356 and 5099,
-  a schedule id at 4, a `uint32` at 10 and a `uint64` at 15, 081 "Activities" 30, 12-06): PRO-131
 - [ ] host (a Windows machine or VM): ACC-363 (test)
 - [ ] pack (a group that sets `_Ability_FistTarget_HitResult`): CMB-119 (test)
 - [ ] prerequisite (no 3.4 or 7.2 schedule row sets a commemorative reward): DUN-115 (test)
 - [ ] server data (079 "Access card upgrades"): ACC-200 (test)
 - [ ] server data (079 "Activity schedules and conditions", all but the pack's 14 schedules and 1,147 conds): QST-35 (test), QST-65 (test), FEA-224, PLT-271, PLT-288, PRO-127, WLD-408 (test)
-- [ ] server data (079 "Anecdote states and refresh"): QST-102 (test), QST-301 (test)
+- [ ] server data (079 "Anecdote states and refresh"): QST-102 (test)
 - [ ] server data (079 "Artifact stat weights"): ACC-121, PLT-273
 - [ ] server data (079 "Avatar rename mails"): ACC-175
 - [ ] server data (079 "Avatar extra props"): ACC-299 (test)
@@ -894,4 +890,5 @@ queued: builds, client recovery by method, hosts, then server data.
 - [ ] server data (079 "Tribal reputation refusals and info extras"): FEA-169, FEA-315 (test)
 - [ ] server data (079 "Vehicle const slot order"): WLD-294 (test)
 - [ ] server data (079 "Vehicle phlogiston start value"): ACC-305 (test)
+- [ ] server data (079 "Weather area shapes"): QST-73 (test)
 - [ ] server data (079 "Web event schedules"): FEA-381

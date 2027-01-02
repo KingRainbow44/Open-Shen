@@ -59,13 +59,11 @@ pub(super) fn notify(world: &mut World, player: Entity, recipient: Recipient) {
         .get::<SeenRedPoints>(player)
         .cloned()
         .unwrap_or_default();
-
     let notify = SeenRedPointNotify {
         seen_word_list: seen.words,
         version: seen.version,
         ..Default::default()
     };
-
     send(world, recipient, notify);
 }
 

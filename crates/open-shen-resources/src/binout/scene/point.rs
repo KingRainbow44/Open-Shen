@@ -174,13 +174,18 @@ impl ScenePoints {
     /// Where a run entered at the point comes out: at the exit beside a dungeon's entrance.
     pub fn way_out(&self, id: PointId) -> Option<(Vec3, Vec3)> {
         let point = self.get(id)?;
-        let exit = self
-            .points
+
+        Some(self.exit_beside(id).unwrap_or(point).arrival())
+    }
+
+    /// The exit beside a dungeon's entrance, if it has one.
+    pub fn exit_beside(&self, id: PointId) -> Option<&ScenePoint> {
+        self.get(id)
+            .filter(|point| point.kind == ScenePointKind::DungeonEntry)?;
+
+        self.points
             .values()
             .find(|exit| exit.kind == ScenePointKind::DungeonExit && exit.entry_point_id == id)
-            .filter(|_| point.kind == ScenePointKind::DungeonEntry);
-
-        Some(exit.unwrap_or(point).arrival())
     }
 }
 

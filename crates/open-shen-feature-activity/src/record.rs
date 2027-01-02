@@ -9,6 +9,9 @@ use tracing::warn;
 
 use crate::ids::{ActivityCondId, ActivityId, ActivityScheduleId};
 
+/// Keeps a forged index from growing the save: the client only has ten marks.
+const MAX_VIEW_MARKS: usize = 16;
+
 #[derive(Component, Clone, Debug, Default, PartialEq)]
 pub struct Activities {
     pub(crate) records: BTreeMap<ActivityId, ActivityRecord>,
@@ -60,6 +63,8 @@ pub struct ActivityRecord {
     pub content_closed: bool,
     /// Scene and point.
     pub disabled_transfer_points: BTreeSet<(SceneId, PointId)>,
+    /// What the player has viewed of the page, as the client's bits by mark index.
+    pub view_marks: Vec<u64>,
 }
 
 impl ActivityRecord {
@@ -87,6 +92,7 @@ impl ActivityRecord {
             notify_mail_sent: false,
             content_closed: false,
             disabled_transfer_points: BTreeSet::new(),
+            view_marks: Vec::new(),
         }
     }
 
@@ -102,6 +108,24 @@ impl ActivityRecord {
     /// Finished or taken.
     pub fn is_watcher_finished(&self, id: u32) -> bool {
         self.finished_watchers.contains(&id) || self.taken_watchers.contains(&id)
+    }
+
+    /// Adds the bits of `mark` to the entry at `index`.
+    ///
+    /// False from index `MAX_VIEW_MARKS` on.
+    pub(crate) fn add_view_mark(&mut self, index: u32, mark: u64) -> bool {
+        let index = usize::try_from(index).unwrap_or(usize::MAX);
+        if index >= MAX_VIEW_MARKS {
+            return false;
+        }
+
+        if self.view_marks.len() <= index {
+            self.view_marks.resize(index + 1, 0);
+        }
+
+        self.view_marks[index] |= mark;
+
+        true
     }
 
     /// Ascending ids of the conds in `state`.

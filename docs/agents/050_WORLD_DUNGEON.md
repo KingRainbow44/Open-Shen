@@ -2771,7 +2771,7 @@ In-game checks live in `docs/CATALOGUE.md` (8, the DUN features) under the featu
   entrance's scene too (`entry_scene_id`, newer than 3.4): 4025711 asks at scene 3's point 2295 from
   inside 1353. Without a quest the entrance is always one of the player's own scene. A deviation:
   official takes the new entrance, a point of the dungeon scene, as the way out, which would send
-  the player back into a run that is gone. Design first, tests
+  the player back into a run that is gone (changed on 01-02-2027, below, for an entrance with an exit). Design first, tests
   `a_dungeon_entered_onward_lands_at_the_arrival_and_quits_to_the_first_entrance`,
   `an_entrance_outside_becomes_the_way_out_of_a_dungeon_entered_onward` and
   `a_request_into_the_dungeon_the_player_is_in_succeeds_and_moves_nobody`.
@@ -2813,3 +2813,31 @@ In-game checks live in `docs/CATALOGUE.md` (8, the DUN features) under the featu
   steps of other dungeons with a rewind avatar keep their way points. For the marked points of the five dungeons
   besides 1345 the rule is an assumption. Tests in `revive/mod.rs`, `persistent.rs`, player-quest's `scripts/mod.rs` and the game's pack tests, those of
   the behaviour seen failing first. Not run in the game.
+- [01-02-2027] (00:40:00) An entrance inside a dungeon with a `DungeonExit` beside it leads back there (DUN-120).
+  Quitting a minigame dungeon entered from scene 20303, such as 10811, sent the player to the big world, which
+  also lost the festival's run.
+  - `quit_to` is a `Jump` now, so it also holds where to arrive. `enter_onward` sets it to the dungeon left and the
+    exit's place from `ScenePoints::exit_beside`. The dungeon is entered anew, as with `enter_from`, and the first
+    entrance stays its way out.
+  - As with `enter_from`, such an entry no longer counts as the way out, so a waypoint picked before the client has
+    answered it is refused with `IN_TRANSFER`.
+  - An entrance without an exit (20400's point 2 into 1366, 20319's point 4 into 1282) still quits to the first
+    entrance, so leaving the festival doesn't lead back into the minigame it was entered from.
+  - Test seen failing first: `a_dungeon_entered_at_an_inner_entrance_quits_to_the_exit_beside_it`. Not run in the
+    game.
+- [01-02-2027] (02:50:00) The bird pinball of a quest (DUN-128). From the 7.3 client: cmd 1782 is the only thing that
+  opens the page `InLevelTablePinballPage`, and it asks for no scene or dungeon. The page sends one result (3128, reason
+  1 time up, 2 interrupted, 3 all balls used) and waits for 25626 before its result page comes. That page's buttons are
+  plain `PlayerEnterDungeonReq`s from point 1 of scene 51171, for 10811 and for 1282, never a quit.
+  - `pinball.rs` opens the page at `TransferFinished`. The client takes it at any moment, so the moment is a choice. Only
+    that page's result leads to the result page, so an arrival in a settled run, a relogin, resets the run and plays anew.
+  - A dungeon with one level row plays it. 10810 has twelve, and the client asks for one with 24101 (`level_id`), whose
+    answer is unknown, so that command stays unnamed and unhandled.
+  - An interrupted game settles as a failure, by the client's `is_succ`. Whether the official server settles it at all is
+    unknown. `is_new_record` stays false.
+  - `enter_again` keeps `quit_to`, or a second game would lose the way back to scene 20303.
+  - The booths 1294 to 1296 quit the same way, by an entry into 1282, so `way_back_into` answers for any dungeon with a
+    `quit_to`: `enter_requested` lands such an entry at the exit beside the entrance. A quest's spot still wins.
+  - A second press finds the old run gone and the new one not reached. `way_back_into` then reads the run on its way, and
+    an entrance in a dungeon no longer replaces the way out the player has (`kept_way_out`).
+  - Tests seen failing first. Not run in the game.

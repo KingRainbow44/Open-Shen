@@ -10,7 +10,7 @@ pub mod open_state;
 mod persist;
 pub mod profile;
 pub mod props;
-pub mod red_point;
+mod red_point;
 pub mod resin;
 #[cfg(test)]
 pub(crate) mod testing;

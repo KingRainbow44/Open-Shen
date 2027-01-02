@@ -1100,8 +1100,7 @@ mod tests {
             CardCatalog::for_tests(),
             STARTING_SUPPORT,
             GcgCardType::Assist,
-            r#""usage": {"count": 2}, "triggers": [{"point": "RoundStart",
-                "then": [{"type": "Draw", "count": 1}]}]"#,
+            r#""usage": {"count": 2}"#,
         );
 
         with_card(supports, STARTING_TALENT, GcgCardType::Modify, "").build()
