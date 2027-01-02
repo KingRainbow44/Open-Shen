@@ -23,8 +23,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 ## 1. Blockers and bugs
 
-- [ ] **WLD-95** Map floors of a revealed area (2 checks): the tower's floor after a relog, and the city's that
-  waits for its quest.
 - [ ] **L19-13** (rerun failed as L20-3, explained for rerun) The 7.2 realm map builds the merchant
   icon only from a `HomeMarkPointNotify`, never at the open; the check relogs inside the window.
   L20-3 saw no marks in the login burst, where official sends none inside a home either; they

@@ -1683,4 +1683,4 @@ feature each proves:
   and the scene tag updates.
 - [01-02-2027] WLD-95: 216 of the 458 layers are set by a quest step, 31 of them locked again later, and floor
   2901 has three variants that replace each other. `QuestTables::sets_map_layer` leaves all of those to the
-  quest. In-game checks not run.
+  quest. Both in-game checks pass.

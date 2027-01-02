@@ -3593,9 +3593,9 @@ Crates: world-scene (`scene/tags.rs`). Plans: 039, 053, 059. Milestones: M1, M5.
     `active_scene_tags_are_every_default_with_the_owner_ops`, `a_reload_op_restores_the_default`
   - [ ] **In-game:** log in with a fresh account and open the map; every map layer a fresh official
     account shows is there, those of default tags with a cond included.
-  - [ ] **In-game:** on 7.3 with the area of the Spiraling Tower (group 23) revealed, pick its floor 2303 on the
+  - [x] **In-game:** on 7.3 with the area of the Spiraling Tower (group 23) revealed, pick its floor 2303 on the
     map; the floor is drawn, and still is after a relog, a teleport and a scene tag change.
-  - [ ] **In-game:** with area 60 revealed and no quest done there, open the map; Novokitezhgrad (floor 2901)
+  - [x] **In-game:** with area 60 revealed and no quest done there, open the map; Novokitezhgrad (floor 2901)
     stays hidden until step 7713645 unlocks it.
 - [x] **WLD-96** Adding or removing a scene tag notifies the scene and the world
   (`SceneDataNotify`); a loading tag reloads the terrain by jumping each scene player in place, a
