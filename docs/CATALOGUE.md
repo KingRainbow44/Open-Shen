@@ -187,6 +187,11 @@ Crates: game (`login/born.rs`), player-core (`basic/born.rs`). Plans: 031, 054. 
 - [x] **ACC-24** A client closed on the born screen gets the born screen again at the next login.
   - unit-tested: game `a_new_player_without_avatars_gets_only_the_born_notify_and_the_response`
   - [ ] **In-game:** close the client on the born screen, log in again; the born screen shows again and finishing it enters the world.
+- [x] **ACC-411** A save that names no chosen Traveler, or one the player doesn't own, loads with the first Traveler it holds as the chosen one; without one the client's talks with the Traveler as their hero never start.
+  - unit-tested: player-core `a_save_without_a_valid_chosen_traveler_loads_with_its_first_one`, `a_save_keeps_the_traveler_it_names_as_chosen`, `a_save_without_a_traveler_loads_without_a_chosen_one`, `a_save_with_both_shooters_plays_the_one_the_player_was_born_as`
+  - [x] **In-game:** load a save whose avatar part has no `choose_avatar_guid`, with another character on the field, and walk up to a Travelers' Tale; its text appears and the tale ends, and it does so again after a second login.
+- [x] **ACC-412** `give` refuses an avatar card for a player still on the born screen, whose born request would otherwise be refused for good.
+  - unit-tested: game `a_give_of_an_avatar_card_waits_for_the_born_screen`
 - [x] **ACC-25** Offline grants and pushes that arrive while the player is on the born screen wait and apply right after the born burst.
   - unit-tested: game `offline_ops_resumed_on_the_born_screen_wait_for_the_burst`, `a_new_account_s_resin_gift_rides_in_the_born_burst`
   - [x] **In-game:** log in on a new account and stay on the character choice screen; grant 100 Mora through the admin CLI (a push); pick a traveler and a name; the intro plays to its end, the avatar spawns, and the Mora counter shows 100 with no client error or reconnect.
@@ -1856,11 +1861,11 @@ Crates: game (`commands/`), world-combat, world-scene, world-group. Plans: 034, 
   - unit-tested: game `a_spawned_vehicle_is_the_players_own_and_a_second_replaces_the_first`
   - see also: QST-171
   - [x] **In-game:** `spawn gadget @<uid> 45002001` in scene 3; the gate trace's `SceneEntityAppearNotify` carries `vehicle_info` with `owner_uid` the target's uid. No F prompt is expected: the 7.2 client boards a Sorush only through its widget (072 12-04).
-- [x] **ACC-224** `killall <player> [all | <group>] [force]` kills the monsters in the player's view (in a dungeon, or with `all`, the whole scene; with a group that group's), sparing partners and other scenes; a monster in limbo stops at its floor unless `force` is given. The group is checked against the pack's group scripts.
+- [x] **ACC-224** `killall <player> [all | <group>] [force]` kills the monsters in the player's view (in a dungeon, or with `all`, the whole scene; with a group that group's), sparing partners and other scenes; a monster in limbo stops at its floor unless `force` is given, and the reply counts those held so. The group is checked against the pack's group scripts.
   - unit-tested: game `killall_kills_the_scenes_monsters_but_spares_partners_and_other_scenes`, `killall_in_the_big_world_kills_what_the_player_sees_as_the_current_avatar`, `killall_all_and_killall_in_a_dungeon_kill_the_whole_scene`, `killall_with_a_group_id_kills_that_groups_monsters_alone`, `killall_takes_the_target_then_at_most_one_group_id_or_all`, `killall_outside_a_scene_is_refused`, `killall_force_kills_through_limbo_where_a_plain_killall_stops_at_the_floor`, `the_combat_commands_split_as_the_grant_migration_lists`, `each_combat_commands_canonical_line_parses_back_to_the_same_args`
   - [x] **In-game:** type `killall @<uid>` on stdin once to clear what is in sight, then `spawn monster @<uid> 21010101 x3`, then `killall @<uid>` again without moving; the reply says `Killed 3 monsters.` and the three hilichurls fall and fade out.
   - [ ] **In-game:** type `tp @<uid> 1564 255 -1636 3`, pick the worktop option on the seal of group 133001106, and type `killall @<uid> 133001275` as each wave appears; every kill raises the seal's count, it reaches 10 of 10 and the seal opens.
-  - [ ] **In-game:** in sight of an awake Anemo Hypostasis (group 133003482), type `killall @<uid>`; its HP stops at the limbo floor without a death and the reply says `Killed 0 monsters.`. Then type `killall @<uid> force`; the reply says `Killed 1 monster.` and the boss dies.
+  - [x] **In-game:** in sight of an awake Anemo Hypostasis (group 133003482), type `killall @<uid>`; its HP stops at the limbo floor without a death and the reply says `Killed 0 monsters. An ability keeps 1 monster above 0 HP. Run killall with force to kill through it.` Then type `killall @<uid> force`; the reply says `Killed 1 monster.` and the boss dies.
 - [x] **ACC-225** `energy <player>` fills every field avatar's burst, special gauges included.
   - unit-tested: game `energy_fills_every_field_avatar_and_leaves_the_bench`, `energy_fills_a_special_gauge_to_its_size`, `energy_takes_the_target_alone`
   - [ ] **In-game:** use every team member's burst so all four burst icons are empty, then type `energy @<uid>`; the reply says `Filled the energy of 4 avatars.` and every burst icon is full, the current avatar's burst castable at once.
@@ -5223,6 +5228,7 @@ Crates: script (`call/gadget.rs`), script-world-gadget. Plans: 048, 053. Milesto
     `execute_gadget_lua_without_a_controller_or_its_function_fails`,
     `the_client_request_answers_the_call_or_a_missing_entity`,
     `the_ability_action_runs_the_entity_controller_with_the_modifier_owner_as_param3`,
+    `the_ability_action_runs_the_controller_of_the_target_it_names`,
     `the_controller_sees_the_uid_whose_client_asked`,
     `a_dead_gadget_runs_its_controller_on_die_without_a_group`,
     `a_hurt_gadget_runs_on_be_hurt_with_its_element_host_flag_and_attacker_uid`,
@@ -5242,6 +5248,9 @@ Crates: script (`call/gadget.rs`), script-world-gadget. Plans: 048, 053. Milesto
   - [ ] **In-game:** press "Enter" at the snowball launcher of group 133705086 (gadget 73172047,
     scene 3, 7820 189 7978); a snowball vehicle (45008003) appears, the avatar rides it and it can
     be aimed and fired.
+  - [ ] **In-game:** with quest step 7104418 running, place a Geo construct by the seed launcher 134004 of group 133106134
+    (gadget 70330145, scene 3, -819 152 1669) and pick up the seed it leaves; once the launcher takes the seed in, it
+    starts (`GearStart`) and fires.
   - [ ] **In-game:** operate the undersea fish cannon of group 133402745 (gadget 70291515, scene 3,
     3820 440 3020); each direction button turns it one step, up to its end stops.
   - [ ] **In-game:** the fish cannon at 3313 450 3103 (group 133402680) offers nothing before quest step 7418902 ends,
@@ -5510,7 +5519,8 @@ Crates: world-gadget (`gadget/mod.rs`, `gadget/state.rs`, `gear.rs`, `interact/`
   - unit-tested: world-gadget `the_ability_action_sets_a_gadget_target_and_skips_anything_else`,
     `the_ability_action_changes_only_the_states_its_config_starts_from`, on the pack (`OPEN_SHEN_TEST_PACK`)
     `the_phlogiston_unit_widget_invoke_turns_it_to_201_and_raises_the_group_event_on_the_pack`,
-    `the_fairy_lamp_hook_widget_invoke_turns_it_to_201_and_raises_the_group_event_on_the_pack`
+    `the_fairy_lamp_hook_widget_invoke_turns_it_to_201_and_raises_the_group_event_on_the_pack`,
+    `the_moon_ship_chair_turns_it_to_901_on_sitting_and_201_on_standing_on_the_pack`
   - [ ] **In-game:** in co-op, trigger an ability whose config has `ChangeGadgetState` on a gadget;
     the gadget switches state for both players.
   - [ ] **In-game:** on main 5000 step 500013, with at least 50 phlogiston, touch the phlogiston
@@ -8063,21 +8073,25 @@ Crates: world-play (`gallery/mod.rs`, `gallery/progress.rs`, `gallery/revive.rs`
 - [x] **WLD-325** A script starts a gallery for every scene player of its scene, or for a uid set of
   at most four (`StartGallery`, `SetPlayerStartGallery`); a second gallery in the scene, a player
   already in one, or the wrong scene is refused; single-player galleries prepare first
-  (`GalleryPreStartNotify`), then start (`GalleryStartNotify`).
+  (`GalleryPreStartNotify`), then start (`GalleryStartNotify`). The client is told to create the
+  gallery before either (`GalleryInitNotify`, 21636 on 7.3, 21625 on 7.2): without it, the first
+  gallery of a fresh client has no page.
   - unit-tested: world-play `a_gallery_starts_for_every_scene_player_and_tells_its_control_group`,
     `a_gallery_cannot_start_twice_in_one_scene`, `a_player_in_one_gallery_cannot_join_another`,
     `a_gallery_started_for_a_uid_set_holds_only_those_players`,
     `a_uid_set_start_is_refused_when_one_uid_plays_another_gallery`,
     `a_gallery_in_the_wrong_scene_is_refused`, `prestart_moves_to_started_when_its_timer_fires`,
+    `the_client_is_told_to_create_a_gallery_before_it_starts`,
+    `a_prepared_gallery_is_created_once_before_its_countdown`,
     `a_co_op_start_does_not_prepare`, `a_missing_gallery_row_is_refused_with_fail`,
     `a_kind_that_cannot_start_refuses_the_start`; script-world-play
     `start_gallery_starts_a_row_of_the_frames_scene_once`,
     `set_player_start_gallery_starts_for_the_listed_uids_up_to_four`,
     `set_player_start_gallery_refuses_a_non_integer_uid`
-  - [x] **In-game:** start sub-quest 7221003 (quest 72210) by group 133217160 (scene 3, near x
-    -4739, z -3708); the server sends `GalleryStartNotify` for gallery 9001 and logs no
-    "ScriptLib.StartGallery is not bound" line, and the challenge's success or failure sends
-    `GalleryStopNotify` for 9001 with no "ScriptLib.StopGallery is not bound" line.
+  - [ ] **In-game:** start sub-quest 7221003 (quest 72210) by group 133217160 (scene 3, near x
+    -4739, z -3708); the server sends `GalleryInitNotify`, then `GalleryStartNotify` for
+    gallery 9001 and logs no "ScriptLib.StartGallery is not bound" line, and the challenge's success or failure sends
+    `GalleryStopNotify` for 9001 with no "ScriptLib.StopGallery is not bound" line. Unticked: the init notify is new.
   - [ ] **In-game:** with activity 2003 scheduled as under FEA-279 and quest 7065701 finished, `tp @s 2875 256 -1831 3` to the draft gadget of group 133003795 and start balloon gallery 1001 from it (its start loads group 133003788, FEA-280); the countdown and score UI appear, scoring updates the counter, and when time runs out the result shows.
     - FAIL 2026-12-04 D-19: with 2003 open and 7065701 finished, the board's Start plays a short client cutscene and sends no request, and `gallery start @<uid> 1001` (start notifies sent, stage START) shows no countdown, score or balloons.
 - [x] **WLD-326** A gallery stops on its duration (time up), by script (`StopGallery`,
@@ -8366,6 +8380,21 @@ Crates: world-play (`gallery/*.rs`, `gallery/kinds/*.rs`), script-world-play (`g
     again.
   - [ ] **In-game:** `quest accept @s 7083102 force` at the same place, on a pack whose group 133009122 starts gallery
     88502; the targets come in waves, and after the last one the page closes and the step ends. Then once more and quit.
+- [x] **WLD-477** The gun fight at the robots (`GALLERY_TYPE_ROBOT_SNIPER`, 85803, step 601303): while the gallery runs, a
+  script's `UpdatePlayerGalleryScore` with `health` (of 100), `injury`, `hud_state`, `health_bar` or `fire_state` sends
+  the page its whole state (`GalleryContextNotify`), values not named staying as they were; `end_phase` ends an act
+  (`SniperEndPhase`). The gun shoots only while `fire_state` is on. On 7.3 the gallery's own info brings
+  the state back after a reconnect.
+  - crates: world-play (`gallery/kinds/robot_sniper.rs`)
+  - partial: the health a hit takes and the steps of `injury`, which the script has to choose
+  - unit-tested: world-play `each_update_sends_the_whole_state_as_the_page_forgets_what_is_left_out`,
+    `the_gallery_s_info_brings_the_state_back_to_a_client_that_lost_it`,
+    `an_ended_phase_goes_out_under_its_own_title_without_the_state`; proto
+    `v73_gallery_info_with_its_contexts_round_trips_on_9735`
+  - [ ] **In-game:** start the client afresh and play 601303 as its first gallery, on a pack whose group 220293001 starts
+    gallery 85803 and sends its state; in each of the four acts the gun
+    shoots, the health bar shows and falls with a hit, and after the act the talk goes on.
+  - [x] **In-game:** the same, but reconnect in the second act; the fight starts over and the gun shoots again.
 - [x] **WLD-344** The Stage A score notifies (balloon, fall, flower, bullet, broken floor): the
   server sends them on the base schema; the 7.2 client has no command for them.
   - see also: WLD-335, WLD-336, WLD-337, WLD-338, PRO-184
@@ -9307,7 +9336,7 @@ Crates: world-combat (`hit/evt.rs`, `hit/mod.rs`). Plans: 043. Milestones: M3, M
 ### 7.4 Server damage recompute
 Crates: world-combat (`hit/recompute.rs`, `hit/mod.rs`), world-ability (`exec/damage.rs`), game seam (`avatar/mod.rs` avatar levels). Plans: 043, 045 (S4). Milestones: M3 (behind a switch, off), M8.
 - [x] **CMB-25** With `[game.combat] recompute_damage = true` (off by default), an accepted hit takes the server's damage (official 3.4 `Creature::onBeingHit`: defense, level suppression, attack attenuation, the hashed critical roll, rock ratios, the 0.01 floor and 9,999,999 cap), written with `is_crit` into the forwarded hit.
-  - unit-tested: world-combat `recompute_off_applies_the_client_damage`, `recompute_on_applies_the_server_damage`, `defense_factor_matches_hand_values`, `level_suppression_follows_the_table`, `the_critical_roll_matches_the_hash`, `a_normal_hit_follows_the_formula`, `a_true_damage_hit_is_its_damage_extra`, `the_origin_owner_walk_gives_up_past_ten_owners`, `the_observed_hits_differ_only_by_the_pyro_resonance`; world-ability `the_attack_resolves_from_the_hit_ability_site`, `s4_kinds_return_at_once_with_recompute_off`
+  - unit-tested: world-combat `recompute_off_applies_the_client_damage`, `recompute_on_applies_the_server_damage`, `defense_factor_matches_hand_values`, `level_suppression_follows_the_table`, `the_critical_roll_matches_the_hash`, `a_normal_hit_follows_the_formula`, `a_true_damage_hit_is_its_damage_extra`, `the_origin_owner_walk_gives_up_past_ten_owners`, `the_observed_hits_differ_only_by_the_pyro_resonance`; world-ability `the_attack_resolves_from_the_hit_ability_site`
   - [x] **In-game:** with `[game.combat] recompute_damage = true` and `open_shen_world_combat=debug`, hit a hilichurl with a physical normal attack and an Anemo skill; the HP bar drops by the client's numbers and the server log has no "server damage" line for either (a Pyro hit keeps the client's number by design).
 - [x] **CMB-26** Under recompute, Melt and Vaporize multiply a hit by the official amplify ratio with the attacker's reaction bonus and elemental mastery; an overdose hit keeps the client's number.
   - unit-tested: world-combat `the_amplify_rate_is_the_table_rate_of_the_reaction_and_element`, `each_reaction_reads_its_add_hurt_prop`, `mastery_adds_the_curve`, `an_amplify_ratio_scales_by_the_attacker_bonus`, `only_an_overdose_or_a_reaction_tag_keeps_the_client_damage`; world-ability `a_melt_hit_scales_by_its_amplify_rate_and_the_attacker_bonus`, `an_overdose_hit_keeps_the_client_damage`
@@ -9948,7 +9977,7 @@ Crates: world-ability (`exec/`, `values.rs`). Plans: 045 (S1 to S3). Milestones:
 - [x] **CMB-109** The stage 1 value actions left: `SetSystemValueToOverrideMap`, `SetCrystalShieldHpToOverrideMap` and `SetOvergrowDamgeToGlobalValue`.
   - partial: `SetSystemValueToOverrideMap` (7.2's `KKFCNNHEPEL` level, nothing while that key is unset, the dungeon revise level, elsewhere the area level official `Scene::getAreaLevel` reads from the scene level layout (`BinOutput/Scene/LevelLayout`, 3.4's keys, optional) at the sending player's current avatar, as the 7.2 client's getter reads its own avatar's area (official's target when no player sent it), adjusted as CMB-33, nothing outside every area or with no position; a pack without layouts keeps an open-world monster's own level standing in and nothing for any other target, 045 11-30-2026 and 12-06-2026) and `SetCrystalShieldHpToOverrideMap` built; `SetOvergrowDamgeToGlobalValue` built as official `setOvergrowDamgeToGlobalValueHandler`: the core's prop owner (for Burgeon the running modifier's applier), its top owner when that is an avatar, writes `(B1 + 1) * level co` to the core's server dynamic value (read only under the code switch `use_server_dynamic_value`, off with no config key, so no in-game check) `ElementAbility_OverGrow[_Mushroom_Fire|_Mushroom_Electric]_BaseReactionDamage`, B1 being the reaction's add hurt and `calcElemMasteryReactionAddHurt` (mastery const slots 0 and 1), plus both variation deltas for a variation core; an avatar side reads its own level and the player column, any other caster the place's level as `ElementLevelCo` (the core's scene at the sending player's current avatar's position, as official `getElementLevel`), and outside a dungeon nothing for an `MpLevelEntity` caster, whose world level official clamps by `bigWorldEnvironmentDamageClamp` values not yet recovered / the reaction critical values are never written, as nothing here sets the `FIGHT_PROP_ELEM_REACT_*_CRITICAL` props (3025 to 3044), which official skips at 0; under recompute a Bloom core's attack still keeps the client number (CMB-165)
   - unit-tested: resources `element_coeff_rows_load_by_level`, `a_system_value_reads_its_coeff_column_by_type`, `the_system_value_actions_read_their_keys`, `the_overgrow_damage_action_reads_its_trigger_and_none_when_absent`; world-combat `each_mastery_curve_reads_its_slot_pair`; world-ability `try_eval_reads_none_only_for_a_lone_key_nothing_holds`; world-gadget `a_level_at_or_above_zero_is_used_as_given`, `an_unset_level_writes_nothing`, `an_element_level_co_takes_the_dungeon_revise_level_in_a_dungeon`, `an_open_world_element_level_co_falls_back_to_a_monsters_own_level`, `an_open_world_element_level_co_on_another_target_writes_nothing`, `an_element_level_co_off_any_scene_has_no_level`, `a_player_type_takes_the_targets_level`, `each_trigger_names_its_reaction_and_a_variation_core_bloom`, `an_avatar_side_caster_reads_its_own_level_wherever_it_stands`, `another_caster_reads_the_place_s_level_as_an_element_level_co`, `the_bonus_is_the_reaction_s_add_hurt_and_mastery_and_a_variation_core_adds_its_deltas`, `the_damage_is_one_plus_the_bonus_times_the_side_s_level_co`, `a_core_s_caster_is_its_prop_owner_and_none_without_one_whoever_owns_it`, `an_avatar_or_what_an_avatar_tops_is_the_avatar_side_and_any_other_caster_itself`, `an_open_world_target_reads_its_layout_area_at_the_world_level`, `with_layouts_a_monster_outside_every_area_gets_no_level`, `without_layouts_a_monster_still_stands_in_with_its_own_level`, `a_target_without_a_position_reads_no_layout_area`, `an_mp_level_caster_gets_no_level_outside_a_dungeon`, `a_sent_system_value_reads_the_layout_area_its_sender_s_avatar_stands_in`; resources `the_real_pack_level_layout_reads_its_area_levels`, `a_level_layout_reads_3_4_keys_and_defaults_absent_ones_to_0`, `the_area_level_is_the_top_priority_area_holding_the_position`, `a_priority_tie_goes_to_the_higher_level`, `a_position_outside_the_block_or_the_area_box_has_no_area_level`
-  - [ ] **In-game:** with `[game.ability] use_server_override_map = true`, enter the crystallize tutorial with `dungeon @<uid> 4028` (scene 40035, whose hilichurls carry Pyro or Cryo), hit one with a Geo skill (Zhongli's held skill reaches several) and pick the shard up, noting the shield's HP; the server log has no "no element coeff row" line. Repeat with the switch off; the shield holds the same HP. Open-world aura setups are slow to land a Geo hit on.
+  - [ ] **In-game:** with `[game.ability] use_server_override_map = true`, enter the crystallize tutorial with `dungeon @<uid> 4028` (scene 40035, whose hilichurls carry Pyro or Cryo), hit one with the lent Ningguang's skill and pick the shard up, noting the shield's HP; the server log has no "no element coeff row" line. Repeat with the switch off; the shield holds the same HP. Open-world aura setups are slow to land a Geo hit on.
   - [ ] **In-game:** with `[game.ability] use_server_override_map = true` and `[game.combat] recompute_damage = true`, get hit in the open world by a monster whose ability runs `SetSystemValueToOverrideMap` with `ElementLevelCo`; the avatar's HP bar moves by the client's numbers.
     - waiting: build (a live pack with `BinOutput/Scene/LevelLayout` from the 7.2 client data, block `min` and `max` renamed from `cityDeltaOffset` and `cityDeltaRotation`: one is built and goes live with the next pack swap; until then a monster's own level stands in, other targets get none; 045 12-06)
 - [x] **CMB-168** `AttachAbilityStateResistance` shields its target from the action's `resistanceBuffDebuffs` and the states of its `AbilityStateResistanceByIDExcelConfigData` row until the modifier or ability that ran it detaches; a modifier change of a listed state on that target keeps `1 - durationRatio` of its `duration` per resistance (official `getAbilityStateDurationRatio`). The duration is read only by the code switch `expire_modifiers` (CMB-94). The 7.2 client sends the action only while another player's avatar shares its scene; alone, the server sees only the modifier change and attaches nothing, as official reads the action from invokes alone (009, 045 12-04).
@@ -10127,8 +10156,8 @@ Crates: world-group (`challenge/mod.rs`, `kind.rs`). Plans: 047. Milestones: M2,
   - unit-tested: world-group `a_timed_kill_challenge_succeeds_on_its_last_kill`, `a_run_names_its_trans_no_on_its_start_and_finish_events`, `kill_count_in_time_splits_time_group_and_count`, `param_index_matches_the_official_table_for_every_type`, `trigger_in_time_pads_missing_params_with_defaults`, `trigger_in_time_fly_pads_its_time_group_with_the_own_group`, `guard_hp_adds_its_time_dec_only_past_four_params`
   - [x] **In-game:** start an open-world "defeat all opponents within the time limit" challenge in Mondstadt; the timer banner appears, the kill counter rises with each kill and the success banner shows after the last one.
   - [x] **In-game:** at scene 3 x -3822, z -3096 (`tp @<uid> -3822 335 -3096 3`), run `quest accept @<uid> 7215906 force` and `quest finish @<uid> 7215906`, which refresh group 133213151 to suite 2 with its lone Kairagi: Dancing Thunder; attacking it starts challenge 180 (one kill in 120 s), and killing it shows the success banner, not the fail banner.
-- [x] **DUN-73** A challenge start is refused for an index already running in the group, an unknown id, a type `compose` does not build (`ELEMENT_TRIAL` refused as official, a plain `FATHER_SUCC_IN_TIME` start too: fathers start through DUN-13, `SHEILD_ABSORB_DAMAGE_COUNT` while `recompute_damage` is off, DUN-79) or a condition reading past the script's params.
-  - unit-tested: world-group `starting_an_index_already_in_the_group_is_refused`, `unknown_ids_and_unsupported_types_are_refused`, `every_challenge_type_in_the_7_2_table_composes_or_is_refused_by_name`, `a_condition_reading_past_the_params_is_refused`, `element_trial_is_unsupported`, `a_shield_absorb_challenge_is_refused_while_recompute_damage_is_off`
+- [x] **DUN-73** A challenge start is refused for an index already running in the group, an unknown id, a type `compose` does not build (`ELEMENT_TRIAL` refused as official, a plain `FATHER_SUCC_IN_TIME` start too: fathers start through DUN-13) or a condition reading past the script's params.
+  - unit-tested: world-group `starting_an_index_already_in_the_group_is_refused`, `unknown_ids_and_unsupported_types_are_refused`, `every_challenge_type_in_the_7_2_table_composes_or_is_refused_by_name`, `a_condition_reading_past_the_params_is_refused`, `element_trial_is_unsupported`
 - [x] **DUN-2** A challenge's time limit runs on a 200 ms scene-clock timer: it fails once when the time runs out, and the script's duration calls add to or replace the deadline.
   - unit-tested: world-group `a_challenge_fails_once_when_its_time_runs_out`, `add_duration_moves_the_deadline_and_set_duration_replaces_it`, `in_time_breaks_at_its_deadline`, `in_time_reports_the_seconds_left_rounded_to_the_nearest`, `set_duration_leaves_exactly_the_given_seconds`, `a_negative_duration_change_shortens_the_in_time_deadline`
   - [x] **In-game:** start the same challenge and let the timer run out; the fail banner shows and the group's challenge gadget resets.
@@ -10215,16 +10244,18 @@ Crates: world-group (`challenge/cond.rs`, `mod.rs`). Plans: 047. Milestones: M2,
   - unit-tested: world-group `the_reaction_types_read_their_params_and_show_their_count`, `element_reaction_count_counts_only_its_reaction_by_an_avatar`, `element_reaction_count_accepts_a_reaction_3_4_cannot_name`, `crystal_counts_its_included_crystallize_reactions_by_an_avatar_only`, `swirl_counts_its_included_swirls_from_any_trigger`, `an_excluded_reaction_of_the_set_meets_a_zero_limit_as_official`, `an_avatar_reaction_on_a_group_monster_counts_toward_its_reaction_challenge`, `reaction_challenges_ignore_monster_triggers_and_other_groups_but_swirl_takes_any`, `a_crystal_challenge_counts_an_avatar_s_crystallize_but_not_a_monster_s`, `an_avatar_s_gadget_counts_its_reaction_even_once_the_gadget_is_gone`; world-combat `a_gadget_trigger_is_an_avatar_s_when_its_top_owner_is_one`, `an_avatar_past_ten_gadget_owners_is_not_the_trigger_s_top_owner`
   - partial: the crystal and swirl sets are official 3.4's four each / the 7.2 `MoonCrystallizeWater` (42), `StarSwirlIce` (47) and `StarSwirlWind` (48) count for neither, as no official or 7.2 client grouping places them
   - see also: PRO-307
-  - [x] **In-game:** `dungeon @<uid> 4028` (scene 40035) with a Geo avatar, option 177 on worktop 1002 of group 240035001; father 110122 starts child 110123 (`CRYSTAL_ELEMENT_REACTION_COUNT`, Pyro crystallize only, 8) and 110124 (Cryo crystallize only, 8). A Pyro crystallize raises only 110123's counter, a Cryo one only 110124's, and each shows its success at 8 (shield child 110125 is refused until DUN-79, so the father itself cannot succeed).
-  - [x] **In-game:** `dungeon @<uid> 4029` (scene 40036) with an Anemo avatar, option 177 on worktop 1002 of group 240036001; father 110126 starts child 110128 (`SWIRL_ELEMENT_REACTION_COUNT`, Pyro and Cryo swirls, 30). Pyro and Cryo swirls raise its counter, Hydro and Electro swirls do not, and the 30th shows its success.
-  - [x] **In-game:** `dungeon @<uid> 4027` (scene 40034) with a Cryo and a Hydro avatar, pick option 177 on worktop 1002 of group 240034001; the first tide monster of group 240034002 starts father 110119 with child 110121 (`ELEMENT_REACTION_COUNT`, 20 Freeze reactions). Each freeze raises the child's counter by one, a Melt or other reaction does not, and the 20th shows the child's success.
-  - [x] **In-game:** in that dungeon 4027 run, freeze a wet tide monster only with a Cryo avatar's skill gadget (Ganyu's Ice Lotus or a charged frostflake arrow), never the avatar's own hit; each such freeze still raises child 110121's counter.
+  - [ ] **In-game:** `dungeon @<uid> 4028` (scene 40035) with the lent Ningguang, Kaeya and Xiangling, option 177 on worktop 1002 of group 240035001; father 110122 starts child 110123 (`CRYSTAL_ELEMENT_REACTION_COUNT`, Pyro crystallize only, 8) and 110124 (Cryo crystallize only, 8). A Pyro crystallize raises only 110123's counter, a Cryo one only 110124's, and each shows its success at 8. Unticked: last run with the player's own team, before the dungeon lent one (DUN-127).
+  - [ ] **In-game:** `dungeon @<uid> 4029` (scene 40036) with the lent Sucrose, Xiangling and Kaeya, option 177 on worktop 1002 of group 240036001; father 110126 starts child 110128 (`SWIRL_ELEMENT_REACTION_COUNT`, Pyro and Cryo swirls, 30). Pyro and Cryo swirls raise its counter, and the 30th shows its success. Unticked: last run with the player's own team, before the dungeon lent one (DUN-127), which has no Hydro or Electro for the swirls that do not count.
+  - [ ] **In-game:** `dungeon @<uid> 4027` (scene 40034) with the lent Barbara and Kaeya, pick option 177 on worktop 1002 of group 240034001; the first tide monster of group 240034002 starts father 110119 with child 110121 (`ELEMENT_REACTION_COUNT`, 20 Freeze reactions). Each freeze raises the child's counter by one, a hit that freezes nothing does not, and the 20th shows the child's success. Unticked: last run with the player's own team, before the dungeon lent one (DUN-127).
+  - [ ] **In-game:** in that dungeon 4027 run, freeze a wet tide monster only with the icicles of Kaeya's burst (gadget 41015001), never his own hit; each such freeze still raises child 110121's counter. Unticked: last run with Ganyu, before the dungeon lent its team (DUN-127).
 - [x] **DUN-78** `FREEZE_ENEMY_IN_TIME` (official `ChallengeCondFreezeEnemyInTime`) succeeds once enough avatar-triggered Freeze reactions on its group's monsters fall inside a sliding window of its first param's seconds; older freezes drop out, no time limit fails it and it shows no counter.
   - unit-tested: world-group `the_freeze_window_keeps_only_freezes_inside_the_interval`, `freeze_enemy_in_time_meets_on_enough_avatar_freezes_inside_its_window`, `freezes_spread_past_the_window_do_not_win_the_freeze_challenge`
-  - [ ] **In-game:** `dungeon @<uid> 4027` (scene 40034) with a Cryo and a Hydro avatar, option 177 on worktop 1002 of group 240034001; father 110119 starts child 110120 (4 freezes within 2 s). Freezing the tide monsters one at a time slowly keeps it running; freezing 4 of them within 2 s (wet them, then one Cryo burst) shows its success.
-- [x] **DUN-79** `SHEILD_ABSORB_DAMAGE_COUNT` (official `ChallengeCondSheildAbsorbDamageCount`, condition slot 1, showing its target) adds the whole damage an avatar's shield absorbs from a monster of the challenge's own group (CMB-32's `ShieldAbsorbed`, so only under recompute; with recompute off its start is refused) and succeeds at its target.
-  - unit-tested: world-group `shield_absorb_damage_count_reads_and_shows_its_target`, `shield_absorb_damage_count_adds_whole_absorbs_and_meets_at_its_target`, `a_group_monster_hit_an_avatar_shield_absorbs_counts_toward_its_shield_challenge`, `every_challenge_type_in_the_7_2_table_composes_or_is_refused_by_name`, `a_shield_absorb_challenge_is_refused_while_recompute_damage_is_off`
-  - [x] **In-game:** with `[game.combat] recompute_damage = true`, `dungeon @<uid> 4028` (scene 40035) with Noelle or Zhongli, option 177 on worktop 1002 of group 240035001; father 110122 starts child 110125 (target 1500). With the shield up, let the hilichurls of group 240035002 hit the active avatar; the child's counter rises by the damage each hit loses to the shield and shows its success at 1500.
+  - [ ] **In-game:** `dungeon @<uid> 4027` (scene 40034) with the lent Barbara and Kaeya, option 177 on worktop 1002 of group 240034001; father 110119 starts child 110120 (4 freezes within 2 s). Freezing the tide monsters one at a time slowly keeps it running; freezing 4 of them within 2 s (wet them with Barbara, then Kaeya's burst) shows its success.
+- [x] **DUN-79** `SHEILD_ABSORB_DAMAGE_COUNT` (official `ChallengeCondSheildAbsorbDamageCount`, condition slot 1, showing its target) adds the whole damage an avatar's shield absorbs from a monster of the challenge's own group (CMB-32's `ShieldAbsorbed`) and succeeds at its target. With `recompute_damage` off the server still works out such a hit for its absorb while the challenge runs: the shield's own count and cost ratio go down with it, the client's damage stands and the absorb heals nobody.
+  - unit-tested: world-group `shield_absorb_damage_count_reads_and_shows_its_target`, `shield_absorb_damage_count_adds_whole_absorbs_and_meets_at_its_target`, `a_group_monster_hit_an_avatar_shield_absorbs_counts_toward_its_shield_challenge`, `every_challenge_type_in_the_7_2_table_composes_or_is_refused_by_name`, `absorbs_are_counted_for_a_group_s_monsters_only_while_its_shield_challenge_runs`; world-combat `a_counted_absorb_runs_the_server_damage_but_applies_the_client_s`; world-ability `a_global_main_shield_takes_the_capacity_its_client_reports`, `a_hit_worked_out_only_for_its_absorb_counts_it_without_a_heal`
+  - [x] **In-game:** with the default config (`recompute_damage` off), `dungeon @<uid> 4028` (scene 40035) with the lent Ningguang, option 177 on worktop 1002 of group 240035001; father 110122 starts child 110125 (target 1500). Pick up crystallize shards and, with their shield up, let the hilichurls of group 240035002 hit the active avatar; the child's counter rises by the damage each hit loses to the shield and shows its success at 1500.
+  - [ ] **In-game:** win children 110123, 110124 and 110125 of dungeon 4028 inside the 90 s; father 110122 succeeds and the
+    dungeon settles as a success.
 - [x] **DUN-80** The `DownLess`, `BeatenLess` and `FlightGetBadge` conditions (roadmap M3 names the first two), as official 3.4: `DownLess` counts each down and fails at its param; `BeatenLess` starts its count at its param with a limit of 0, so the first hit fails it; `FlightGetBadge` has no 3.4 class, so none is built. Nothing feeds the first two, as in official (no caller of `onAvatarDown`; `onAvatarBeaten` only for the hurt avatar's own group, which an avatar never has), and no 3.4 or 7.2 challenge type composes any of the three, so no player reaches them and there is no in-game check.
   - unit-tested: world-group `down_less_breaks_at_its_limit`, `beaten_less_starts_at_its_param_and_breaks_on_the_first_hit`, `down_and_beaten_less_need_their_param`
 
@@ -10326,6 +10357,9 @@ Crates: world-dungeon (`enter/mod.rs`, `handlers.rs`, `enter/restart_invite.rs`)
 - [x] **DUN-23** Entering a dungeon creates its instance in the host's world (one per dungeon scene per world), puts the dungeon type on the scene, transfers the requester first (its refusal fails the entry) and lands on the entry point or the given arrival; an unfinished earlier entry is replaced, not refused, as official (`[game.dungeon] refuse_unfinished_entry`, off by default, replaces only an unanswered one).
   - unit-tested: world-dungeon `an_entry_with_an_arrival_lands_there`, `an_unanswered_jump_in_place_does_not_hold_off_a_dungeon_entry`, `an_unfinished_jump_in_place_is_replaced_by_a_dungeon_entry_as_official`, `the_strict_switch_refuses_a_dungeon_entry_past_an_answered_jump`, `a_teleport_inside_the_dungeon_keeps_its_dungeon_id_in_the_enter_notify`, `an_entry_point_with_tran_pos_sets_the_return_location`, `enter_puts_the_dungeon_type_on_the_scene`, `a_refused_leader_takes_nobody_in`, `an_unknown_dungeon_is_refused_without_a_scene`, `a_player_in_a_dungeon_cannot_enter_another`, `a_settled_instance_takes_no_new_entry`
   - [x] **In-game:** walk to a domain entrance, open it and enter the first difficulty; the loading screen clears inside the domain, the objective shows, and the party is the field party.
+- [x] **DUN-127** An element trial dungeon (`DUNGEON_ELEMENT_CHALLENGE`, 4022 to 4029) lends its `DungeonElementChallengeExcelConfigData` row's `trialAvatarId` avatars as the whole team, the first on the field (official `initEnterSceneAvatar`, grant reason 3), recalled on leaving the scene; when one cannot be lent the player keeps its own team.
+  - unit-tested: resources `an_element_trial_reads_its_lent_team_in_order`; player-core `an_element_trial_grant_is_reason_3_and_never_saved`; game `an_element_trial_lends_its_row_s_team_until_the_player_leaves`, `a_dungeon_that_lends_nobody_keeps_the_player_s_team`
+  - [x] **In-game:** at the Temple of the Lion (Mondstadt) open the domain and enter Elemental Trial: Crystallize (4028); the party is Ningguang, Kaeya and Xiangling at level 20 with Ningguang on the field, and leaving the domain gives the player's own team back.
 - [x] **DUN-112** A dungeon without an arrival lands at its scene script's first `born_point_list` point, else at its born pos (official `DungeonScene::getBornPoint`); 472 dungeon scenes list some, 52 of them over 20 m from the born pos. The co-op turn through the list is not built.
   - unit-tested: lua `the_born_point_list_reads_in_order_and_an_absent_one_is_empty`; world-scene `a_dungeon_is_born_at_its_first_script_born_point_and_a_room_at_its_born_pos`; game `born_points_keep_the_first_of_each_scene_that_lists_some`
   - [x] **In-game:** type `dungeon @<uid> 2205` (scene 20297, born pos (-1404, 403, 574), first born point (2148, 0, 193)); the player stands at the first born point instead of falling, and the gate trace's `PlayerEnterSceneNotify` carries that pos.
@@ -10534,10 +10568,10 @@ Crates: world-dungeon (`settle/mod.rs`), game seam (`dungeon/mod.rs` settle rout
 - [x] **DUN-39** A settle (success, fail, cancel) happens once: the fallen revive on a success, `DungeonSettled` goes out, then `EVENT_DUNGEON_SETTLE` (0 for a fail), then the result's settle countdown sends everyone back to the entrance; the seam sends `DungeonSettleNotify` (result, close and use time, creator, fail conditions, the row's `settleShows` by official type: time cost, chest count with a trailing 0, kill count) and grants each player's records once.
   - unit-tested: world-dungeon `settle_emits_dungeon_settled_before_raising_the_lua_event`, `a_failed_settle_tells_lua_zero`, `settled_players_keep_entry_order`, `element_counts_come_from_the_team`, `the_close_time_adds_the_countdown_of_the_result`, `a_success_revives_the_fallen`, `the_settle_countdown_sends_everyone_back_to_the_entrance`; game `a_settled_dungeon_grants_rewards_once_per_player`, `a_co_op_dungeon_counts_every_player_but_grants_no_first_pass`, `the_settle_notify_carries_the_rows_settle_shows_by_type`
   - [x] **In-game:** at level 25 clear Valley of Remembrance I (dungeon 5008, door at scene 3 point 42, `tp @<uid> 1710 258 -663 3`); the challenge-complete banner and the result screen show, the gate trace's `DungeonSettleNotify` carries `settle_show` key 1 with the seconds the run took, and when the row's 999 s settle countdown ends the player stands at the domain entrance.
-- [x] **DUN-120** An entrance inside a dungeon leads on into the next one (`PlayerEnterDungeonReq` from a dungeon scene, official `enterDungeon`): the player leaves the old run without its pass jump, lands at the quest's enter-dungeon point, and leaving the new run returns to the entrance asked at, or to the first one when that is in a dungeon. A request into the dungeon the player is in answers `SUCC` and moves nobody.
-  - unit-tested: world-dungeon `a_dungeon_entered_onward_lands_at_the_arrival_and_quits_to_the_first_entrance`, `an_entrance_outside_becomes_the_way_out_of_a_dungeon_entered_onward`; game `a_request_into_the_dungeon_the_player_is_in_succeeds_and_moves_nobody`, `an_entry_from_inside_a_dungeon_looks_for_its_entrance_outside`, `only_a_quest_may_name_another_scene_s_entrance`
+- [x] **DUN-120** An entrance inside a dungeon leads on into the next one (`PlayerEnterDungeonReq` from a dungeon scene, official `enterDungeon`): the player leaves the old run without its pass jump, lands at the quest's enter-dungeon point, and leaving the new run returns to the entrance asked at. When that one is in a dungeon, leaving goes back into that dungeon at the exit beside the entrance, or to the first entrance when there is no such exit. A plain request into that outer dungeon, which the pages of the minigames send to quit, lands at the same exit. A request into the dungeon the player is in answers `SUCC` and moves nobody.
+  - unit-tested: world-dungeon `a_dungeon_entered_onward_lands_at_the_arrival_and_quits_to_the_first_entrance`, `a_dungeon_entered_at_an_inner_entrance_quits_to_the_exit_beside_it`, `an_entrance_outside_becomes_the_way_out_of_a_dungeon_entered_onward`, `an_entrance_of_the_scene_just_left_for_a_new_run_is_no_way_out`; game `an_entry_into_the_dungeon_around_leads_back_beside_the_entrance`, `a_request_into_the_dungeon_the_player_is_in_succeeds_and_moves_nobody`, `an_entry_from_inside_a_dungeon_looks_for_its_entrance_outside`, `only_a_quest_may_name_another_scene_s_entrance`
   - see also: QST-18
-  - [ ] **In-game:** in dungeon 1353 with 4025711 running, `quest finish @s 4025711`; the client asks for dungeon 1378 at point 2295 of scene 3 (`entry_scene_id` 3), gets retcode 0 and the player stands in scene 1165 near (0, 0, 42). Leave through the menu: the player stands at that entrance in scene 3.
+  - [x] **In-game:** in dungeon 1353 with 4025711 running, `quest finish @s 4025711`; the client asks for dungeon 1378 at point 2295 of scene 3 (`entry_scene_id` 3), gets retcode 0 and the player stands in scene 1165 near (0, 0, 42). Leave through the menu: the player stands at that entrance in scene 3.
   - [x] **In-game:** in the mirror 1177 (scene 20180) with 801103 running, press "Open Door" at (-861, 167, 2088); the
     screen turns black, the client asks for dungeon 1175 at point 2 (quest 801401, point 1), gets retcode 0, the player
     stands in scene 20178 and 801103 finishes. The same door leads into dungeon 1176 (scene 20181) with 801224 running.
@@ -10545,7 +10579,49 @@ Crates: world-dungeon (`settle/mod.rs`), game seam (`dungeon/mod.rs` settle rout
   - [x] **In-game:** finish 102305 after the Childe fight in dungeon 101; the client asks for
     dungeon 102 at point 185 of scene 3 by itself and the player lands in the sea battle, 102402.
     - 2026-12-24 DUN-120: passed on 696c3b26a, script `c3-dun120-childe-osial.lua`; retcode 0, 102402 running in scene 1051.
-  - [ ] **In-game:** 4025711 leads from its dungeon into dungeon 1378 the same way.
+  - [x] **In-game:** 4025711 leads from its dungeon into dungeon 1378 the same way.
+  - [ ] **In-game:** in dungeon 1282 (scene 20303), enter dungeon 10811 at its entrance (point 5), play its game to the end
+    and press the result page's quit button; the player stands in scene 20303 again near (1669, 228, 9498). Leave once
+    more: the player stands at the entrance 1282 was entered at.
+  - [x] **In-game:** in dungeon 1282, enter Alice's booth (dungeon 1294, point 2 of scene 20303) and leave its game by the
+    page's own exit; the player stands beside the booth near (1672, 228, 9496), not at the start of the scene near
+    (1650, 228, 9466).
+- [x] **DUN-128** The bird pinball of a quest (dungeon 10811, scene 51171, during step 602703), which the client plays on a page
+  of its own: the server opens the page with the dungeon's level at the end of each arrival
+  (`BirdPinballStartNotify`), and the client's result (`BirdPinballSettleReq`) settles the run by `is_succ`, a game left
+  early as a failure. The answer opens the result page, whose two buttons enter the same dungeon again as a new run or go
+  back into the dungeon around it (DUN-120). "Retry" in the pause menu of a running game enters a new run as well. A
+  relogin, also within the reconnect hold, ends the run and leads to the player's last spot in the big world; only a
+  player without such a spot comes back into the game, which starts over after a result. 7.3 only.
+  - crates: resources (`excel/dungeon/pinball.rs`), world-dungeon (`pinball.rs`, `enter/fresh.rs`), game seam
+    (`dungeon/mod.rs`)
+  - partial: the activity's dungeon 10810, where the player picks a level / the new record mark on the result page
+  - unit-tested: world-dungeon `arriving_in_the_pinball_dungeon_opens_the_page_of_its_level`,
+    `a_dungeon_without_a_level_opens_no_page`, `a_finished_game_wins_the_dungeon_and_answers_its_score`,
+    `a_game_left_early_fails_the_dungeon_and_is_answered_too`,
+    `a_result_from_another_dungeon_is_refused_and_settles_nothing`,
+    `playing_again_enters_a_new_run_that_keeps_the_way_back`,
+    `a_retry_in_the_middle_of_a_game_enters_a_new_run`,
+    `a_second_press_before_the_new_run_is_reached_changes_nothing`,
+    `a_result_the_run_did_not_wait_for_is_answered_by_how_the_run_ended`,
+    `a_relogin_after_the_result_opens_the_page_for_a_game_that_counts_anew`; game
+    `a_game_of_pinball_entered_again_after_its_result_is_a_new_run`,
+    `a_way_back_asked_before_the_next_game_is_reached_leads_to_the_same_spot`; resources
+    `the_real_pack_plays_pinball_level_1001_in_the_quest_s_dungeon_alone`; proto
+    `v73_bird_pinball_start_and_settle_round_trip`
+  - see also: DUN-120
+  - [x] **In-game:** with 602703 running, enter dungeon 10811 from scene 20303, on a pack whose group 251171001 no
+    longer wins it by a timer; the pinball page opens by itself and the flippers answer.
+  - [x] **In-game:** play that game to its end; the result page shows the score, and the gate trace's
+    `DungeonSettleNotify` carries result 1. The quit button puts the player back in scene 20303 near
+    (1669, 228, 9498), 602703 still runs and the talk 602724 is offered.
+  - [x] **In-game:** press Escape in the middle of a game and pick "Retry"; a new game opens with a full clock and no
+    score.
+  - [x] **In-game:** on the result page press "Again", then leave that second game halfway; the result page shows a
+    failure, and its quit button leads back to the same spot. The first game of an account has no exit button: the page
+    shows it only once open state 6211 is set, which the client asks for at that first game.
+  - [x] **In-game:** relogin on the result page, and once in the middle of a game; the player stands at the fair's entrance
+    near (1657, 228, 9462) in scene 3 with 602701 running, and 602703 runs again inside the fair.
 - [x] **DUN-40** A timed dungeon challenge that runs out shows the challenge-failed banner without settling the dungeon; the group's Lua resets the start device.
   - unit-tested: world-dungeon `a_challenge_left_time_is_the_least_over_its_groups_and_untimed_ones_are_left_out`
   - [x] **In-game:** start Valley of Remembrance I's (5008) challenge and let its 300 s clock run out; the challenge-failed banner shows, the domain does not settle, and the start device offers the challenge again (official leaves this to the group's Lua, which resets it). Unticked: the failed challenge finish now also carries the strengthen advice (DUN-41).
@@ -11622,9 +11698,12 @@ Crates: player-quest (`exec/mod.rs`, `exec/`, `intent.rs`), game (seam `quest/ex
   - [ ] **In-game:** finish step 601011 (`quest accept @s 601011 force`, then its talk); level tag 144 is set and the scene reloads with it.
   - [ ] **In-game:** once main 3021 runs, finish step 302115 (`CHANGE_SCENE_LEVEL_TAG` 69, scene 3, removing scene tag 1168); the area's terrain switches to the new layout without a reload.
     - waiting: server data (079 "Quest accept data")
-- [x] **QST-73** Weather execs: `SET_WEATHER_GADGET` and `MODIFY_WEATHER_AREA` (any non-zero state opens) open and close weather areas on their row's world or room scene.
-  - unit-tested: player-quest `set_weather_gadget_opens_on_any_non_zero_state`, `modify_weather_area_pairs_areas_with_their_states`
-  - [x] **In-game:** finish sub quest 200931 while standing in scene 3 near x -3579, z -2712; its finish exec opens weather area 3137 and rain starts there without a reload.
+- [x] **QST-73** Weather execs: `SET_WEATHER_GADGET` and `MODIFY_WEATHER_AREA` (any non-zero state opens) open and close weather areas on their row's scene, in the player's own world only: a world or room scene, or the dungeon the player is in.
+  - unit-tested: player-quest `set_weather_gadget_opens_on_any_non_zero_state`, `modify_weather_area_pairs_areas_with_their_states`; game `a_group_exec_reaches_its_own_world_or_the_dungeon_the_player_is_in`, `a_dungeon_weather_area_opens_only_for_the_host_standing_in_its_scene`, `a_world_weather_area_opens_from_anywhere_but_not_by_the_dungeon_exec`
+  - [ ] **In-game:** finish sub quest 200931 while standing in scene 3 near x -3579, z -2712; its finish exec opens weather area 3137 and rain starts there without a reload.
+  - [ ] **In-game:** in dungeon scene 20321, `quest accept @s 601514 force` and `quest finish @s 601514`; its finish exec opens weather area 10472 and the log has no `SetWeatherArea` refusal. The sky stays as it is.
+  - [ ] **In-game:** the same on a pack with the weather area shapes of scene 20321; the sky changes to that area's at once.
+    - waiting: server data (079 "Weather area shapes")
 - [x] **QST-74** `SET_GAME_TIME` (shared with the talk exec) moves the clock forward only; a bad hour reads as midnight.
   - unit-tested: player-quest `set_game_time_takes_fractional_hours`, `set_game_time_reads_a_bad_hour_as_midnight_and_fails_only_a_missing_one`
   - [ ] **In-game:** on a quest step that sets the time of day, reach it; the sky changes to the set hour and the clock in the time menu shows it.
@@ -12391,24 +12470,23 @@ Crates: player-quest (`talk/mod.rs`, `persist/tasks.rs`). Plans: 060. Milestone:
     `a_long_or_empty_name_and_an_unknown_scene_are_dropped`,
     `a_full_table_takes_no_new_var_but_still_changes_its_own`
   - partial: the value is kept / nothing reads it back, as for the exec
-- [x] **QST-301** Anecdotes: `AnecdoteGetDataReq` is answered, once the guide parent quest (`ANECDOTE_GUIDE_PARENT_QUEST_ID`, 72738) is finished, with every `AnecdoteExcelConfigData` anecdote no started step's place (its `QuestPlaceConfigData` places) holds, at state 2 or, finished, at 3 with one finish, and the areas holding one unlocked; before that it lists none. The guide quest's finish sends the opened anecdotes in `AnecdoteInfoUpdateNotify`, and `FINISH_ANECDOTE` and the client's `AnecdoteFinishReq` (3169, answered with `AnecdoteFinishRsp` 562) record one finished and send it, so the 7.2 client draws the anecdote NPCs (9801 for anecdote 100001) and offers the talks waiting on those states.
+- [x] **QST-301** Anecdotes: once the guide parent quest (`ANECDOTE_GUIDE_PARENT_QUEST_ID`, 72738) is finished, each day opens a few anecdotes, as many as `CONST_VALUE_ANECDOTE_REFRESH_PARAM` weighs (2 to 4), drawn from the untold `AnecdoteExcelConfigData` rows. Two open ones never share a group, a lead NPC or a `QuestPlaceConfigData` place, nor exclude each other; a disabled row, one whose predecessor is untold and one whose place a started step holds never open. The daily reset closes the untold ones (`AnecdoteDelNotify`, reason 2) and draws again, and a step that takes the place of an open one closes it at once (reason 4). `AnecdoteGetDataReq` is answered with the finished ones at state 3, the open ones at state 2 and every area unlocked, before the guide quest with nothing. `FINISH_ANECDOTE` and the client's `AnecdoteFinishReq` (3169, answered with `AnecdoteFinishRsp` 562) record one finished and send it in `AnecdoteInfoUpdateNotify`, so the 7.2 client draws the anecdote NPCs (9801 for anecdote 100001) and offers the talks waiting on those states.
   - crates: player-quest (`talk/anecdote/mod.rs`), resources (`excel/quest/anecdote.rs`), proto
-  - partial: the states 2 and 3 the 7.2 talk conds wait for, the reply with an empty wish and reward, the guide gate, the place gate and the finish update / which anecdotes official opens, its refresh and deletes (server data, 079 "Anecdote states and refresh"); wishes and the reward are QST-316; built on agent fallbacks (the guide gate, then every row a step's place does not hold); the areas the guide quest opens unlock only at the next login (`AnecdoteAreaInfoUpdateNotify` is unmapped), and a step starting or ending is not pushed either
-  - unit-tested: player-quest `nothing_is_listed_before_the_guide_quest_finishes`, `after_the_guide_quest_every_row_lists_but_one_whose_place_a_step_holds`, `only_areas_holding_a_listed_anecdote_unlock_in_table_order`, `a_fresh_player_gets_no_anecdote_and_no_area`, `after_the_guide_quest_the_reply_opens_the_rows_and_unlocks_their_area`, `the_reply_carries_the_wish_and_reward_the_7_2_client_throws_without`, `a_finished_anecdote_reads_finished_once`, `a_finish_sends_only_the_finished_anecdote`, `the_client_finish_request_moves_the_anecdote_past_open_and_answers`, `the_client_finish_request_refuses_an_unknown_anecdote`, `the_client_finish_request_is_refused_before_the_guide_quest_ends`, `the_guide_quest_finish_sends_the_anecdotes_it_opened`, `finish_anecdote_tells_the_client_the_anecdote_finished`; resources `an_anecdote_reads_its_scrambled_id_area_and_places`, `the_guide_parent_quest_reads_its_constant_and_skips_a_missing_or_bad_one`, `an_anecdote_area_reads_its_area_id`; proto `v72_anecdote_finish_req_is_3169_with_the_anecdote_at_1`, `v72_anecdote_finish_rsp_is_562_with_the_retcode_at_7_and_the_anecdote_at_11`
+  - partial: the odds of the draw, the areas a player has yet to unlock and the anecdotes that open during the day (server data, 079 "Anecdote states and refresh"); built on agent fallbacks (the guide gate, every fitting anecdote as likely); the areas the guide quest opens unlock only at the next login (`AnecdoteAreaInfoUpdateNotify` is unmapped); wishes and the reward are QST-316
+  - unit-tested: player-quest `only_one_of_the_anecdotes_that_conflict_opens`, `a_day_opens_no_more_anecdotes_than_its_count`, `the_day_counts_read_the_refresh_constant`, `an_anecdote_waits_for_the_one_it_follows_and_a_disabled_one_never_opens`, `a_fresh_player_gets_no_anecdote_and_no_area`, `after_the_guide_quest_the_reply_opens_an_anecdote_and_unlocks_the_areas`, `the_reply_carries_the_wish_and_reward_the_7_2_client_throws_without`, `a_finished_anecdote_reads_finished_once_until_the_day_ends`, `a_finish_sends_only_the_finished_anecdote`, `the_client_finish_request_moves_the_anecdote_past_open_and_answers`, `the_client_finish_request_refuses_an_unknown_anecdote`, `the_client_finish_request_is_refused_before_the_guide_quest_ends`, `the_guide_quest_finish_sends_the_anecdotes_it_opened`, `the_daily_reset_opens_the_anecdote_that_follows_a_told_one`, `the_daily_reset_closes_an_untold_anecdote_it_does_not_draw_again`, `a_reset_before_the_client_asks_only_shows_in_the_reply`, `a_step_that_takes_an_open_anecdote_s_place_closes_it_for_the_day`, `two_anecdotes_an_old_save_left_open_become_one`, `finish_anecdote_tells_the_client_the_anecdote_finished`; resources `an_anecdote_reads_its_scrambled_id_area_and_places`, `the_rows_of_7_2_and_7_3_both_name_the_anecdotes_they_depend_on`, `the_guide_parent_quest_reads_its_constant_and_skips_a_missing_or_bad_one`, `an_anecdote_area_reads_its_area_id`; proto `v72_anecdote_finish_req_is_3169_with_the_anecdote_at_1`, `v72_anecdote_finish_rsp_is_562_with_the_retcode_at_7_and_the_anecdote_at_11`
   - [x] **In-game:** on a fresh account just past the prologue, open the map; no anecdote marker (portrait with a "..." bubble) shows in any region, and the client takes an empty `AnecdoteGetDataRsp` (20976) without an error.
-  - [x] **In-game:** finish parent quest 72738 (talk 7273801 with NPC 1034); `AnecdoteInfoUpdateNotify` (7200) lists the opened anecdotes, their markers show, and after a relog their areas are unlocked too.
-  - [x] **In-game:** with anecdote 107601 open, go to Katheryne (2234.1, 212.2, -913.2) and let talk 6987810 play to its end; the client sends `AnecdoteFinishReq` (3169) for 107601, takes `AnecdoteFinishRsp` (562) with retcode 0 and `AnecdoteInfoUpdateNotify` with 107601 at state 3, and on the next visit and after a relog the talk does not start again.
-  - [ ] **In-game:** log in and go to anecdote 100001's spot in Mondstadt (2267, 236, -732); the client sends `AnecdoteGetDataReq` (29625), takes `AnecdoteGetDataRsp` (20976) without an error, and NPC 9801 stands there offering talk 6980101.
-    - blocked: server data (079 "Anecdote states and refresh": the refresh rule; every anecdote opens at once on the fallback)
-  - [ ] **In-game:** finish talk 6980101; `AnecdoteInfoUpdateNotify` (7200) carries 100001 at state 3, the talk is no longer offered, and after a relog it stays finished.
-    - blocked: server data (079 "Anecdote states and refresh": the refresh rule; every anecdote opens at once on the fallback)
-  - [ ] **In-game:** with every anecdote open, visit an NPC two anecdotes share (9801 in 100001 and 100002); the client draws it once and offers both opening talks, or shows which one it keeps.
-    - blocked: server data (079 "Anecdote states and refresh": which anecdotes official opens together)
+  - [ ] **In-game:** finish parent quest 72738 (talk 7273801 with NPC 1034); `AnecdoteInfoUpdateNotify` (7200) lists two to four anecdotes, their markers show, and after a relog the same ones are open and every area is unlocked.
+  - [ ] **In-game:** walk up to each anecdote open that day; its automatic talk or its bubble starts, plays to its end and hands control back. The client sends `AnecdoteFinishReq` (3169), takes `AnecdoteFinishRsp` (562) with retcode 0 and `AnecdoteInfoUpdateNotify` with that anecdote at state 3.
+  - [ ] **In-game:** wish on Noelle (NPC 9801) and go to (2267, 236, -732) in Mondstadt; she stands there once, offers talk 6980101, and after it and a relog anecdote 100001 stays finished.
+  - [ ] **In-game:** with an anecdote open and untold, stay online over the daily reset; its NPC and marker go, others appear, and the chronicle still opens.
+  - [ ] **In-game:** with an anecdote open, start a quest whose step stands on its place; the anecdote's NPC goes and the quest's own talk starts.
 - [x] **QST-316** Anecdote wishes and the stamp reward: `AnecdoteCanWishReq` and
   `AnecdoteConflictInfoReq` name the quests holding every anecdote of an NPC with their NPCs and places;
   `AnecdoteMakeWishReq` refuses before the guide quest (14413), inside the 48 hour cooldown (14411) and
-  for an NPC without a free anecdote (14412), else brings back the NPC's finished anecdote seen the
-  fewest times and starts the cooldown. A first finish pays a stamp, shows its toast
+  for an NPC none of whose anecdotes can open (14412), else opens the NPC's anecdote seen the fewest
+  times, a finished one after an `AnecdoteDelNotify`, closes those that can't be open beside it and
+  starts the cooldown. The wish holds until that NPC's anecdote is told, also over the daily reset. A
+  first finish pays a stamp, shows its toast
   (`AnecdoteFinishNotify`) and updates the reward; `AnecdoteTakeRewardReq` pays
   `ANECDOTE_REWARD_ID` once per 10 stamps. A repeat pays no stamp. A dialogue's
   `AnecdoteRefreshNotify` gets the anecdotes again.
@@ -12416,6 +12494,10 @@ Crates: player-quest (`talk/mod.rs`, `persist/tasks.rs`). Plans: 060. Milestone:
   - plan: 102
   - unit-tested: player-quest `a_wish_needs_the_guide_quest_and_an_npc_with_an_anecdote`,
     `a_wish_brings_back_a_finished_anecdote_which_then_ends_it`,
+    `a_wish_opens_the_npc_s_next_anecdote_before_it_brings_one_back`,
+    `a_wish_closes_another_npc_s_anecdote_in_its_way`,
+    `a_wish_on_an_npc_whose_anecdote_must_wait_is_refused_without_a_cooldown`,
+    `a_wished_anecdote_stays_open_past_the_daily_reset`,
     `a_repeated_anecdote_pays_no_second_stamp`, `a_second_wish_waits_out_the_cooldown`,
     `the_wish_goes_to_the_anecdote_seen_the_fewest_times`,
     `a_first_finish_moves_the_stamps_toward_the_reward`,
@@ -12424,9 +12506,9 @@ Crates: player-quest (`talk/mod.rs`, `persist/tasks.rs`). Plans: 060. Milestone:
     `the_wish_and_reward_rules_read_their_constants_and_need_them_all`
   - partial: a wish always comes true, where official raises the odds of meeting the NPC (server data,
     079 "Anecdote states and refresh")
-  - [ ] **In-game:** with main 72738 finished and one anecdote of an NPC finished, open the anecdote
+  - [ ] **In-game:** with main 72738 finished and every anecdote of an NPC finished, open the anecdote
     chronicle, pick the NPC and make the wish; the page shows the wish and its countdown (2 days), and
-    the NPC stands at the anecdote's spot again with its opening talk.
+    the NPC stands at the anecdote's spot again with its opening talk, without a relog.
   - [ ] **In-game:** finish an anecdote for the first time; the toast names it as new, and the stamp
     page counts one more of 10.
   - [ ] **In-game:** with 10 stamps, claim the reward; the reward window shows its items, the count
@@ -13211,8 +13293,8 @@ Crates: feature-gacha, game (`seam/gacha.rs`, calendar glue), sdk (history and d
     calendar set banner 1032 32 <now> <in a year>`, the same for `1301 301` and `1020 20`, then open
     the wish menu; Keqing's 1.3 banner, Odette's banner and the 1.0 weapon banner show their own
     art, title and featured items.
-  - [x] **In-game:** on a pack with the script-written event rows, open `1289 289` (Nicole, a row
-    with no four-star up list); the banner shows with Nicole featured and no four-star list.
+  - [ ] **In-game:** open `1289 289` (Nicole); the banner shows her and its Details list three promotional four-stars.
+    Unticked: the row had no four-star list when this was run.
   - [x] **In-game:** run `open-shen-cli activity calendar set banner 1302 302 <now> <in a year>`,
     the same for `1304 304`, `1305 305` and `1306 306`, then open the wish menu; each shows its own
     art (Arlecchino, Flins, Ineffa, two polearms), its title and its featured items.
@@ -13230,10 +13312,11 @@ Crates: feature-gacha, game (`seam/gacha.rs`, calendar glue), sdk (history and d
     that weapon followed by "etc.", as the 1.0 weapon banner does, instead of `A306`. The 7.2 client
     fills one name per panel slot from `display_up4_item_list` and adds "etc." only to the list's
     last entry.
-- [ ] **FEA-7** Rows for Mitya and the six five-star weapons without one: each prefab from `GachaShowPanel_A309` on opened in the 7.2 client, its art, four-stars and weapon five-stars noted, then rows added.
+- [x] **FEA-7** Rows for Mitya and the weapons that had none: the pack names `GachaShowPanel_A309` to `A318`, Mitya on `A313`.
+  - partial: which five-star weapons `A309`, `A312`, `A315` and `A318` show is not checked against their art
   - plan: 063 (task "Mitya and the six five-star weapons")
-  - waiting: client recovery (a runtime read of the 7.2 client: each prefab from `A309` rendered in the 7.2 client; noted for lane A 12-06)
-  - [ ] **In-game:** with a test row on prefab `A309`, set its calendar entry and open the wish menu; the panel loads with its own art, title and featured items.
+  - [ ] **In-game:** set the calendar entries of `309` and `313` and open the wish menu; each panel loads with its own art,
+    title and featured items.
 - [x] **FEA-8** The four-star up lists of banners `304` and `305` name the three four-stars their art shows.
   - partial: Flins' and Ineffa's rows list Lan Yan, Iansan and Aino / not checked against the panel art, which only the 7.2 client renders (the check below)
   - [x] **In-game:** run `open-shen-cli activity calendar set banner 1304 304 <now> <in a year>`
@@ -15677,8 +15760,8 @@ Crates: feature-activity (`calendar/mod.rs`, `calendar/lifecycle.rs`, `handlers/
   - unit-tested: feature-activity `a_registered_kind_is_found_before_the_base`, `registering_a_type_twice_is_refused`, `a_3_4_type_reports_its_own_code_and_a_later_one_its_recovered_code`, `the_7_2_activity_tables_load_with_their_scrambled_cond_params`
   - [ ] **In-game:** for each activity type code recovered from the 7.2 client, schedule one
     activity of that type; the events menu shows it with its own page.
-- [x] **FEA-230** Activity cond types (`ActivityCondStateChangeNotify`): official base cond types (days, quest, level, time, var, watcher, score, `NOT_TAKE_ALL_WATCHER`, `REGISTER_DAYS_LESS_EQUAL`, `GROUP_BUNDLE_FINISHED`); an unknown type asks the kind and defaults to false. The quest cond's in-game check is FEA-231's.
-  - unit-tested: feature-activity `days_great_equal_counts_from_the_first_reset_day`, `days_less_expires_after_the_given_day`, `quest_finish_reads_the_quest_crate`, `level_time_var_watcher_and_score_conds_read_their_inputs`, `not_take_all_watcher_turns_false_after_the_last_claim`, `register_days_count_from_the_registration_reset_day`, `group_bundle_finished_reads_the_activitys_finished_bundles`, `an_unknown_cond_type_asks_the_kind_and_defaults_to_false`
+- [x] **FEA-230** Activity cond types (`ActivityCondStateChangeNotify`): official base cond types (days, quest, level, time, var, watcher, score, `NOT_TAKE_ALL_WATCHER`, `REGISTER_DAYS_LESS_EQUAL`, `REGISTER_VERSION_CONFIG_ID_GREAT_EQUAL` up to 702, as every account registered on 7.2 or later, `GROUP_BUNDLE_FINISHED`); an unknown type asks the kind and defaults to false. The quest cond's in-game check is FEA-231's.
+  - unit-tested: feature-activity `days_great_equal_counts_from_the_first_reset_day`, `days_less_expires_after_the_given_day`, `quest_finish_reads_the_quest_crate`, `level_time_var_watcher_and_score_conds_read_their_inputs`, `not_take_all_watcher_turns_false_after_the_last_claim`, `register_days_count_from_the_registration_reset_day`, `every_account_registered_on_the_oldest_served_version_or_later`, `group_bundle_finished_reads_the_activitys_finished_bundles`, `an_unknown_cond_type_asks_the_kind_and_defaults_to_false`
 - [x] **FEA-334** Cond groups (AND unless combined, OR, override) and cond states: met, expired (a met cond that stops holding), back to met, and only-meet-once conds staying expired; a settled record holds no cond, so its settle (or its drop for a newer schedule once the old one ended) expires every met cond and runs its expire execs, as official `settle`; a record replaced inside its window keeps its conds. A guest's recheck holds a cond reading its own world's bundles or region searches (`GROUP_BUNDLE_FINISHED`, `FINISH_REGION_SEARCH`, `FINISH_REGION_SEARCH_LOGIC`) until home, a deviation: official reads the player's own record anywhere, which a guest's world here does not load.
   - unit-tested: feature-activity `a_cond_group_without_comb_is_an_and`, `an_or_group_with_no_item_holding_is_not_met_until_activated`, `an_inactive_override_makes_the_group_false`, `a_settled_record_holds_no_cond`, `a_met_cond_that_stops_holding_becomes_expired`, `an_expired_cond_that_holds_again_returns_to_met`, `an_only_meet_once_cond_stays_expired`, `an_unmet_cond_never_becomes_expired`, `settle_expires_each_met_cond_and_runs_its_expire_execs`, `settle_expires_only_the_conds_that_were_met`, `a_newer_schedule_after_the_old_one_ended_expires_its_conds_before_they_meet_again`, `a_newer_schedule_inside_the_old_window_leaves_the_old_conds_alone`, `a_guests_recheck_keeps_a_met_bundle_cond_that_home_expires`, `a_guests_recheck_keeps_a_met_region_search_cond_that_home_expires`, `a_guests_settle_still_expires_a_met_region_search_cond`
   - [x] **In-game:** with activity 2016 open and cond 2016020 met (FEA-349's sale 8 check), run
@@ -15819,6 +15902,8 @@ Crates: feature-activity (`calendar/mod.rs`, `calendar/lifecycle.rs`, `handlers/
   - unit-tested: feature-activity `a_pick_waits_for_its_cond_and_every_watcher`, `a_second_pick_is_refused_and_keeps_the_first`, `a_reward_off_the_list_or_a_schedule_without_a_row_fails`, `a_priced_pick_takes_its_cost_then_grants_the_reward`, `a_pick_short_of_its_cost_is_refused_and_picks_nothing`, `a_pick_priced_in_an_activity_token_takes_the_tokens`, `a_cost_of_unequal_lists_or_a_zero_count_fails`, `the_request_echoes_an_open_activity_and_answers_a_closed_one_bare`, `a_pick_priced_in_coin_c_pays_from_the_coin_c_runs_earned`, `a_grant_of_coin_c_adds_to_the_open_roguelike_and_notifies_its_coins`, `coin_c_is_refused_closed_while_no_roguelike_is_open`, `a_typed_coin_belongs_to_its_class_and_a_listed_coin_to_its_row`, `the_owner_s_info_carries_its_held_coins`, `a_grant_or_a_payment_of_an_owned_coin_notifies_the_owner`, `a_coin_no_open_activity_owns_notifies_nothing`, `every_activity_coin_has_a_7_2_owner_and_the_client_s_lookup_owners_hold_theirs`; resources `a_row_reads_the_coins_it_owns`, `a_selection_reads_its_rewards_cost_and_watchers`, `a_selection_without_a_cost_or_marked_free_consumes_nothing`, `each_activity_type_takes_its_avatar_limit_type_and_an_unlisted_one_none`, `the_real_pack_time_group_and_avatar_selection_rows_match_the_7_2_data`; player-core `activity_coins_are_granted_counted_checked_and_paid`, `an_activity_coin_change_sends_no_bag_or_prop_notify_and_reports_the_coin`, `activity_coins_round_trip`, `each_roguelike_coin_is_checked_and_paid_through_the_installed_spend`, `roguelike_coins_are_refused_and_lost_while_no_roguelike_is_open`, `each_roguelike_coin_is_added_counted_and_capped_through_the_installed_grant`
   - partial: built / the 7.2 rows lack `isNotConsumeItem` (server-only: the 7.2 client holds none), so a row without a cost reads as free (official 3.4 marks exactly those rows); roguelike coin C (134) is granted to, counted from and taken from the open roguelike's detail (none open: `ACTIVITY_CLOSE`); the other activity tokens live on one per-player `ActivityCoins` counter, granted while their activity is closed and not cleared when it ends (062 Tasks), shown in their owning activity's `activity_coin_map` with `ActivityCoinInfoNotify` on each change (062 "Activity coin map"); official's load checks against other tables are not run
   - [ ] **In-game:** on an open activity whose page offers a character card choice, pick one; the gate trace shows `ActivitySelectAvatarCardRsp` with retcode 0 and the chosen reward id.
+  - [x] **In-game:** on a 7.3 client with a 7.3 pack, on an account registered at most 42 days ago, with activity 6015 (schedule 6015001) on the calendar, open "Across the Frozen Wilds, Honing One's Edge", pick a character and confirm; the character arrives and the page shows the pick as made, with no "This event has ended" message.
+  - [ ] **In-game:** the same on a 7.2 client with a 7.2 pack.
   - [ ] **In-game:** on a player who finished quest 39604, run `open-shen-cli activity calendar set activity 2045001 2045 <yesterday> <a week on>` and relog, then earn 1000 of the Lantern Rite token (item 190) and pick a character on the Lantern Rite page; `ActivitySelectAvatarCardRsp` answers retcode 0, the 1000 tokens are gone and the chosen character card's reward lands. A second pick answers 899 and changes nothing; with fewer than 1000 tokens the page shows its not-enough tip and sends no `ActivitySelectAvatarCardReq`.
   - [ ] **In-game:** run `open-shen-cli activity calendar set activity 2008001 2008 <yesterday> <a week on>` and relog, then claim a mail carrying item 134 (`open-shen-cli player mail <uid> Coin --item 134:60`); the gate trace shows `ActivityCoinInfoNotify` with 134 raised by 60. With no roguelike open, the same mail's claim is refused and the mail keeps its attachment.
   - [ ] **In-game:** with the roguelike (2008) open as above, its cond 2008009 met, its watcher 2008018 finished and 1000 coin C, pick character card 3025001 priced in coin C; `ActivitySelectAvatarCardRsp` answers retcode 0 and coin C drops by 1000.
@@ -18355,10 +18440,10 @@ Crates: feature-gcg (`duel.rs`, `intent.rs`), game (`multi/gcg.rs`), multi (`gcg
   - [ ] **In-game:** with guide levels 30101 to 30104 won and 30105 not, `quest accept @<uid> 7052602 force` and accept Prince's duel; a `GUIDE_GROUP` start for config 7052602 is answered retcode 0 and loads guide level 30105, and winning it finishes 7052602. If the 7.2 client sends `QUEST` instead, it is answered 12132.
   - [x] **In-game:** duel a world card game NPC; the table shows round 1 once both characters are chosen, and after a played card and after a fast switch it is still your turn with the controls shown.
   - [ ] **In-game:** duel another player; after a played card and after a fast switch the acting player still has the controls, and the other client still shows it as the opponent's turn.
-- [x] **GCG-116** A duel against an AI side starts with the cards its level's special rule names (official `initGround`): the pack's `initCardList` and `initEnemyCardList` go to each side's Support Zone and `initEnemyTalentList` onto the enemy's characters, before the first draw and without their entry skills.
-  - unit-tested: gcg-engine `a_starting_support_is_in_its_side_s_zone_with_its_usages`, `a_starting_card_counts_from_its_row_and_not_from_being_played`, `a_starting_talent_is_on_its_slot_s_character_only`, `a_starting_card_for_a_missing_character_is_refused`, `starting_cards_round_trip_through_the_setup_bin`, `every_starting_card_runs_and_every_starting_talent_has_its_character` (with a pack); multi `a_game_s_starting_cards_go_to_their_sides_without_the_ones_that_cannot_run`
-  - partial: the pack infers the lists for 189 levels from their descriptions' "Special Rule" text; a Talent whose character is in the deck more than once goes on each copy / a guess, as the text names only the character
-  - partial: a card the engine cannot run is left out, today Gaming's Talent 216141 / its skills have no script
+- [x] **GCG-116** A duel against an AI side starts with the cards its level's description names (official `initGround`): the pack's `initCardList` and `initEnemyCardList` go to each side's Support Zone and `initEnemyTalentList` onto the enemy's characters, before the first draw and without their entry skills.
+  - unit-tested: gcg-engine `a_starting_support_is_in_its_side_s_zone_with_its_usages`, `a_starting_card_counts_from_its_row_and_not_from_being_played`, `a_starting_talent_is_on_its_slot_s_character_only`, `a_starting_card_for_a_missing_character_is_refused`, `starting_cards_round_trip_through_the_setup_bin`, `every_starting_card_but_the_unwritten_talent_is_playable` and `every_starting_talent_names_a_slot_of_its_enemy_deck` (with a pack); multi `a_game_s_starting_cards_go_to_their_sides_without_the_ones_that_cannot_run`
+  - partial: the pack infers the lists for 209 levels (208 in 7.2.0) from their descriptions; where the text names no Talent, it is the character's only one; a Talent whose character is in the deck more than once goes on each copy / a guess, as the text names only the character
+  - partial: a card the engine cannot run is left out, today Linnea's Talent 216141 / her level 161404 is refused either way, as her own skills have no script, and so are 62513, 63113, 230501 and 230502, whose enemy's skill 23055 has none
   - partial: rules that name no starting card (starting Energy, weather, Mutation Stone, Withering Corrosion, preset decks) are not in play / 079 "GCG game opening setup"
   - [x] **In-game:** on a pack with the lists, start Timmie's Adventure Challenge (level 11003); the "Timmie" card is in your Support Zone from the first screen at 0, shows 1 in round 1 and counts up at each round's start.
   - [ ] **In-game:** on that pack, start the hard boss level of La Signora (210202); she shows "Pain for Pain" equipped from the first screen.

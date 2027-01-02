@@ -489,21 +489,23 @@ impl Duel {
                 let character = self.fields[controller.index()].characters[slot];
                 let guid = self.add_card(card.id, controller, Zone::Modify);
                 self.attach_at_start(guid, character);
+
                 guid
             }
             None => {
                 let guid = self.add_card(card.id, controller, Zone::Assist);
                 self.fields[controller.index()].supports.push(guid);
+
                 guid
             }
         };
 
-        let row = catalog.card(card.id).map(|def| &def.starting_tokens);
+        let row_tokens = catalog.card(card.id).map(|def| &def.starting_tokens);
         let mut tokens = self.starting_tokens(catalog, guid);
         for (token, count) in &mut tokens {
-            // A script's count includes the one gained by playing the card.
-            *count = row
-                .and_then(|row| row.get(token).copied())
+            // The row's count wins, a script's includes the one gained by playing the card.
+            *count = row_tokens
+                .and_then(|row_tokens| row_tokens.get(token).copied())
                 .unwrap_or(*count);
         }
 
@@ -894,6 +896,7 @@ fn check_seat(
     {
         return Err(SetupError::OpeningSlot(controller, slot));
     }
+
     check_starting_cards(catalog, controller, seat)?;
 
     if seat.kind == SeatKind::Built {

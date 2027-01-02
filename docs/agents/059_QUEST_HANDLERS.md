@@ -3343,8 +3343,8 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
   - `DEFERRED_DUNGEON_MODIFY_WEATHER_AREA`: official 3.4's `MODIFY_WEATHER_AREA` reaches only world
     and room scenes (`getPersonalScene`), but every official scene has weather areas
     (`ScriptLib::SetWeatherAreaState` changes a dungeon's). The deferred exec asks for the new
-    `SetDungeonWeatherArea`, an area of the dungeon scene the player stands in; the 3.4 exec keeps
-    official's limit. A dungeon's areas live with its instance; a persistent dungeon stores none.
+    `SetDungeonWeatherArea`, an area of the dungeon scene the player stands in. Since 01-02-2027 the
+    3.4 exec reaches that scene too, as 7.3 steps use it there. A dungeon's areas live with its instance; a persistent dungeon stores none.
   - `CLEAR_PERSISTENT_DUNGEON_SCENE`, as official `resetPlayerPersistentDungeonByMuip`: the owner's
     world state of the scene (scene tags, weather areas, location) goes too, its entry kept so the
     scene's tags stay reachable, and the owner inside a live instance is quit (`QuitReason::Reset`,
@@ -4111,3 +4111,10 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
   - `INTELLIGENCE_SHOP_ITEM_HAS_BOUGHT` [goods] and `CURATORIUM_INTELLIGENCE_FINISH_SCAN` [NPC, avatar or 0]: (C) the
     client's own evaluator (0xE3CB1E0) reads the scan's avatar only when the second param isn't 0. The shop and the
     scan are feature-exploration's (069, FEA-431).
+- [01-02-2027] (00:40:00) Weather execs (QST-73): `SET_WEATHER_GADGET` and `MODIFY_WEATHER_AREA` also reach the
+  dungeon the player is in. 39 execs of the 7.3 quests name an area of a dungeon scene, and official 3.4's limit to
+  world and room scenes refused them.
+  - `SetDungeonWeatherArea` takes a dungeon's area only, then goes `SetWeatherArea`'s way. Both act in the player's
+    own world only, so a guest's quest leaves the host's dungeon alone.
+  - In scenes 20238, 20321, 20343, 20348, 20374 and 20385 the area opens but the sky stays, as the pack has no weather
+    area shapes there (079 "Weather area shapes").

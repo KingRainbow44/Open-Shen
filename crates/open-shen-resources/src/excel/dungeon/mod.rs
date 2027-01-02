@@ -1,6 +1,7 @@
 pub(crate) mod gallery;
 pub(crate) mod matching;
 pub(crate) mod multistage;
+pub(crate) mod pinball;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -222,12 +223,12 @@ pub struct DungeonRosterPool {
 }
 
 /// An element trial dungeon.
-///
-/// The server reads no column past its id.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct DungeonElementChallengeRow {
     pub dungeon_id: DungeonId,
+    /// The `TrialAvatarExcelConfigData` ids it lends as the team, the first on the field.
+    pub trial_avatar_id: Vec<u32>,
 }
 
 impl Row for DungeonElementChallengeRow {
@@ -362,6 +363,17 @@ mod tests {
             (story.can_be_lowered(), domain.can_be_lowered()),
             (true, false)
         );
+    }
+
+    #[test]
+    fn an_element_trial_reads_its_lent_team_in_order() {
+        let json =
+            r#"{"dungeonId": 4028, "trialAvatarId": [5004, 5000, 5002], "tutorialId": 1006}"#;
+
+        let row: DungeonElementChallengeRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!(row.dungeon_id, DungeonId(4028));
+        assert_eq!(row.trial_avatar_id, [5004, 5000, 5002]);
     }
 
     #[test]

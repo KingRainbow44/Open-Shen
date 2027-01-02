@@ -10846,3 +10846,9 @@ most need an operator calendar entry, set through admin:
   keeps its own copy until the next login. Event 5338's dot does not use them: the client keeps it
   as a seen red point. Tests: the marks across a relog and refused, the two wire tags. In-game:
   FEA-439.
+||||||| 4fcc6c246
+- [01-01-2027] `fix/feature-activity-register-version`, the registration version cond (design):
+  `REGISTER_VERSION_CONFIG_ID_GREAT_EQUAL` (6012001 on 601, 6015001 on 702) holds up to 702, read as
+  7.2: the save keeps no registration version, and 7.2 is the oldest client served by default. A
+  later version stays unknown. 6015 also keeps its 42 day registration limit. Test
+  `every_account_registered_on_the_oldest_served_version_or_later`. In-game: FEA-339.

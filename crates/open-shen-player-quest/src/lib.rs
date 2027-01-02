@@ -216,6 +216,7 @@ fn on_player_event(world: &mut World, event: &PlayerEvent) {
             daily::try_refresh(world, event.player, daily::Tell::Client);
             daily::renew_attendance(world, event.player);
             exec::moon_blessing::on_daily_refresh(world, event.player);
+            talk::anecdote::draw(world, event.player);
         }
         PlayerEventKind::ItemsLost { .. } => {
             trigger::on_player_event(world, event);

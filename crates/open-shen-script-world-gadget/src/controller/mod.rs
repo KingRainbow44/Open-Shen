@@ -6,7 +6,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_lua::CallArg;
 use open_shen_lua::mlua::{self, FromLuaMulti, Lua, MultiValue, Table, Value};
 use open_shen_proto::game::{ExecuteGadgetLuaReq, ExecuteGadgetLuaRsp, Retcode};
-use open_shen_resources::{ActionParams, ConfigAction};
+use open_shen_resources::{ActionParams, ActionTarget, ConfigAction};
 use open_shen_script::{
     GadgetCall, MonsterCall, ScriptCx, ScriptError, bind_function, call_gadget,
     call_gadget_in_call, call_monster, current_frame,
@@ -123,7 +123,7 @@ fn requested_gadget(world: &World, player: Entity, entity_id: u32) -> Result<Ent
         .ok_or(Retcode::ENTITY_NOT_EXIST)
 }
 
-/// Runs the ability's own gadget, not the action's target.
+/// Runs the controller of the action's target, as the client resolved it.
 pub(crate) fn execute_gadget_lua_action(
     world: &mut World,
     ctx: &ExecCtx,
@@ -133,8 +133,13 @@ pub(crate) fn execute_gadget_lua_action(
         return Err(ExecError::Invalid(action.type_name.clone()));
     };
 
-    if world.get::<Gadget>(ctx.entity).is_none() {
-        debug!("ExecuteGadgetLua on {}, which is no gadget", ctx.entity);
+    let gadget = match action.target {
+        ActionTarget::SelfEntity => ctx.entity,
+        _ => ctx.target,
+    };
+
+    if world.get::<Gadget>(gadget).is_none() {
+        debug!("ExecuteGadgetLua on {gadget}, which is no gadget");
         return Ok(());
     }
 
@@ -143,7 +148,7 @@ pub(crate) fn execute_gadget_lua_action(
         .and_then(|_| world.get::<InScene>(ctx.entity))
         .map_or(0, |in_scene| i64::from(in_scene.id));
     let params = [params.param1.into(), params.param2.into(), owner];
-    execute_gadget_lua(world, ctx.entity, ctx.sender, params);
+    execute_gadget_lua(world, gadget, ctx.sender, params);
 
     Ok(())
 }
@@ -478,6 +483,36 @@ mod tests {
             harness.log(),
             ["exec 5 6 0 7".to_owned(), format!("exec 5 6 {gear_id} 7")]
         );
+    }
+
+    #[test]
+    fn the_ability_action_runs_the_controller_of_the_target_it_names() {
+        let (mut harness, group) = controller_harness("");
+        let plain = harness.gadget(group, 1).unwrap();
+        let worktop = harness.gadget(group, 3).unwrap();
+        let payload = Default::default();
+        let ctx = ExecCtx {
+            entity: worktop,
+            caster: worktop,
+            target: plain,
+            ability: InstancedAbilityId(1),
+            modifier: None,
+            payload: &payload,
+            sender: None,
+        };
+
+        for target in [ActionTarget::Applier, ActionTarget::SelfEntity] {
+            let action = ConfigAction {
+                kind: ActionKind::ExecuteGadgetLua,
+                type_name: ConfigTypeName("ExecuteGadgetLua".into()),
+                target,
+                predicates: Vec::new(),
+                params: ActionParams::GadgetLua(GadgetLuaParams { param1: 5, param2: 6 }),
+            };
+            execute_gadget_lua_action(&mut harness.world, &ctx, &action).unwrap();
+        }
+
+        assert_eq!(harness.log(), ["exec 5 6 0 7"]);
     }
 
     #[test]

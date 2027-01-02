@@ -520,7 +520,7 @@ mod tests {
     use open_shen_types::DungeonId;
     use open_shen_world_dungeon::def::DungeonKind;
     use open_shen_world_dungeon::{
-        DungeonOutcome, DungeonPhase, DungeonScene, QuitReason, ReturnPoint, quit,
+        DungeonOutcome, DungeonPhase, DungeonScene, Jump, QuitReason, ReturnPoint, quit,
     };
     use open_shen_world_gadget::vehicle::VehicleLimits;
     use open_shen_world_scene::enter::Entering;
@@ -623,7 +623,8 @@ mod tests {
         let next = DungeonId(1);
         chained.instance_mut().def.pass_jump = Some(next);
         let mut lounge = Domain::new(&[HOST, GUEST], DungeonPhase::Running);
-        lounge.instance_mut().quit_to = Some(next);
+        lounge.instance_mut().quit_to =
+            Some(Jump { dungeon_id: next, arrival: None, entry_point: None });
 
         for mut domain in [chained, lounge] {
             let teleported = domain.teleport(SceneId(3), WAYPOINT);

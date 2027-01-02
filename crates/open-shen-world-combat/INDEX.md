@@ -64,10 +64,11 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
 - `src/hit/mod.rs`: `CombatLimits` (`check_hit_sender`, `max_hit_damage`, `recompute_damage`, all
   off), `HitVerdict`, `validate_hit` (official `processEvtBeingHitInfo` and `onBeingHit` bounds),
   the `EVT_BEING_HIT` route (under `recompute_damage` an accepted hit takes `server_damage` where
-  it resolves, written with `is_crit` into the forwarded hit), `PendingHits` (zero-damage hits
+  it resolves, written with `is_crit` into the forwarded hit; with it off a hit `counts_absorbs`
+  names still runs it, and the client's damage stands), `PendingHits` (zero-damage hits
   on lock-HP or prop-less defenders too), `apply_pending_hits`, `CreatureDamaged`, `AvatarBeaten`,
-  `ShieldAbsorbed` (world-ability's shields emit it under recompute, world-group's challenges
-  count it), `CreatureHurt` (official `doHurt`, every hit on a defender not dead), `HitSource` and
+  `ShieldAbsorbed` (world-ability's shields emit it on a hit the server works out, world-group's
+  challenges count it), `CreatureHurt` (official `doHurt`, every hit on a defender not dead), `HitSource` and
   `HitSourceFn` (official `AttackResult::fromClient`'s ability and modifier applier, none for an
   anim event hit; a dead owner's modifier takes the applier its `DieRecord` kept, else the hit's
   attacker, and the hit's `amplify_reaction` for every hit; the ability rides on `CreatureDamaged` and the damage's `HpChange`, with the
@@ -77,8 +78,8 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   rock ratios, a bullet's `bulletWane` ratio, the 0.01 floor, the 9,999,999 cap,
   `ClampDamageReceivedMixin`'s clamp, the Melt
   and Vaporize amplify ratio with the attacker's reaction bonus and elemental mastery);
-  `DamageHooks` (the attack site, the damage mixins, avatar levels and the hit's source, filled
-  above this crate),
+  `DamageHooks` (the attack site, the damage mixins, avatar levels, the hit's source and whose
+  absorbs a challenge counts, filled above this crate),
   `AttackConfig`, `HitCalc`, `DamageClamp`, `DamageProps` (`DAMAGE_PROPS`). None, so the client's
   number, for a weapon or massive defender, an unresolved site, a side without a level, an unknown
   element, a mixin it does not model (`HitCalc.unresolved`), an overdose hit, a reaction tag

@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game as wire;
-use open_shen_resources::{AnecdoteAreaRow, AnecdoteRow, ResourcePack};
+use open_shen_resources::AnecdoteRow;
 use open_shen_types::Retcode;
 
 use crate::api::parent_state;
@@ -34,6 +34,14 @@ impl AnecdoteState {
     }
 }
 
+const REFRESH_PARAM: &str = "CONST_VALUE_ANECDOTE_REFRESH_PARAM";
+/// `"2:30,3:60,4:10"`: a number of anecdotes a day, then its weight.
+const REFRESH_COUNTS_SLOT: usize = 2;
+
+/// On a player whose client asked for its anecdotes, so it hears of each change.
+#[derive(Component)]
+struct Listening;
+
 /// Whether the guide parent quest has opened anecdotes for `player`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Guide {
@@ -46,35 +54,41 @@ enum Guide {
 enum Finish {
     /// Pays a stamp.
     First,
-    /// Of one a wish brought back.
+    /// Of a finished one that was open again.
     Again,
     /// The talk's exec and the client's own request both report one finish.
     Told,
 }
 
-/// An anecdote a wish brought back is open again, its finishes still counted.
+/// A finished anecdote can be open again, its finishes still counted.
 fn info(id: u32, held: &ExecState) -> wire::AnecdoteInfo {
-    let finished = held.finished_anecdotes.contains(&id);
-    let state = if finished && !held.reopened_anecdotes.contains(&id) {
-        AnecdoteState::Finished
-    } else {
+    let state = if held.open_anecdotes.contains(&id) {
         AnecdoteState::Open
+    } else {
+        AnecdoteState::Finished
     };
-    let repeats = held.anecdote_repeats.get(&id).copied().unwrap_or_default();
 
     wire::AnecdoteInfo {
         id,
         state: state.code(),
-        finish_count: u32::from(finished) + repeats,
+        finish_count: finish_count(id, held),
         ..Default::default()
     }
 }
 
+fn finish_count(id: u32, held: &ExecState) -> u32 {
+    let first = u32::from(held.finished_anecdotes.contains(&id));
+    let repeats = held.anecdote_repeats.get(&id).copied().unwrap_or_default();
+
+    first + repeats
+}
+
 fn record_finish(held: &mut ExecState, id: u32) -> Finish {
+    let was_open = held.open_anecdotes.remove(&id);
     if held.finished_anecdotes.insert(id) {
         return Finish::First;
     }
-    if !held.reopened_anecdotes.remove(&id) {
+    if !was_open {
         return Finish::Told;
     }
 
@@ -83,29 +97,35 @@ fn record_finish(held: &mut ExecState, id: u32) -> Finish {
     Finish::Again
 }
 
-/// Nothing before the guide quest, then every row no started step's place holds.
-fn listed<'a>(
-    rows: impl IntoIterator<Item = &'a AnecdoteRow>,
-    guide: Guide,
-    place_held: impl Fn(u32) -> bool,
-) -> Vec<&'a AnecdoteRow> {
-    if guide == Guide::Pending {
-        return Vec::new();
+/// The first anecdote and random ones of `pool` that can be open beside it, `count` in all.
+///
+/// `below(n)` must be uniform in `0..n`.
+fn pick(
+    first: Option<&AnecdoteRow>,
+    mut pool: Vec<&AnecdoteRow>,
+    count: usize,
+    below: &mut dyn FnMut(u32) -> u32,
+) -> BTreeSet<u32> {
+    let mut picked: Vec<&AnecdoteRow> = first.into_iter().collect();
+    while picked.len() < count && !pool.is_empty() {
+        let row = pool.swap_remove(below(pool.len() as u32) as usize);
+        if !picked.iter().any(|other| other.conflicts_with(row)) {
+            picked.push(row);
+        }
     }
-    let free = |row: &&AnecdoteRow| !row.places.iter().any(|place| place_held(*place));
 
-    rows.into_iter().filter(free).collect()
+    picked.iter().map(|row| row.id).collect()
 }
 
-/// The areas, in table order, that hold at least one listed anecdote.
-fn unlocked_areas<'a>(
-    areas: impl IntoIterator<Item = &'a AnecdoteAreaRow>,
-    listed: &[&AnecdoteRow],
-) -> Vec<u32> {
-    let used: BTreeSet<u32> = listed.iter().map(|row| row.area_id).collect();
-    let areas = areas.into_iter().map(|row| row.area_id);
+/// The numbers of anecdotes a day can open, each with its weight.
+fn day_counts(slot: &str) -> Vec<(usize, u32)> {
+    let pair = |entry: &str| {
+        let (count, weight) = entry.split_once(':')?;
 
-    areas.filter(|area| used.contains(area)).collect()
+        Some((count.parse().ok()?, weight.parse().ok()?))
+    };
+
+    slot.split(',').filter_map(pair).collect()
 }
 
 fn guide(world: &World, player: Entity) -> Guide {
@@ -119,17 +139,153 @@ fn guide(world: &World, player: Entity) -> Guide {
     }
 }
 
-fn listed_for<'a>(world: &World, player: Entity, data: &'a ResourcePack) -> Vec<&'a AnecdoteRow> {
-    let rows = data.quest().anecdotes.iter();
-    listed(rows, guide(world, player), |place| {
-        is_place_held(world, player, place)
-    })
+/// Does a started step hold one of its places?
+fn is_occupied(world: &World, player: Entity, row: &AnecdoteRow) -> bool {
+    let mut places = row.places.iter();
+    places.any(|place| is_place_held(world, player, *place))
 }
 
-fn infos(world: &World, player: Entity, listed: &[&AnecdoteRow]) -> Vec<wire::AnecdoteInfo> {
-    let held = exec_state_of(world, player);
+/// Has it a talk, a free place, and is the one it follows told?
+fn can_open(world: &World, player: Entity, row: &AnecdoteRow, held: &ExecState) -> bool {
+    let is_next = row.follows == 0 || held.finished_anecdotes.contains(&row.follows);
 
-    listed.iter().map(|row| info(row.id, &held)).collect()
+    !row.is_disabled && is_next && !is_occupied(world, player, row)
+}
+
+/// Opens the day's anecdotes, the wished NPC's among them.
+///
+/// Those of the day before close unless they are drawn again.
+pub(crate) fn draw(world: &mut World, player: Entity) {
+    if guide(world, player) == Guide::Pending {
+        return;
+    }
+
+    let data = tables(world);
+    let held = exec_state_of(world, player);
+    let is_untold = |row: &&AnecdoteRow| !held.finished_anecdotes.contains(&row.id);
+    let untold = data.quest().anecdotes.iter().filter(is_untold);
+    let pool = untold
+        .filter(|row| can_open(world, player, row, &held))
+        .collect();
+    let wished = held.anecdote_wish.and_then(|wish| wish.npc);
+    let wished = wished.and_then(|npc| wish::anecdote_of(world, player, &data, npc));
+
+    let slots = data.item().const_values.get(REFRESH_PARAM);
+    let counts = slots.and_then(|slots| slots.get(REFRESH_COUNTS_SLOT));
+    let counts = counts.map(|slot| day_counts(slot)).unwrap_or_default();
+    let mut rng = world.resource_mut::<WorldRng>();
+    let count = rng.pick_weighted(&counts).copied().unwrap_or(1);
+    let open = pick(wished, pool, count, &mut |bound| rng.below(bound));
+
+    exec_state(world, player).anecdotes_drawn = true;
+    set_open(
+        world,
+        player,
+        open,
+        wire::AnecdoteDeleteReason::CYCLE_REFRESH,
+    );
+}
+
+/// Leaves `open` as the only open anecdotes, `reason` telling the client why the others went.
+fn set_open(
+    world: &mut World,
+    player: Entity,
+    open: BTreeSet<u32>,
+    reason: wire::AnecdoteDeleteReason,
+) {
+    let mut held = exec_state(world, player);
+    let closed = &held.open_anecdotes - &open;
+    let opened = &open - &held.open_anecdotes;
+    held.open_anecdotes = open;
+    if world.get::<Listening>(player).is_none() {
+        return;
+    }
+
+    let finished = exec_state_of(world, player).finished_anecdotes;
+    send_deleted(world, player, &closed, reason);
+    // The client only sets up a story for an anecdote it doesn't know.
+    let again = wire::AnecdoteDeleteReason::REPEAT_ACCEPT;
+    send_deleted(world, player, &(&opened & &finished), again);
+
+    let changed: Vec<u32> = opened.union(&(&closed & &finished)).copied().collect();
+    if !changed.is_empty() {
+        send_infos(world, player, &changed);
+    }
+}
+
+fn send_deleted(
+    world: &mut World,
+    player: Entity,
+    ids: &BTreeSet<u32>,
+    reason: wire::AnecdoteDeleteReason,
+) {
+    if ids.is_empty() {
+        return;
+    }
+
+    let Some(to) = audience(world, player) else {
+        return;
+    };
+
+    let notify = wire::AnecdoteDelNotify {
+        anecdote_id_list: ids.iter().copied().collect(),
+        reason,
+        ..Default::default()
+    };
+    send(world, Recipient::Player(to), notify);
+}
+
+/// Closes the open anecdotes whose place a started step just took.
+pub(crate) fn close_occupied(world: &mut World, player: Entity) {
+    let Some(held) = world.get::<ExecState>(player) else {
+        return;
+    };
+
+    let data = tables(world);
+    let is_free = |id: &&u32| {
+        let row = data.quest().anecdotes.get(**id);
+        row.is_some_and(|row| !is_occupied(world, player, row))
+    };
+    let free: BTreeSet<u32> = held
+        .open_anecdotes
+        .iter()
+        .filter(is_free)
+        .copied()
+        .collect();
+    if free.len() < held.open_anecdotes.len() {
+        set_open(
+            world,
+            player,
+            free,
+            wire::AnecdoteDeleteReason::QUEST_OCCUPIED,
+        );
+    }
+}
+
+/// The told and the open anecdotes, none before the guide quest.
+fn listed(world: &World, player: Entity) -> Vec<u32> {
+    if guide(world, player) == Guide::Pending {
+        return Vec::new();
+    }
+
+    let data = tables(world);
+    let held = exec_state_of(world, player);
+    let ids = held.finished_anecdotes.union(&held.open_anecdotes).copied();
+
+    ids.filter(|id| data.quest().anecdotes.contains(*id))
+        .collect()
+}
+
+/// Every area, the guide quest opens them all.
+fn unlocked_areas(world: &World, player: Entity) -> Vec<u32> {
+    if guide(world, player) == Guide::Pending {
+        return Vec::new();
+    }
+
+    let data = tables(world);
+    let areas = data.quest().anecdote_areas.iter();
+
+    areas.map(|row| row.area_id).collect()
 }
 
 fn exec_state_of(world: &World, player: Entity) -> ExecState {
@@ -141,10 +297,15 @@ pub(crate) fn on_get_data(
     ctx: &HandlerCtx,
     _: wire::AnecdoteGetDataReq,
 ) -> wire::AnecdoteGetDataRsp {
-    let data = tables(world);
-    let listed = listed_for(world, ctx.player, &data);
-    let anecdote_info_list = infos(world, ctx.player, &listed);
-    let unlock_area_list = unlocked_areas(data.quest().anecdote_areas.iter(), &listed);
+    if !exec_state_of(world, ctx.player).anecdotes_drawn {
+        draw(world, ctx.player);
+    }
+
+    world.entity_mut(ctx.player).insert(Listening);
+    let held = exec_state_of(world, ctx.player);
+    let listed = listed(world, ctx.player);
+    let anecdote_info_list = listed.iter().map(|id| info(*id, &held)).collect();
+    let unlock_area_list = unlocked_areas(world, ctx.player);
 
     wire::AnecdoteGetDataRsp {
         retcode: Retcode::SUCC.0,
@@ -211,12 +372,8 @@ pub(crate) fn finish(world: &mut World, player: Entity, id: u32) {
 
 /// A dialogue asks for the anecdotes again once its page may have changed them.
 pub(crate) fn on_refresh(world: &mut World, ctx: &HandlerCtx, _: wire::AnecdoteRefreshNotify) {
-    let data = tables(world);
-    let ids: Vec<u32> = listed_for(world, ctx.player, &data)
-        .iter()
-        .map(|row| row.id)
-        .collect();
-    send_infos(world, ctx.player, &ids);
+    let listed = listed(world, ctx.player);
+    send_infos(world, ctx.player, &listed);
 }
 
 fn send_infos(world: &mut World, player: Entity, ids: &[u32]) {
@@ -233,7 +390,7 @@ fn send_infos(world: &mut World, player: Entity, ids: &[u32]) {
     send(world, Recipient::Player(to), notify);
 }
 
-/// The guide quest's finish sends the anecdotes it opened.
+/// The guide quest's finish opens the first anecdotes.
 ///
 /// Their areas unlock at the next login.
 pub(crate) fn on_parent_quest_changed(world: &mut World, event: &ParentQuestStateChanged) {
@@ -246,29 +403,20 @@ pub(crate) fn on_parent_quest_changed(world: &mut World, event: &ParentQuestStat
         return;
     };
 
-    let Some(to) = audience(world, player) else {
-        return;
-    };
-
-    let data = tables(world);
-    let listed = listed_for(world, player, &data);
-    let notify = wire::AnecdoteInfoUpdateNotify {
-        anecdote_info_list: infos(world, player, &listed),
-        ..Default::default()
-    };
-
-    send(world, Recipient::Player(to), notify);
+    draw(world, player);
 }
 
 #[cfg(test)]
 mod tests {
+    use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
+    use open_shen_types::NpcId;
+
     use super::*;
-    use crate::{
-        testing::MAIN,
-        testing::{
-            ANECDOTE, ANECDOTE_AREA, ANECDOTE_GUIDE, Harness, OTHER_ANECDOTE, UID,
-            finish_anecdote_guide, of,
-        },
+    use crate::gate::Gate;
+    use crate::ops::{AcceptSource, QuestOp};
+    use crate::testing::{
+        ANECDOTE, ANECDOTE_AREA, ANECDOTE_GUIDE, HOLDER_QUEST, Harness, MAIN, OTHER_ANECDOTE,
+        RIVAL_ANECDOTE, UID, finish_anecdote_guide, of,
     };
 
     fn anecdote(id: u32, state: AnecdoteState, finish_count: u32) -> wire::AnecdoteInfo {
@@ -280,17 +428,49 @@ mod tests {
         }
     }
 
-    fn row(id: u32, area_id: u32, places: &[u32]) -> AnecdoteRow {
+    fn row(id: u32, places: &[u32]) -> AnecdoteRow {
         AnecdoteRow {
             id,
-            area_id,
+            group_id: id,
             places: places.to_vec(),
+            lead_npc: NpcId(id),
             ..AnecdoteRow::default()
         }
     }
 
-    fn ids(rows: &[&AnecdoteRow]) -> Vec<u32> {
-        rows.iter().map(|row| row.id).collect()
+    /// Always takes the pool's first row, then its last, which moved there.
+    fn picked(first: Option<&AnecdoteRow>, pool: &[AnecdoteRow], count: usize) -> Vec<u32> {
+        let open = pick(first, pool.iter().collect(), count, &mut |_| 0);
+
+        open.into_iter().collect()
+    }
+
+    /// Past the guide quest, its client listening, nothing sent yet.
+    fn listening() -> Harness {
+        let mut harness = Harness::new();
+        finish_anecdote_guide(&mut harness);
+        get_data(&mut harness);
+        harness.sent();
+
+        harness
+    }
+
+    fn reset_day(harness: &mut Harness) {
+        let event = PlayerEvent {
+            uid: UID,
+            player: harness.player,
+            kind: PlayerEventKind::DailyRefresh { boundaries: 1 },
+        };
+
+        crate::on_player_event(&mut harness.world, &event);
+    }
+
+    fn deleted(id: u32, reason: wire::AnecdoteDeleteReason) -> wire::AnecdoteDelNotify {
+        wire::AnecdoteDelNotify {
+            anecdote_id_list: vec![id],
+            reason,
+            ..Default::default()
+        }
     }
 
     fn get_data(harness: &mut Harness) -> wire::AnecdoteGetDataRsp {
@@ -310,35 +490,50 @@ mod tests {
     }
 
     #[test]
-    fn nothing_is_listed_before_the_guide_quest_finishes() {
-        let rows = [row(1, 1, &[]), row(2, 2, &[])];
-
-        let listed = listed(&rows, Guide::Pending, |_| false);
-
-        assert!(listed.is_empty());
-    }
-
-    #[test]
-    fn after_the_guide_quest_every_row_lists_but_one_whose_place_a_step_holds() {
-        let rows = [
-            row(1, 1, &[300404]),
-            row(2, 1, &[]),
-            row(3, 2, &[7, 300406]),
+    fn only_one_of_the_anecdotes_that_conflict_opens() {
+        let same_place = [row(1, &[7]), row(2, &[7, 8])];
+        let same_npc = [
+            row(1, &[]),
+            AnecdoteRow { lead_npc: NpcId(1), ..row(2, &[]) },
+        ];
+        let same_group = [row(1, &[]), AnecdoteRow { group_id: 1, ..row(2, &[]) }];
+        let excluded = [
+            row(1, &[]),
+            AnecdoteRow { excluded: vec![1], ..row(2, &[]) },
         ];
 
-        let listed = listed(&rows, Guide::Finished, |place| place == 300406);
-
-        assert_eq!(ids(&listed), [1, 2]);
+        for rows in [same_place, same_npc, same_group, excluded] {
+            assert_eq!(picked(None, &rows, 2), [1]);
+            assert_eq!(picked(Some(&rows[1]), &rows, 2), [2]);
+        }
     }
 
     #[test]
-    fn only_areas_holding_a_listed_anecdote_unlock_in_table_order() {
-        let areas = [3, 1, 2].map(|area_id| AnecdoteAreaRow { area_id });
-        let rows = [row(1, 2, &[]), row(2, 3, &[]), row(3, 2, &[])];
-        let listed: Vec<&AnecdoteRow> = rows.iter().collect();
+    fn a_day_opens_no_more_anecdotes_than_its_count() {
+        let rows = [row(1, &[]), row(2, &[]), row(3, &[])];
 
-        assert_eq!(unlocked_areas(&areas, &listed), [3, 2]);
-        assert!(unlocked_areas(&areas, &[]).is_empty());
+        assert_eq!(picked(None, &rows, 2), [1, 3]);
+        assert_eq!(picked(None, &rows, 4), [1, 2, 3]);
+    }
+
+    #[test]
+    fn the_day_counts_read_the_refresh_constant() {
+        assert_eq!(day_counts("2:30,3:60,4:10"), [(2, 30), (3, 60), (4, 10)]);
+        assert!(day_counts("").is_empty());
+    }
+
+    #[test]
+    fn an_anecdote_waits_for_the_one_it_follows_and_a_disabled_one_never_opens() {
+        let harness = Harness::new();
+        let held = ExecState {
+            finished_anecdotes: [1].into(),
+            ..ExecState::default()
+        };
+        let can_open = |row| can_open(&harness.world, harness.player, &row, &held);
+
+        assert!(can_open(AnecdoteRow { follows: 1, ..row(2, &[]) }));
+        assert!(!can_open(AnecdoteRow { follows: 3, ..row(2, &[]) }));
+        assert!(!can_open(AnecdoteRow { is_disabled: true, ..row(2, &[]) }));
     }
 
     #[test]
@@ -353,7 +548,7 @@ mod tests {
     }
 
     #[test]
-    fn after_the_guide_quest_the_reply_opens_the_rows_and_unlocks_their_area() {
+    fn after_the_guide_quest_the_reply_opens_an_anecdote_and_unlocks_the_areas() {
         let mut harness = Harness::new();
         finish_anecdote_guide(&mut harness);
 
@@ -361,10 +556,7 @@ mod tests {
 
         assert_eq!(
             rsp.anecdote_info_list,
-            [
-                anecdote(ANECDOTE, AnecdoteState::Open, 0),
-                anecdote(OTHER_ANECDOTE, AnecdoteState::Open, 0)
-            ]
+            [anecdote(ANECDOTE, AnecdoteState::Open, 0)]
         );
         let areas = rsp.anecdote_area_info.unwrap().unlock_area_list;
         assert_eq!(areas, [ANECDOTE_AREA]);
@@ -381,21 +573,14 @@ mod tests {
     }
 
     #[test]
-    fn a_finished_anecdote_reads_finished_once() {
-        let mut harness = Harness::new();
-        finish_anecdote_guide(&mut harness);
-        let (world, player) = (&mut harness.world, harness.player);
-        exec_state(world, player)
-            .finished_anecdotes
-            .insert(ANECDOTE);
+    fn a_finished_anecdote_reads_finished_once_until_the_day_ends() {
+        let mut harness = listening();
+        finish(&mut harness.world, harness.player, ANECDOTE);
 
         let rsp = get_data(&mut harness);
 
-        assert_eq!(
-            rsp.anecdote_info_list[0],
-            anecdote(ANECDOTE, AnecdoteState::Finished, 1)
-        );
-        assert_eq!(rsp.anecdote_info_list[1].state, AnecdoteState::Open.code());
+        let told = anecdote(ANECDOTE, AnecdoteState::Finished, 1);
+        assert_eq!(rsp.anecdote_info_list, [told]);
     }
 
     #[test]
@@ -458,6 +643,7 @@ mod tests {
     #[test]
     fn the_guide_quest_finish_sends_the_anecdotes_it_opened() {
         let mut harness = Harness::new();
+        get_data(&mut harness);
         finish_anecdote_guide(&mut harness);
         harness.sent();
         let event = |main_id| ParentQuestStateChanged {
@@ -471,6 +657,97 @@ mod tests {
         on_parent_quest_changed(&mut harness.world, &event(ANECDOTE_GUIDE));
 
         let sent: Vec<wire::AnecdoteInfoUpdateNotify> = of(&harness.sent());
-        assert_eq!(sent[0].anecdote_info_list.len(), 2);
+        assert_eq!(
+            sent[0].anecdote_info_list,
+            [anecdote(ANECDOTE, AnecdoteState::Open, 0)]
+        );
+    }
+
+    #[test]
+    fn the_daily_reset_opens_the_anecdote_that_follows_a_told_one() {
+        let mut harness = listening();
+        finish(&mut harness.world, harness.player, ANECDOTE);
+        harness.sent();
+
+        reset_day(&mut harness);
+
+        let sent: Vec<wire::AnecdoteInfoUpdateNotify> = of(&harness.sent());
+        assert_eq!(
+            sent[0].anecdote_info_list,
+            [anecdote(OTHER_ANECDOTE, AnecdoteState::Open, 0)]
+        );
+    }
+
+    #[test]
+    fn the_daily_reset_closes_an_untold_anecdote_it_does_not_draw_again() {
+        let mut harness = listening();
+        exec_state(&mut harness.world, harness.player).open_anecdotes = [RIVAL_ANECDOTE].into();
+
+        reset_day(&mut harness);
+
+        let sent = harness.sent();
+        let reason = wire::AnecdoteDeleteReason::CYCLE_REFRESH;
+        assert_eq!(
+            of::<wire::AnecdoteDelNotify>(&sent),
+            [deleted(RIVAL_ANECDOTE, reason)]
+        );
+        let opened: Vec<wire::AnecdoteInfoUpdateNotify> = of(&sent);
+        assert_eq!(
+            opened[0].anecdote_info_list,
+            [anecdote(ANECDOTE, AnecdoteState::Open, 0)]
+        );
+    }
+
+    #[test]
+    fn a_reset_before_the_client_asks_only_shows_in_the_reply() {
+        let mut harness = Harness::new();
+        finish_anecdote_guide(&mut harness);
+
+        reset_day(&mut harness);
+
+        assert!(of::<wire::AnecdoteInfoUpdateNotify>(&harness.sent()).is_empty());
+        let listed = get_data(&mut harness).anecdote_info_list;
+        assert_eq!(listed, [anecdote(ANECDOTE, AnecdoteState::Open, 0)]);
+    }
+
+    #[test]
+    fn a_step_that_takes_an_open_anecdote_s_place_closes_it_for_the_day() {
+        let mut harness = listening();
+
+        harness.push(QuestOp::Accept {
+            quest: HOLDER_QUEST,
+            source: AcceptSource::Gm,
+            gate: Gate::Honour,
+        });
+
+        let reason = wire::AnecdoteDeleteReason::QUEST_OCCUPIED;
+        let sent = harness.sent();
+        assert_eq!(
+            of::<wire::AnecdoteDelNotify>(&sent),
+            [deleted(ANECDOTE, reason)]
+        );
+        reset_day(&mut harness);
+        assert!(get_data(&mut harness).anecdote_info_list.is_empty());
+    }
+
+    #[test]
+    fn two_anecdotes_an_old_save_left_open_become_one() {
+        let mut harness = Harness::new();
+        finish_anecdote_guide(&mut harness);
+        let both = BTreeSet::from([ANECDOTE, OTHER_ANECDOTE]);
+        let mut held = exec_state(&mut harness.world, harness.player);
+        held.finished_anecdotes = both.clone();
+        held.open_anecdotes = both;
+
+        let listed = get_data(&mut harness).anecdote_info_list;
+
+        assert_eq!(
+            listed,
+            [
+                anecdote(ANECDOTE, AnecdoteState::Finished, 1),
+                anecdote(OTHER_ANECDOTE, AnecdoteState::Finished, 1),
+                anecdote(RIVAL_ANECDOTE, AnecdoteState::Open, 0),
+            ]
+        );
     }
 }

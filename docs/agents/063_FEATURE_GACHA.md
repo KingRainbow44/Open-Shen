@@ -860,10 +860,8 @@ title (`A007` to `A0252`, `B001` to `B006` and `C001` for wishes with no type co
 `A0100` on a key has four digits and follows the character's first run, not the row's prefab, and
 every weapon row takes `A021`; each row's key is checked against that table, and `307` and `308`
 take the two titles after Odette's whose colour is their element (`A0250` Anemo, `A0251` Hydro).
-No prefab is known yet for Mitya (most likely titled `A0252`, Electro) or for the five-star
-weapons A Teaspoon of Transcendence, Exaiphanes Blade, Beyond the Chrysalis, Hymn of the
-Maelstrom, Starsealed Edict and The Daybreak Chronicles: none of `A302` to `A308` shows them, so
-they stay off banners until the prefabs after `A308` are opened in the 7.2 client (task below).
+The pack names `A309` to `A318` as well, Mitya on `A313` (title `A0252`, Electro). Which five-star
+weapons the panels `A309`, `A312`, `A315` and `A318` show is not checked against their art.
 Most rows after 3.2 have no four-star up list (no source checked holds one); the overlay README
 lists them.
 
@@ -1080,11 +1078,7 @@ In-game checks live in `docs/CATALOGUE.md` (10.1 Wishes) under the feature each 
 - [x] Banner titles: every row's `titleTextmap` checked against the 7.2 client's
   `ManualTextMapConfigData`, so no title needs server-only data.
 - [x] Vesna's banner: prefab `A307`, her art and Vodyanitsa's four-stars, title `A0250`.
-- [ ] Mitya and the six five-star weapons without a row: in the 7.2 client, open a test row on
-  each prefab from `GachaShowPanel_A309` (and `UI_Tab_GachaShowPanel_A309`) up until one fails to
-  load, note whose art each carries, the four-stars and, on a weapon panel, the two five-stars;
-  then add their rows. Client data, not server-only. Blocked: needs the 7.2 client rendering each
-  panel (FEA-7).
+- [x] Mitya and the weapons without a row: the pack holds rows for `A309` to `A318` (FEA-7).
 - [ ] Four-star up lists of `304` and `305`: name the three four-stars their art shows. Blocked:
   the four-stars show only in the panel art (11-24-2026 12:00:00 entry, FEA-8).
 - [x] Banner rows changeable without a restart: option 3 of "Banner rows at runtime" (human,

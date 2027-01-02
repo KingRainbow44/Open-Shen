@@ -95,7 +95,8 @@ the avatar save part and the avatar login notifies.
 - `mod.rs`: `register`, `AvatarCore`, `AvatarDepots`, `Roster`, `ChooseAvatar`, `by_id`, `by_guid`,
   `by_guid_with_trials` (trial avatars, mirrors and the shooter too), `born_male`, `ids`, `avatars`, `count`, `talent_count`, `choose_avatar`, the burst rank, the
   `Spawned` rebuild of the item summaries, roster, depots, scene info and prop sources, which hides
-  avatars the pack lacks and repeated avatar ids and keeps the shooter out of the roster.
+  avatars the pack lacks and repeated avatar ids, keeps the shooter out of the roster and chooses a
+  Traveler for a save that names none.
 - `obtain.rs`: `obtain`, `ObtainOutcome`, `AddNotify`, `AvatarAddNotify` (a sent one joins a
   current team of three or fewer outside co-op and a quest lock, `is_in_team` set), the initial
   weapon granted and worn, the avatar's profile pictures unlocked, `constellation_item` and
@@ -211,7 +212,7 @@ the avatar save part and the avatar login notifies.
 - `training.rs`: `TrainingPlans`, the Training Guide's level-up plan: the add, set and remove
   handlers, each sending the whole plan, which the burst sends too.
 - `trial.rs`: Official trial avatars: `TrialId`, `TrialGrant` (main and granting sub quest, or
-  `Activity`, reason 13, `MistTrial`, reason 4, `TrialAvatarActivity`, reason 2, `RoleCombat`, reason 0, `CrystalLink`, reason 7, `VintageHunting`, reason 12, `IrodoriMaster`, reason 8, or `InstableSpray`, reason 10, all never saved), `TrialAvatar`, `GrantMode`, `DelNotify`, `trial_avatars`,
+  `Activity`, reason 13, `MistTrial`, reason 4, `TrialAvatarActivity`, reason 2, `ElementTrial`, reason 3, `RoleCombat`, reason 0, `CrystalLink`, reason 7, `VintageHunting`, reason 12, `IrodoriMaster`, reason 8, or `InstableSpray`, reason 10, all never saved), `TrialAvatar`, `GrantMode`, `DelNotify`, `trial_avatars`,
   `grant` (official `setUpTrialAvatarInTeam` without the lock team: a fielded formal avatar of the
   id that the trial does not outweigh stays and nothing is sent, else `AvatarAddNotify`, the temp
   team's `AvatarTeamUpdateNotify`, then it leads), `taken_by_another` (official `addTrialAvatar`'s

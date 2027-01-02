@@ -29,7 +29,8 @@ finish and record notifies, the success, fail and pause events, father and child
   or the gather trigger's count, to the world owner's activities).
 - `mod.rs`: `ChallengeSlots`, `Challenge`, `begin`, `stop`, `pause`, the progress and duration
   calls, `finish`, the 200 ms scene-clock timer, the monster death, monster damage, shield absorb
-  (the attacking monster's own group; its challenge refused while `recompute_damage` is off),
+  (the attacking monster's own group; `counts_absorbs` tells world-combat which hits to work out
+  for it),
   element reaction (the reacting monster's own group), trigger, avatar, frozen and gadget HP
   inputs, a father's end (a still running child flagged `isSuccessWhenNotSettled` settles as a
   success, a best guess), view enters and exits (an effigy or amusement dungeon's

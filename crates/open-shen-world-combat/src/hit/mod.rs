@@ -25,7 +25,7 @@ use crate::hit::recompute::{DamageHooks, server_damage};
 use crate::hp::guard::HpGuards;
 use crate::hp::{HpChange, HpOutcome, HpReason, change_hp};
 use crate::life::kill::{
-    DieRecord, DieRecords, attacker_reason, is_die_invincible, original_player,
+    DieRecord, DieRecords, attacker_reason, is_die_invincible, original_player, top_owner,
 };
 use crate::life::{Life, is_alive};
 use crate::props::FightProps;
@@ -493,7 +493,10 @@ fn queue_hit(
     recompute_damage: bool,
 ) -> InvokeVerdict {
     let about = Some(hit.defender);
-    if recompute_damage && let Some(server) = server_damage(world, attack, &hit) {
+    let server = (recompute_damage || counts_absorbs(world, &hit))
+        .then(|| server_damage(world, attack, &hit))
+        .flatten();
+    if recompute_damage && let Some(server) = server {
         if (server.damage - hit.damage).abs() > 0.01 {
             debug!(
                 "hit from {}: server damage {} for the client's {}",
@@ -510,6 +513,17 @@ fn queue_hit(
     world.resource_mut::<PendingHits>().0.push(hit);
 
     InvokeVerdict::Forward { about }
+}
+
+/// Does a challenge need the absorbs only `server_damage` finds?
+fn counts_absorbs(world: &World, hit: &AcceptedHit) -> bool {
+    let Some(attacker) = hit.attacker else {
+        return false;
+    };
+    let counts = world.resource::<DamageHooks>().counts_absorbs;
+    let attacker = top_owner(world, attacker).unwrap_or(attacker);
+
+    counts.is_some_and(|counts| counts(world, attacker))
 }
 
 /// React system, before `CombatSet::Recalc`: hurts per queued hit in arrival order.
@@ -1250,6 +1264,19 @@ mod tests {
         None
     }
 
+    #[derive(Resource, Default)]
+    struct SiteRuns(u32);
+
+    fn counted_site(
+        world: &mut World,
+        attack: &AttackResult,
+        attacker: Entity,
+    ) -> Option<AttackConfig> {
+        world.resource_mut::<SiteRuns>().0 += 1;
+
+        physical_site(world, attack, attacker)
+    }
+
     /// An avatar of 200 attack against a monster without defense, both level 90.
     fn recompute_hit(attack: AttackFn) -> Hit {
         let mut hit = Hit::new();
@@ -1320,6 +1347,23 @@ mod tests {
         assert_eq!(forwarded.damage, 200.0);
         assert!(!forwarded.is_crit);
         assert_eq!(queued_damage(&hit), [200.0]);
+    }
+
+    #[test]
+    fn a_counted_absorb_runs_the_server_damage_but_applies_the_client_s() {
+        let mut hit = recompute_hit(counted_site);
+        hit.scene.world.init_resource::<SiteRuns>();
+        let attack = physical_attack(&hit);
+
+        hit.route(attack.clone());
+        let uncounted = hit.scene.world.resource::<SiteRuns>().0;
+        hit.scene.world.resource_mut::<DamageHooks>().counts_absorbs = Some(|_, _| true);
+        let (_, forwarded) = hit.route(attack);
+
+        assert_eq!(uncounted, 0);
+        assert_eq!(hit.scene.world.resource::<SiteRuns>().0, 1);
+        assert_eq!(forwarded.damage, 10.0);
+        assert_eq!(queued_damage(&hit), [10.0, 10.0]);
     }
 
     #[test]

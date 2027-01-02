@@ -155,21 +155,11 @@ fn dead_modifiers(world: &World, entity: Entity) -> Vec<DeadModifier> {
         .collect()
 }
 
-fn recompute_on(world: &World) -> bool {
-    world
-        .get_resource::<CombatLimits>()
-        .is_some_and(|limits| limits.recompute_damage)
-}
-
 /// The attack of the hit.
 ///
 /// None keeps the client's number.
 fn attack_site(world: &mut World, attack: &AttackResult, attacker: Entity) -> Option<AttackConfig> {
     let world = &*world;
-    if !recompute_on(world) {
-        return None;
-    }
-
     if attack.hashed_anim_event_id != 0 {
         return anim_event_attack(world, attack, attacker);
     }
@@ -410,10 +400,6 @@ fn kept(attack: &str, reason: &str) -> Option<AttackConfig> {
 
 /// One actor's damage mixins at `hook`, in config order.
 fn run_mixins(world: &mut World, actor: Entity, hook: MixinHook, calc: &mut HitCalc) {
-    if !recompute_on(world) {
-        return;
-    }
-
     let sided = matches!(hook, MixinHook::HittingOther | MixinHook::BeingHit);
     if sided && team_overrides_area_level(world, actor) {
         calc.unresolved = Some("the team's area level override is not modelled");
@@ -829,6 +815,11 @@ fn land(world: &mut World, absorb: PendingAbsorb) {
     let defender = event.defender;
     emit(world, event);
 
+    // Worked out only for the challenge's count, a hit changes no HP.
+    if !world.resource::<CombatLimits>().recompute_damage {
+        return;
+    }
+
     let alive = world
         .get::<Life>(defender)
         .is_some_and(|life| life.state == LifeState::Alive);
@@ -859,6 +850,12 @@ fn absorb(
     let Some(MixinState::Shield { cur, max }) = world.get::<MixinStates>(holder)?.get(slot) else {
         return None;
     };
+    if max == 0.0 {
+        debug!(
+            "{holder}: {} without a known capacity absorbs nothing",
+            mixin.type_name
+        );
+    }
 
     let data = world.resource::<GameData>().0.clone();
     let minus_ratio = prop(world, calc.defender, FightProp::ShieldCostMinusRatio);
@@ -1463,43 +1460,6 @@ mod tests {
     }
 
     #[test]
-    fn s4_kinds_return_at_once_with_recompute_off() {
-        let mut stage = stage();
-        let ability = abilities(
-            &mut stage,
-            vec![modify(MixinKind::ModifyDamage, ratio(&["Normal"], 0.5))],
-            Vec::new(),
-        );
-        stage.harness.world.insert_resource(CombatLimits::default());
-        let hooks = *stage.harness.world.resource::<DamageHooks>();
-        let hit = attack(&stage, ability, SITE);
-        let (avatar, monster) = (stage.avatar, stage.monster);
-        let world = &mut stage.harness.world;
-
-        assert_eq!(hooks.attack.unwrap()(world, &hit, avatar), None);
-        let mut calc = HitCalc {
-            attacker: avatar,
-            defender: monster,
-            element: ElementType::None,
-            anim_event_id: String::new(),
-            attack: AttackConfig {
-                attack_tag: "Normal".to_owned(),
-                ..AttackConfig::default()
-            },
-            clamp: None,
-            client_damage: 0.0,
-            damage: 0.0,
-            force_angle: 0.0,
-            entity_angle: 0.0,
-            unresolved: None,
-        };
-
-        let before = calc.clone();
-        hooks.mixins.unwrap()(world, avatar, MixinHook::HittingOther, &mut calc);
-        assert_eq!(calc, before);
-    }
-
-    #[test]
     fn modify_damage_mixin_changes_the_recomputed_damage() {
         let mut stage = stage();
         let plain = abilities(&mut stage, Vec::new(), Vec::new());
@@ -1849,6 +1809,21 @@ mod tests {
         };
 
         assert_eq!(stage.harness.events::<ShieldAbsorbed>(), [absorbed]);
+    }
+
+    #[test]
+    fn a_hit_worked_out_only_for_its_absorb_counts_it_without_a_heal() {
+        let mut stage = stage();
+        stage.harness.world.insert_resource(CombatLimits::default());
+        let avatar = stage.avatar;
+        let elite = shield_site(MixinKind::EliteShield, shield_params(360.0, 0.1));
+        stage.ability(avatar, vec![(MIXIN, elite)], &[]);
+        wound(&mut stage, avatar, 500.0);
+
+        hit_on(&mut stage, avatar);
+
+        assert_eq!(stage.harness.events::<ShieldAbsorbed>().len(), 1);
+        close(stage.hp(avatar), 500.0);
     }
 
     #[test]

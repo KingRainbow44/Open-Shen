@@ -110,7 +110,7 @@ pub struct Roster(BTreeMap<AvatarId, Entity>);
 /// The born avatar decides a player's gender, and only 10000005 is male.
 const MALE_TRAVELER: AvatarId = AvatarId(10_000_005);
 
-/// Player entity: set once at born and never moved.
+/// Player entity: set once at born, and again on load for a save that lost it.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ChooseAvatar(pub Guid);
 
@@ -274,9 +274,34 @@ fn on_spawned(world: &mut World, player: Entity) {
     }
 
     world.entity_mut(player).insert(roster);
+    restore_choice(world, player);
     shooter::keep_own(world, player, &shooters);
     trial::rebuild_loaded(world, player);
     mirror::rebuild_loaded(world, player);
+}
+
+/// Chooses the first Traveler the player owns if the save names none of theirs.
+///
+/// Without one the client never starts a talk that casts the Traveler.
+fn restore_choice(world: &mut World, player: Entity) {
+    let chosen = choose_avatar(world, player);
+    if chosen.is_some_and(|guid| by_guid(world, player, guid).is_some()) {
+        return;
+    }
+
+    let heroes = &world.resource::<GameData>().0.avatar().hero_entities;
+    let owned = ids(world, player).into_iter();
+    let first = owned
+        .filter(|avatar_id| heroes.contains(*avatar_id))
+        .filter_map(|avatar_id| by_id(world, player, avatar_id))
+        .filter_map(|avatar| world.get::<ObjectGuid>(avatar))
+        .map(|guid| guid.0)
+        .min();
+
+    if let Some(guid) = first {
+        warn!("the save's chosen Traveler {chosen:?} is not the player's, taking {guid}");
+        world.entity_mut(player).insert(ChooseAvatar(guid));
+    }
 }
 
 pub(super) fn open_depots(world: &mut World, avatar: Entity, tables: &AvatarTables) {
@@ -330,7 +355,7 @@ mod tests {
     use open_shen_proto::game::ActionReasonType;
 
     use super::*;
-    use crate::basic::testing::{AETHER, Harness, NOW, OTHER_AVATAR, UID};
+    use crate::basic::testing::{AETHER, Harness, LUMINE, NOW, OTHER_AVATAR, UID};
 
     #[test]
     fn the_burst_rank_matches_the_game_s_avatar_rank() {
@@ -365,6 +390,61 @@ mod tests {
         let kept = by_id(world, restored.player, OTHER_AVATAR).unwrap();
         let guid = world.get::<ObjectGuid>(kept).unwrap().0;
         assert_eq!(guid, Guid::new(UID, 1));
+    }
+
+    #[test]
+    fn a_save_without_a_valid_chosen_traveler_loads_with_its_first_one() {
+        for saved in [None, Some(Guid::new(UID, 99))] {
+            let mut harness = Harness::spawned();
+            let player = harness.player;
+            let reason = ActionReasonType::ADD_AVATAR;
+            for avatar_id in [OTHER_AVATAR, LUMINE, AETHER] {
+                let world = &mut harness.world;
+                obtain(world, player, avatar_id, reason, AddNotify::Skip);
+            }
+
+            if let Some(guid) = saved {
+                harness.world.entity_mut(player).insert(ChooseAvatar(guid));
+            }
+
+            let lumine = by_id(&harness.world, player, LUMINE).unwrap();
+            let lumine_guid = harness.world.get::<ObjectGuid>(lumine).unwrap().0;
+
+            let restored = Harness::restored(&harness.snapshot(), NOW, false);
+            let chosen = choose_avatar(&restored.world, restored.player);
+            assert_eq!(chosen, Some(lumine_guid), "saved as {saved:?}");
+        }
+    }
+
+    #[test]
+    fn a_save_keeps_the_traveler_it_names_as_chosen() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let reason = ActionReasonType::ADD_AVATAR;
+        for avatar_id in [AETHER, LUMINE] {
+            let world = &mut harness.world;
+            obtain(world, player, avatar_id, reason, AddNotify::Skip);
+        }
+
+        let lumine = by_id(&harness.world, player, LUMINE).unwrap();
+        let choice = ChooseAvatar(harness.world.get::<ObjectGuid>(lumine).unwrap().0);
+        harness.world.entity_mut(player).insert(choice);
+
+        let restored = Harness::restored(&harness.snapshot(), NOW, false);
+        let kept = restored.world.get::<ChooseAvatar>(restored.player);
+        assert_eq!(kept, Some(&choice));
+    }
+
+    #[test]
+    fn a_save_without_a_traveler_loads_without_a_chosen_one() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let reason = ActionReasonType::ADD_AVATAR;
+        let world = &mut harness.world;
+        obtain(world, player, OTHER_AVATAR, reason, AddNotify::Skip);
+
+        let restored = Harness::restored(&harness.snapshot(), NOW, false);
+        assert_eq!(choose_avatar(&restored.world, restored.player), None);
     }
 
     #[test]

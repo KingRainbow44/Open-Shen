@@ -1,14 +1,14 @@
-//! Destiny Drawn: a wish on an NPC brings back one of their finished anecdotes.
+//! Destiny Drawn: a wish on an NPC opens one of their anecdotes, a finished one included.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game as wire;
-use open_shen_resources::{AnecdoteRow, AnecdoteRules};
+use open_shen_resources::{AnecdoteRow, AnecdoteRules, ResourcePack};
 use open_shen_types::{NpcId, QuestId, Retcode, UnixMillis};
 use tracing::debug;
 
-use super::{Guide, exec_state_of, guide, send_infos};
+use super::{Guide, can_open, exec_state_of, finish_count, guide, set_open};
 use crate::exec::state::{AnecdoteWish, exec_state};
 use crate::notify::audience;
 use crate::occupancy::{is_npc_held_by, place_holder};
@@ -47,11 +47,12 @@ pub(crate) fn on_can_wish(
 ) -> wire::AnecdoteCanWishRsp {
     let npc = NpcId(req.npc_id);
     let conflict = conflicts(world, ctx.player, npc);
+    let data = tables(world);
 
     wire::AnecdoteCanWishRsp {
         retcode: Retcode::SUCC.0,
         npc_id: req.npc_id,
-        is_wish_available: conflict.is_empty() && has_anecdote(world, npc),
+        is_wish_available: anecdote_of(world, ctx.player, &data, npc).is_some(),
         anecdote_conflict_info: Some(conflict_info(&conflict)),
         ..Default::default()
     }
@@ -90,7 +91,7 @@ pub(crate) fn on_make_wish(
     }
 }
 
-/// Official raises the odds of meeting them; ours has no odds, so the wish always comes true.
+/// Opens an anecdote of the wished NPC, closing those that can't be open beside it.
 fn make(world: &mut World, player: Entity, npc: NpcId) -> Result<(), Retcode> {
     let data = tables(world);
     let rules = data
@@ -106,25 +107,23 @@ fn make(world: &mut World, player: Entity, npc: NpcId) -> Result<(), Retcode> {
     if in_cooldown(held.anecdote_wish, &rules, now) {
         return Err(Retcode::ANECDOTE_WISH_IN_CD);
     }
-    if !has_anecdote(world, npc) || !conflicts(world, player, npc).is_empty() {
-        return Err(Retcode::ANECDOTE_CAN_NOT_WISH_NPC);
-    }
+    let row = anecdote_of(world, player, &data, npc).ok_or(Retcode::ANECDOTE_CAN_NOT_WISH_NPC)?;
+    let rows = &data.quest().anecdotes;
+    let fits = |id: &u32| {
+        rows.get(*id)
+            .is_some_and(|other| !other.conflicts_with(row))
+    };
+    let mut open: BTreeSet<u32> = held.open_anecdotes.into_iter().filter(fits).collect();
+    open.insert(row.id);
 
-    let back = least_seen(data.quest().anecdotes.iter(), npc, |id| {
-        let finished = held.finished_anecdotes.contains(&id);
-        let open = !finished || held.reopened_anecdotes.contains(&id);
-        let repeats = held.anecdote_repeats.get(&id).copied().unwrap_or_default();
-        (!open).then_some(repeats)
-    });
-
-    let mut state = exec_state(world, player);
-    state.anecdote_wish = Some(AnecdoteWish { npc: Some(npc), made_at: now });
-    state.reopened_anecdotes.extend(back);
-
+    exec_state(world, player).anecdote_wish = Some(AnecdoteWish { npc: Some(npc), made_at: now });
     notify(world, player);
-    if let Some(id) = back {
-        send_infos(world, player, &[id]);
-    }
+    set_open(
+        world,
+        player,
+        open,
+        wire::AnecdoteDeleteReason::CYCLE_REFRESH,
+    );
 
     Ok(())
 }
@@ -134,17 +133,21 @@ fn in_cooldown(last: Option<AnecdoteWish>, rules: &AnecdoteRules, now: UnixMilli
     last.is_some_and(|wish| now.0 < wish.made_at.0.saturating_add(cooldown))
 }
 
-/// The NPC's finished anecdote seen the fewest times, `finishes` answering `None` for an open one.
-fn least_seen<'a>(
-    rows: impl IntoIterator<Item = &'a AnecdoteRow>,
+/// The NPC's open anecdote, else the one of theirs seen the fewest times.
+pub(super) fn anecdote_of<'a>(
+    world: &World,
+    player: Entity,
+    data: &'a ResourcePack,
     npc: NpcId,
-    finishes: impl Fn(u32) -> Option<u32>,
-) -> Option<u32> {
-    rows.into_iter()
-        .filter(|row| row.lead_npc == npc)
-        .filter_map(|row| finishes(row.id).map(|count| (count, row.id)))
-        .min()
-        .map(|(_, id)| id)
+) -> Option<&'a AnecdoteRow> {
+    let held = exec_state_of(world, player);
+    let rows = data.quest().anecdotes.iter();
+    let rows = rows.filter(|row| row.lead_npc == npc && can_open(world, player, row, &held));
+
+    rows.min_by_key(|row| {
+        let is_closed = !held.open_anecdotes.contains(&row.id);
+        (is_closed, finish_count(row.id, &held), row.id)
+    })
 }
 
 /// A finished anecdote of the wished NPC makes the wish come true.
@@ -163,12 +166,6 @@ pub(super) fn grant(world: &mut World, player: Entity, id: u32) {
         wish.npc = None;
     }
     notify(world, player);
-}
-
-fn has_anecdote(world: &World, npc: NpcId) -> bool {
-    let data = tables(world);
-    let mut rows = data.quest().anecdotes.iter();
-    rows.any(|row| row.lead_npc == npc)
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -229,10 +226,11 @@ fn conflict_info(blocked: &BTreeMap<QuestId, Held>) -> wire::AnecdoteConflictInf
 mod tests {
     use std::time::Duration;
 
-    use super::super::{AnecdoteState, finish};
+    use super::super::{AnecdoteState, draw, finish, on_get_data};
     use super::*;
     use crate::testing::{
-        ANECDOTE, ANECDOTE_NPC, Harness, OTHER_ANECDOTE, finish_anecdote_guide, of,
+        ANECDOTE, ANECDOTE_NPC, Harness, OTHER_ANECDOTE, RIVAL_ANECDOTE, RIVAL_NPC,
+        finish_anecdote_guide, of,
     };
 
     const COOLDOWN: Duration = Duration::from_secs(48 * 3600);
@@ -240,9 +238,21 @@ mod tests {
     fn open() -> Harness {
         let mut harness = Harness::new();
         finish_anecdote_guide(&mut harness);
+        let ctx = harness.ctx();
+        on_get_data(
+            &mut harness.world,
+            &ctx,
+            wire::AnecdoteGetDataReq::default(),
+        );
         harness.sent();
 
         harness
+    }
+
+    fn tell_both(harness: &mut Harness) {
+        for id in [ANECDOTE, OTHER_ANECDOTE] {
+            finish(&mut harness.world, harness.player, id);
+        }
     }
 
     fn wish(harness: &mut Harness, npc: NpcId) -> Retcode {
@@ -250,6 +260,13 @@ mod tests {
         let req = wire::AnecdoteMakeWishReq { npc_id: npc.0, ..Default::default() };
 
         Retcode(on_make_wish(&mut harness.world, &ctx, req).retcode)
+    }
+
+    fn wait_out_cooldown(harness: &mut Harness) {
+        let now = harness.world.resource::<WallClock>().now();
+        let cooldown = u64::try_from(COOLDOWN.as_millis()).unwrap();
+        let later = UnixMillis(now.0 + cooldown);
+        harness.world.resource_mut::<WallClock>().set(later);
     }
 
     fn state_of(harness: &Harness, id: u32) -> (u32, u32) {
@@ -274,9 +291,8 @@ mod tests {
     #[test]
     fn a_wish_brings_back_a_finished_anecdote_which_then_ends_it() {
         let mut harness = open();
-        for id in [ANECDOTE, OTHER_ANECDOTE] {
-            finish(&mut harness.world, harness.player, id);
-        }
+        tell_both(&mut harness);
+        harness.sent();
 
         let made = wish(&mut harness, ANECDOTE_NPC);
         let brought_back = state_of(&harness, ANECDOTE);
@@ -288,8 +304,10 @@ mod tests {
             state_of(&harness, ANECDOTE),
             (AnecdoteState::Finished.code(), 2)
         );
-        let sent = of::<wire::AnecdoteWishInfoUpdateNotify>(&harness.sent());
-        let wished: Vec<u32> = sent
+        let sent = harness.sent();
+        let forgotten = of::<wire::AnecdoteDelNotify>(&sent);
+        assert_eq!(forgotten[0].anecdote_id_list, [ANECDOTE]);
+        let wished: Vec<u32> = of::<wire::AnecdoteWishInfoUpdateNotify>(&sent)
             .iter()
             .filter_map(|notify| notify.anecdote_wish_info.as_ref())
             .map(|info| info.cur_wished_npc_id)
@@ -298,9 +316,30 @@ mod tests {
     }
 
     #[test]
-    fn a_repeated_anecdote_pays_no_second_stamp() {
+    fn a_wish_opens_the_npc_s_next_anecdote_before_it_brings_one_back() {
         let mut harness = open();
         finish(&mut harness.world, harness.player, ANECDOTE);
+        harness.sent();
+
+        let made = wish(&mut harness, ANECDOTE_NPC);
+
+        assert_eq!(made, Retcode::SUCC);
+        let sent = of::<wire::AnecdoteInfoUpdateNotify>(&harness.sent());
+        let next = &sent[0].anecdote_info_list[0];
+        assert_eq!(
+            (next.id, next.state),
+            (OTHER_ANECDOTE, AnecdoteState::Open.code())
+        );
+        assert_eq!(
+            state_of(&harness, ANECDOTE),
+            (AnecdoteState::Finished.code(), 1)
+        );
+    }
+
+    #[test]
+    fn a_repeated_anecdote_pays_no_second_stamp() {
+        let mut harness = open();
+        tell_both(&mut harness);
         wish(&mut harness, ANECDOTE_NPC);
         harness.sent();
 
@@ -318,10 +357,7 @@ mod tests {
         wish(&mut harness, ANECDOTE_NPC);
 
         let early = wish(&mut harness, ANECDOTE_NPC);
-        let now = harness.world.resource::<WallClock>().now();
-        let cooldown = u64::try_from(COOLDOWN.as_millis()).unwrap();
-        let later = UnixMillis(now.0 + cooldown);
-        harness.world.resource_mut::<WallClock>().set(later);
+        wait_out_cooldown(&mut harness);
         let late = wish(&mut harness, ANECDOTE_NPC);
 
         assert_eq!((early, late), (Retcode::ANECDOTE_WISH_IN_CD, Retcode::SUCC));
@@ -329,20 +365,67 @@ mod tests {
 
     #[test]
     fn the_wish_goes_to_the_anecdote_seen_the_fewest_times() {
-        let row = |id, npc| AnecdoteRow { id, lead_npc: npc, ..AnecdoteRow::default() };
-        let rows = [
-            row(1, NpcId(7)),
-            row(2, NpcId(7)),
-            row(3, NpcId(7)),
-            row(4, NpcId(8)),
-        ];
-        let finishes = |id| match id {
-            1 => Some(2),
-            2 => None,
-            _ => Some(0),
-        };
+        let mut harness = open();
+        tell_both(&mut harness);
+        let mut held = exec_state(&mut harness.world, harness.player);
+        held.anecdote_repeats.insert(ANECDOTE, 1);
 
-        assert_eq!(least_seen(&rows, NpcId(7), finishes), Some(3));
-        assert_eq!(least_seen(&rows, NpcId(9), finishes), None);
+        wish(&mut harness, ANECDOTE_NPC);
+
+        let (state, _) = state_of(&harness, OTHER_ANECDOTE);
+        assert_eq!(state, AnecdoteState::Open.code());
+    }
+
+    #[test]
+    fn a_wish_closes_another_npc_s_anecdote_in_its_way() {
+        let mut harness = open();
+        tell_both(&mut harness);
+        wish(&mut harness, ANECDOTE_NPC);
+        wait_out_cooldown(&mut harness);
+        harness.sent();
+
+        let made = wish(&mut harness, RIVAL_NPC);
+
+        assert_eq!(made, Retcode::SUCC);
+        let sent = harness.sent();
+        let closed = of::<wire::AnecdoteDelNotify>(&sent);
+        assert_eq!(closed[0].anecdote_id_list, [ANECDOTE]);
+        let updates = of::<wire::AnecdoteInfoUpdateNotify>(&sent);
+        let infos = updates[0].anecdote_info_list.iter();
+        let states: Vec<(u32, u32)> = infos.map(|info| (info.id, info.state)).collect();
+        assert_eq!(
+            states,
+            [
+                (ANECDOTE, AnecdoteState::Finished.code()),
+                (RIVAL_ANECDOTE, AnecdoteState::Open.code())
+            ]
+        );
+    }
+
+    #[test]
+    fn a_wish_on_an_npc_whose_anecdote_must_wait_is_refused_without_a_cooldown() {
+        let mut harness = open();
+        let ctx = harness.ctx();
+        let req = wire::AnecdoteCanWishReq { npc_id: RIVAL_NPC.0, ..Default::default() };
+
+        let can_wish = on_can_wish(&mut harness.world, &ctx, req).is_wish_available;
+        let refused = wish(&mut harness, RIVAL_NPC);
+        let made = wish(&mut harness, ANECDOTE_NPC);
+
+        assert!(!can_wish);
+        assert_eq!(refused, Retcode::ANECDOTE_CAN_NOT_WISH_NPC);
+        assert_eq!(made, Retcode::SUCC);
+    }
+
+    #[test]
+    fn a_wished_anecdote_stays_open_past_the_daily_reset() {
+        let mut harness = open();
+        tell_both(&mut harness);
+        wish(&mut harness, ANECDOTE_NPC);
+
+        draw(&mut harness.world, harness.player);
+
+        let (state, _) = state_of(&harness, ANECDOTE);
+        assert_eq!(state, AnecdoteState::Open.code());
     }
 }

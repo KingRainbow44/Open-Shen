@@ -863,11 +863,12 @@ mod tests {
         Some((harness, unit))
     }
 
-    /// The gadget's `ability` instance and the local id of its `ChangeGadgetState` to 201.
+    /// The gadget's `ability` instance and the local id of its `ChangeGadgetState` to `to`.
     fn widget_state_site(
         harness: &Harness,
         unit: Entity,
         ability: &str,
+        to: u32,
     ) -> (InstancedAbilityId, i32) {
         let abilities = harness.world.get::<Abilities>(unit).unwrap();
         let instance = abilities
@@ -880,12 +881,12 @@ mod tests {
             .iter()
             .find_map(|(local_id, site)| match site {
                 Site::Action(ConfigAction {
-                    params: ActionParams::GadgetState(GadgetStateParams { state: 201, .. }),
+                    params: ActionParams::GadgetState(GadgetStateParams { state, .. }),
                     ..
-                }) => Some(local_id),
+                }) if *state == to => Some(local_id),
                 _ => None,
             })
-            .expect("the widget mixin changes the state to 201");
+            .expect("the widget mixin changes the state");
 
         (instance.id, local_id)
     }
@@ -915,9 +916,10 @@ mod tests {
         }
     }
 
-    fn touch(gadget_id: u32, state: u32, ability: &str) -> Option<(Harness, Entity)> {
-        let (mut harness, unit) = widget_harness(gadget_id, state)?;
-        let (ability, local_id) = widget_state_site(&harness, unit, ability);
+    /// The gadget placed in state `from`, after its client runs the change of `ability` to `to`.
+    fn touch(gadget_id: u32, ability: &str, from: u32, to: u32) -> Option<(Harness, Entity)> {
+        let (mut harness, unit) = widget_harness(gadget_id, from)?;
+        let (ability, local_id) = widget_state_site(&harness, unit, ability, to);
         let unit_id = harness.entity_id(unit).raw();
         let invokes = vec![widget_invoke(unit_id, ability, local_id)];
         let notify = AbilityInvocationsNotify { invokes, ..AbilityInvocationsNotify::default() };
@@ -930,7 +932,7 @@ mod tests {
     #[test]
     fn the_phlogiston_unit_widget_invoke_turns_it_to_201_and_raises_the_group_event_on_the_pack() {
         let ability = "SceneObj_Area_Nt_Property_Prop_PhlogistonBaseUnit";
-        let Some((mut harness, unit)) = touch(70_331_102, 202, ability) else {
+        let Some((mut harness, unit)) = touch(70_331_102, ability, 202, 201) else {
             return;
         };
 
@@ -941,11 +943,24 @@ mod tests {
     #[test]
     fn the_fairy_lamp_hook_widget_invoke_turns_it_to_201_and_raises_the_group_event_on_the_pack() {
         let ability = "SceneObj_Area_Zd_Property_Ani_Prop_FairyLamp_HangingPoint_01";
-        let Some((mut harness, unit)) = touch(73_154_190, 0, ability) else {
+        let Some((mut harness, unit)) = touch(73_154_190, ability, 0, 201) else {
             return;
         };
 
         assert_eq!(gadget_state(&harness.world, unit), Some(201));
         assert_eq!(harness.log(), ["7 201 6001 0"]);
+    }
+
+    #[test]
+    fn the_moon_ship_chair_turns_it_to_901_on_sitting_and_201_on_standing_on_the_pack() {
+        let ability = "SceneObj_Area_NK_Property_Prop_MoonShip_01_Ability";
+        for (from, to) in [(201, 901), (901, 201)] {
+            let Some((mut harness, unit)) = touch(73_112_062, ability, from, to) else {
+                return;
+            };
+
+            assert_eq!(gadget_state(&harness.world, unit), Some(to));
+            assert_eq!(harness.log(), [format!("7 {to} 6001 {from}")]);
+        }
     }
 }

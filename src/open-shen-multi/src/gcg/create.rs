@@ -358,7 +358,7 @@ fn preset_opening(game: &GcgGameRow) -> Option<usize> {
     Some(slot as usize)
 }
 
-/// A card the engine cannot run yet is left out, so its game still starts.
+/// Skips a card the engine can't run yet, so it alone never refuses the game.
 fn starting_supports(ids: &[u32], catalog: &CardCatalog) -> Vec<StartingCard> {
     ids.iter()
         .map(|id| StartingCard { id: CardId(*id), slot: None })

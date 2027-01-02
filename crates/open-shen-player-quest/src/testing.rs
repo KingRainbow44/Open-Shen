@@ -426,11 +426,15 @@ pub(crate) const ABYSS_LEVEL: u32 = 10;
 /// The region `ABYSS_REGION_QUEST` waits on, named by `ABYSS_LEVEL`'s row.
 pub(crate) const ABYSS_REGION: u32 = 20238015;
 const ABYSS_MAIN: MainQuestId = MainQuestId(986);
-/// 7.2's first two `AnecdoteExcelConfigData` rows, in area 1.
+/// 7.2's first two `AnecdoteExcelConfigData` rows, in area 1, the first standing on `HELD_PLACE`.
 pub(crate) const ANECDOTE: u32 = 100001;
+/// Follows `ANECDOTE`.
 pub(crate) const OTHER_ANECDOTE: u32 = 100002;
 /// Whom both are listed under.
 pub(crate) const ANECDOTE_NPC: NpcId = NpcId(9801);
+/// Follows `OTHER_ANECDOTE`, and can't be open beside `ANECDOTE`.
+pub(crate) const RIVAL_ANECDOTE: u32 = 100003;
+pub(crate) const RIVAL_NPC: NpcId = NpcId(9802);
 pub(crate) const ANECDOTE_AREA: u32 = 1;
 /// 7.2's `ANECDOTE_GUIDE_PARENT_QUEST_ID`, which no test main finishes.
 pub(crate) const ANECDOTE_GUIDE: MainQuestId = MainQuestId(72738);
@@ -1432,13 +1436,29 @@ pub(crate) fn test_tables() -> QuestTables {
     tables.abyss_war_levels = Table::from_rows("abyss war levels", levels).unwrap();
     tables.checks = Table::from_rows("checks", test_checks()).unwrap();
     tables.check_bonuses = Table::from_rows("check bonuses", test_check_bonuses()).unwrap();
-    let anecdotes = [ANECDOTE, OTHER_ANECDOTE].map(|id| AnecdoteRow {
+    let anecdote = |id, lead_npc: NpcId| AnecdoteRow {
         id,
         area_id: ANECDOTE_AREA,
-        places: Vec::new(),
-        lead_npc: ANECDOTE_NPC,
-        npcs: vec![ANECDOTE_NPC],
-    });
+        group_id: lead_npc.0,
+        lead_npc,
+        npcs: vec![lead_npc],
+        ..AnecdoteRow::default()
+    };
+    let anecdotes = [
+        AnecdoteRow {
+            places: vec![HELD_PLACE],
+            ..anecdote(ANECDOTE, ANECDOTE_NPC)
+        },
+        AnecdoteRow {
+            follows: ANECDOTE,
+            ..anecdote(OTHER_ANECDOTE, ANECDOTE_NPC)
+        },
+        AnecdoteRow {
+            follows: OTHER_ANECDOTE,
+            excluded: vec![ANECDOTE],
+            ..anecdote(RIVAL_ANECDOTE, RIVAL_NPC)
+        },
+    ];
 
     tables.anecdotes = Table::from_rows("anecdotes", anecdotes.into()).unwrap();
     let area = AnecdoteAreaRow { area_id: ANECDOTE_AREA };

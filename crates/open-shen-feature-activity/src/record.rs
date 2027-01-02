@@ -9,7 +9,7 @@ use tracing::warn;
 
 use crate::ids::{ActivityCondId, ActivityId, ActivityScheduleId};
 
-/// The client names index 0 and 1; the cap keeps a forged index from growing the save.
+/// Keeps a forged index from growing the save: the client only has ten marks.
 const MAX_VIEW_MARKS: usize = 16;
 
 #[derive(Component, Clone, Debug, Default, PartialEq)]
@@ -112,7 +112,7 @@ impl ActivityRecord {
 
     /// Adds the bits of `mark` to the entry at `index`.
     ///
-    /// False for an index past `MAX_VIEW_MARKS`.
+    /// False from index `MAX_VIEW_MARKS` on.
     pub(crate) fn add_view_mark(&mut self, index: u32, mark: u64) -> bool {
         let index = usize::try_from(index).unwrap_or(usize::MAX);
         if index >= MAX_VIEW_MARKS {

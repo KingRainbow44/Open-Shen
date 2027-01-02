@@ -39,6 +39,8 @@ pub enum TrialGrant {
     MistTrial,
     /// The trial avatar activity dungeon's lending, never saved and recalled on leaving it.
     TrialAvatarActivity,
+    /// An element trial dungeon's lending, never saved and recalled on leaving it.
+    ElementTrial,
     /// An Imaginarium Theater act's guest, never saved and recalled on leaving the act.
     RoleCombat,
     /// The crystal link dungeon's lending, never saved and recalled on leaving the dungeon.
@@ -59,6 +61,7 @@ impl TrialGrant {
     const BY_ACTIVITY: u32 = 13;
     const BY_MIST_TRIAL: u32 = 4;
     const BY_TRIAL_AVATAR_ACTIVITY: u32 = 2;
+    const BY_ELEMENT_TRIAL: u32 = 3;
     /// Not recovered from the 7.2 client, so the Theater's guests claim no reason.
     const BY_ROLE_COMBAT: u32 = 0;
     /// The reason the crystal link activity writes.
@@ -79,6 +82,7 @@ impl TrialGrant {
             Self::Activity => (Self::BY_ACTIVITY, 0),
             Self::MistTrial => (Self::BY_MIST_TRIAL, 0),
             Self::TrialAvatarActivity => (Self::BY_TRIAL_AVATAR_ACTIVITY, 0),
+            Self::ElementTrial => (Self::BY_ELEMENT_TRIAL, 0),
             Self::RoleCombat => (Self::BY_ROLE_COMBAT, 0),
             Self::CrystalLink => (Self::BY_CRYSTAL_LINK, 0),
             Self::VintageHunting => (Self::BY_VINTAGE_HUNTING, 0),
@@ -101,6 +105,7 @@ impl TrialGrant {
             Self::Activity
             | Self::MistTrial
             | Self::TrialAvatarActivity
+            | Self::ElementTrial
             | Self::RoleCombat
             | Self::CrystalLink
             | Self::VintageHunting
@@ -1661,6 +1666,31 @@ mod tests {
         let info = avatar_info(&harness.world, avatar).unwrap();
         let record = info.trial_avatar_info.unwrap().grant_record.unwrap();
         assert_eq!((record.grant_reason, record.from_parent_quest_id), (2, 0));
+        let envelope = harness.snapshot();
+        let bin = AvatarCompBin::decode(&envelope.components[AVATARS.tag].data).unwrap();
+        assert!(bin.trials.is_empty());
+    }
+
+    #[test]
+    fn an_element_trial_grant_is_reason_3_and_never_saved() {
+        let mut harness = Harness::spawned();
+        born(&mut harness);
+        let player = harness.player;
+        let grant_reason = TrialGrant::ElementTrial;
+        let lent = grant(
+            &mut harness.world,
+            player,
+            TRIAL,
+            grant_reason,
+            GrantMode::Force,
+        );
+        let guid = lent.unwrap().unwrap();
+        harness.settle();
+
+        let avatar = by_guid(&harness.world, player, guid).unwrap();
+        let info = avatar_info(&harness.world, avatar).unwrap();
+        let record = info.trial_avatar_info.unwrap().grant_record.unwrap();
+        assert_eq!((record.grant_reason, record.from_parent_quest_id), (3, 0));
         let envelope = harness.snapshot();
         let bin = AvatarCompBin::decode(&envelope.components[AVATARS.tag].data).unwrap();
         assert!(bin.trials.is_empty());

@@ -7175,6 +7175,17 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   account progress, settle them. Agent fallbacks built in the same change: nothing before 72738 is
   finished, then every row whose places no started step holds (`QuestOccupied` read as a filter),
   the areas of the listed rows unlocked.
+- [12-31-2026] `s27-tales`: the daily refresh is known in outline. At the reset official takes the
+  untold anecdotes back (`AnecdoteDelNotify` `CYCLE_REFRESH`) and mostly opens one to three others; a
+  quest step that needs the place of an open one takes it away at once (`QUEST_OCCUPIED`), and a told
+  one is deleted (`REPEAT_ACCEPT`) before it opens again. Two open ones share no group
+  (`BKKEKBHNMAM`), lead NPC (`PGAPDBFFKAA`) or place, and neither lists the other (`JIOELEABOCH`).
+  `COFJMMANOEA` names the one told before; `FEONHPFBAKO` is read the same way (inferred). A row with
+  `HFABDGALPNB` set has a story but no talk and never opens. The server draws by these rules, as many
+  as slot 2 of `CONST_VALUE_ANECDOTE_REFRESH_PARAM` weighs (`2:30,3:60,4:10`), every fitting one as
+  likely (agent fallback). Still missing: the odds, which favour the newest areas, when areas 7 and 8
+  unlock, what opens an `ANECDOTE_TYPE_INSTANT_REFRESH` one during the day (ours draws them with the
+  rest), how a wish raises the odds, and the constant's other slots.
 
 ### Quest check rolls
 
@@ -7207,8 +7218,8 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   each side starts with on its field, official `initGround`) and `initOnstageCharacterIndex` and
   `enemyInitOnstageCharacterIndex` (a side's active character set at the start, 1-based, which
   takes that side out of the opening character choice). Neither the 3.4 nor the 7.2 client rows
-  carry them; today every game starts with empty fields and both sides choose their character.
-  The guide games 30101 to 30105 are the likeliest users.
+  carry them; a game starts with empty fields and both sides choose their character unless the
+  pack infers otherwise (dated lines below). The guide games 30101 to 30105 are the likeliest users.
 - **Why server-side:** server-only columns of the game row; the client only sees their effect on
   the opening board.
 - **Packets:** `GCGAskDuelRsp` (down, 27205) and the first `GCGMessagePackNotify` packs of a
@@ -7224,11 +7235,11 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   the client's tutorial scripts (`BinOutput/GCG/Gcg_Guide`), whose steps skip the opening choice and
   start on one character's skill: 30102 is 2 (Kaeya), 30104 is 1 (Diluc). The pack carries both as
   `initOnstageCharacterIndex`. The enemy's index and the starting field cards are still missing.
-- `[12-28-2026]` `fix/gcg-starting-field`: starting Support Cards and Talents are inferred for 189
-  levels from the "Special Rule" text in each level row's `levelDecTextMapHash` (GCG-116). Still
-  missing: the rule cards behind weather, starting Energy, Mutation Stone, Withering Corrosion and
-  the like (ids 421001 to 423085), which no text links to a level by id and which have no skill
-  script, and the preset "Surprise Deck" lists.
+- `[12-28-2026]` `fix/gcg-starting-field`: starting Support Cards and Talents are inferred for 209
+  levels (208 in 7.2.0) from the text in each level row's `levelDecTextMapHash` (GCG-116). Still
+  missing: the skill scripts of the rule cards (ids 421001 to 423085), of which the texts name seven
+  by a unique name (421013, 422002, 422012, 422070, 422072, 423005, 423012); which card stands for
+  weather, starting Energy and Withering Corrosion; and the preset "Surprise Deck" lists.
 
 ### GCG tutorial dice
 
@@ -7477,3 +7488,17 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   wingdrop to its place; `is_unlocked` turning true right after an event names the event.
 - **Recoverable:** full.
 - **Recorded:** `[12-25-2026]` plan 102 (FEA-436).
+
+### Weather area shapes
+
+- **Plans:** `039_WORLD_SCENE_CORE.md` (`open-shen-world-scene` `weather/mod.rs`, `weather_area_at`).
+- **Missing:** `Scripts/Scene/<N>/scene<N>_weather_areas.json`, the outline of each weather area on the ground,
+  for most scenes newer than 3.4. The quests open and close areas of scenes 20238, 20321, 20343, 20348, 20374 and 20385,
+  none of which has the file, so a player there stands in no weather area and the sky never changes.
+- **Why server-side:** the server alone looks up which area a player is in and tells the client.
+- **Packets:** `SceneAreaWeatherNotify` (down), sent each time the player's area changes: the weather area, its
+  gadget and its climate. `EntityMoveInfo` and `PlayerEnterSceneNotify` give where the player was then.
+- **Derivation:** the places a player stood in between two notifies lie in the first one's area. The outline of
+  those places over many players is the area's shape, and an area a quest opens counts only from there on.
+- **Recoverable:** partial: an edge nobody crossed stays a guess.
+- **Recorded:** `[01-02-2027]` plan 059 (QST-73).

@@ -13,6 +13,8 @@ pub struct AnecdoteRow {
     pub id: u32,
     #[serde(alias = "KGJDBEKMDEE")]
     pub area_id: u32,
+    #[serde(alias = "BKKEKBHNMAM", alias = "AJDBMCBGJKA")]
+    pub group_id: u32,
     /// `QuestPlaceConfigData` places, not quests: a started step holding one blocks the anecdote.
     #[serde(alias = "FPGHOMOHHKF")]
     pub places: Vec<u32>,
@@ -21,6 +23,33 @@ pub struct AnecdoteRow {
     pub lead_npc: NpcId,
     #[serde(alias = "GFNPFMJFEGA")]
     pub npcs: Vec<NpcId>,
+    /// Anecdotes that can't be open beside it.
+    #[serde(alias = "JIOELEABOCH", alias = "LPDDEKNAIDA")]
+    pub excluded: Vec<u32>,
+    /// The anecdote told before this one, 0 for none.
+    #[serde(
+        alias = "COFJMMANOEA",
+        alias = "FEONHPFBAKO",
+        alias = "FFGJCDDBIDO",
+        alias = "KLBMDGKIPGN"
+    )]
+    pub follows: u32,
+    /// Its story stands, but no talk belongs to it.
+    #[serde(alias = "HFABDGALPNB", alias = "KBPAKNNNMAN")]
+    pub is_disabled: bool,
+}
+
+impl AnecdoteRow {
+    /// Can't the two be open at once?
+    ///
+    /// When one opens, the client ends a told one still standing by the same rule.
+    pub fn conflicts_with(&self, other: &Self) -> bool {
+        self.group_id == other.group_id
+            || self.lead_npc == other.lead_npc
+            || self.excluded.contains(&other.id)
+            || other.excluded.contains(&self.id)
+            || self.places.iter().any(|place| other.places.contains(place))
+    }
 }
 
 impl Row for AnecdoteRow {
@@ -105,6 +134,22 @@ mod tests {
         assert_eq!(row.places, [30040784, 307, 300404, 300406]);
         assert_eq!(row.lead_npc, NpcId(1521));
         assert_eq!(row.npcs, [NpcId(1521), NpcId(9878)]);
+    }
+
+    #[test]
+    fn the_rows_of_7_2_and_7_3_both_name_the_anecdotes_they_depend_on() {
+        let v72 = r#"{"BKKEKBHNMAM": 1001, "EPKOBMEGGPJ": 100103, "HFABDGALPNB": true,
+            "JIOELEABOCH": [101501, 101502], "COFJMMANOEA": 100102}"#;
+        let v73 = r#"{"AJDBMCBGJKA": 1001, "EPKOBMEGGPJ": 100103, "KBPAKNNNMAN": true,
+            "LPDDEKNAIDA": [101501, 101502], "FFGJCDDBIDO": 100102}"#;
+
+        for row in [v72, v73] {
+            let row: AnecdoteRow = serde_json::from_str(row).unwrap();
+
+            assert_eq!((row.group_id, row.is_disabled), (1001, true));
+            assert_eq!(row.excluded, [101_501, 101_502]);
+            assert_eq!(row.follows, 100_102);
+        }
     }
 
     #[test]

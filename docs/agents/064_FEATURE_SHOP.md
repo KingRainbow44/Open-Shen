@@ -164,8 +164,10 @@ Rules, from `ShopGoodsExcelConfigData` fields:
   other goods of the sheet for `_SHEET_REST`, whatever its shop; none never holds.
   `ShopGoods.pre_goods_id_list` carries them ascending, but a `_SPECIFY` goods sends its scalar
   `preconditionParam` (official `fillPreGoodsIdList`, `shown_pre_goods_ids`).
-  Every other precondition (card game level 988 rows, the rest under 40 each) reads another
-  leaf and hides the goods until a read for it exists.
+  `SHOP_PRECONDITION_GCG_LEVEL` (the card shop) holds once the Invokation level reaches slot 0 of
+  `preconditionParamList`, read through `CondKind::GcgLevel`; a blank or garbled slot never holds.
+  Every other precondition (under 40 goods each) reads another leaf and hides the goods until a
+  read for it exists.
 - `bought` counts only if `period_start(cycle, last_buy) == period_start(cycle, now)`, so a cycle
   boundary resets it without a timer. `RefreshCycle::None` never resets. A purchase in a later
   cycle than now's, which only a clock rewind leaves, also counts: it holds through its own cycle

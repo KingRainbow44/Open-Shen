@@ -200,8 +200,8 @@ message ExecStateBin {
   map<uint32, string> misc_names = 13;
   uint32 anecdote_rewards_taken = 14;
   AnecdoteWishBin anecdote_wish = 15;
-  // Finished ones a wish brought back.
-  repeated uint32 reopened_anecdotes = 16;
+  // A finished one is among them once a wish brought it back.
+  repeated uint32 open_anecdotes = 16;
   // An anecdote to its finishes after the first, which paid no stamp.
   map<uint32, uint32> anecdote_repeats = 17;
   // An answered `QuestEventsGivingConfigData` row to the entry that answered it.
@@ -214,6 +214,8 @@ message ExecStateBin {
   uint64 moon_blessing_until_ms = 21;
   // Scenes closed to co-op until a quest opened them.
   repeated uint32 co_op_scenes = 22;
+  // False in a save from before anecdotes were drawn.
+  bool anecdotes_drawn = 23;
 }
 
 message AnecdoteWishBin {

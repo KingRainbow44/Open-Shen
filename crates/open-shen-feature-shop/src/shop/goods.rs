@@ -255,7 +255,7 @@ fn precondition_holds(row: &ShopGoodsRow, cx: &GoodsCtx) -> Option<bool> {
         .map_or("", String::as_str);
     let quests = || list.split(',').map(|id| id.trim().parse().map(QuestId));
     let finished = |quest: Result<QuestId, _>| quest.is_ok_and(cx.quest_finished);
-    let gcg_level = || list.trim().parse().is_ok_and(cx.gcg_level_reached);
+    let level_reached = || list.trim().parse().is_ok_and(cx.gcg_level_reached);
     let region_done = || list.trim().parse().is_ok_and(cx.treasure_hunt_region_done);
     match row.precondition {
         ShopPrecondition::None => Some(true),
@@ -263,7 +263,7 @@ fn precondition_holds(row: &ShopGoodsRow, cx: &GoodsCtx) -> Option<bool> {
         ShopPrecondition::QuestFinishAll => Some(quests().all(finished)),
         ShopPrecondition::QuestFinishAny => Some(quests().any(finished)),
         ShopPrecondition::HomeLevel => Some(cx.home_level >= row.precondition_param),
-        ShopPrecondition::GcgLevel => Some(gcg_level()),
+        ShopPrecondition::GcgLevel => Some(level_reached()),
         ShopPrecondition::DoneTreasureHuntV4Region => Some(region_done()),
         ShopPrecondition::Specify | ShopPrecondition::Rest | ShopPrecondition::SheetRest => {
             Some(cx.pre_goods_bought_out)

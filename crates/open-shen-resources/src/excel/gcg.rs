@@ -583,7 +583,9 @@ pub struct GcgGameRow {
     pub init_card_list: Vec<u32>,
     /// The enemy's Support Zone at the start.
     pub init_enemy_card_list: Vec<u32>,
-    /// Not official: the pack's Talents the enemy's characters start with.
+    /// The Talents the enemy's characters start with.
+    ///
+    /// Our pack's own column, official has none.
     pub init_enemy_talent_list: Vec<GcgStartingTalentRow>,
 }
 

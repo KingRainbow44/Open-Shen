@@ -144,7 +144,7 @@ Shared components the module writes (020): `Avatar { avatar_id }`, `AvatarSceneI
 On the player entity: `Wardrobe` (owned costumes, wings, trace effects and weapon skins),
 `ChooseAvatar(Guid)` (the official `choose_avatar_guid`: the born avatar, set once by 054's
 `set_born_data` and never moved, as official `setChooseAvatarGuid` is called only from
-`setBornAvatar`), and the runtime `Roster` index (`AvatarId -> Entity`, formal avatars whose id
+`setBornAvatar`; a save that names no Traveler the player owns gets the first one on load), and the runtime `Roster` index (`AvatarId -> Entity`, formal avatars whose id
 the pack knows), read through:
 
 ```rust
