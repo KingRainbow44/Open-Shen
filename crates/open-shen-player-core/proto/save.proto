@@ -36,6 +36,10 @@ message BasicCompBin {
   uint32 chat_block_end_time = 21;
   // Never cleared once set.
   bool login_on_birthday = 22;
+  // One bit per red point the client marked as seen, 32 to a word.
+  repeated uint32 seen_red_point_words = 23;
+  // The client version that last marked one.
+  string seen_red_point_version = 24;
 }
 
 message ContentAuditBin {

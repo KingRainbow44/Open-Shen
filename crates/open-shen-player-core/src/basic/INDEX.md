@@ -29,7 +29,7 @@ daily reset, registration time, guids, born data, the login burst and the save e
   `summary` and `ProfileSummary`, `LoginPlatform` (the login's platform type, which the game
   writes), and `ChatBlock` (the chat ban's end, saved, with `until`).
 - `notify.rs`: `notify_all`, the basic login burst, with `RegionId`, the taken level rewards and
-  official `isFirstLoginToday` from the login times.
+  official `isFirstLoginToday` from the login times, then the seen red points.
 - `open_state.rs`: `OpenStateId`, `OpenStates` (`is_set` at any value), `OpenStateRules`, `set`
   (one-entry change notify, an unset `defaultState` row read as open, so closing it is sent),
   `set_on_login` (stored only, no notify or event), `set_many` (stored silently, one update notify of every stored state, as official GM), `reset` (closed states stored at 0), `recheck`, `recheck_all`, the cond kind mapping and `SetOpenStateReq`.
@@ -57,6 +57,8 @@ daily reset, registration time, guids, born data, the login burst and the save e
   props from the item stacks, debt props from `CurrencyDebt`), `all_props`, `is_open`, `add_stamina_limit`, `queue_currency_notify`,
   the batched `PlayerPropNotify` react system and its per-player flush, and `SetPlayerPropReq`
   (co-op permission and the spring props only).
+- `red_point.rs`: `SeenRedPoints`, the red points the client marked as seen with its version, kept
+  as sent: its login `notify`, empty too, and `MarkSeenRedPointReq`.
 - `resin.rs`: `ResinRecord`, `ResinRules`, the pure `regen` (a deadline over one regen ahead,
   left by a clock since set back, waits one regen from now), `on_clock_rewound` (every player's
   deadline capped, rescheduled and resent on `WallClockRewound`), `on_changed` and `send_change`

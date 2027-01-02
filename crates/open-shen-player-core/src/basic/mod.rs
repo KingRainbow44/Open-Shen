@@ -10,6 +10,7 @@ pub mod open_state;
 mod persist;
 pub mod profile;
 pub mod props;
+mod red_point;
 pub mod resin;
 #[cfg(test)]
 pub(crate) mod testing;
@@ -96,6 +97,7 @@ pub(crate) fn register(registrar: &mut Registrar) {
     registrar.on_notify::<ClientLockGameTimeNotify>(time::on_client_lock_game_time);
     registrar.on_request(level::on_adjust_world_level);
     registrar.on_request(level::on_take_level_reward);
+    registrar.on_request(red_point::on_mark_seen);
     registrar.on_request(resin::on_buy_resin);
     registrar.on_request(video::on_get_streaming_url);
     registrar.on_event::<PlayerEvent>(resin::on_player_event);
