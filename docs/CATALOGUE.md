@@ -8394,7 +8394,7 @@ Crates: world-play (`gallery/*.rs`, `gallery/kinds/*.rs`), script-world-play (`g
   - [ ] **In-game:** start the client afresh and play 601303 as its first gallery, on a pack whose group 220293001 starts
     gallery 85803 and sends its state; in each of the four acts the gun
     shoots, the health bar shows and falls with a hit, and after the act the talk goes on.
-  - [ ] **In-game:** the same, but reconnect in the second act; the fight starts over and the gun shoots again.
+  - [x] **In-game:** the same, but reconnect in the second act; the fight starts over and the gun shoots again.
 - [x] **WLD-344** The Stage A score notifies (balloon, fall, flower, bullet, broken floor): the
   server sends them on the base schema; the 7.2 client has no command for them.
   - see also: WLD-335, WLD-336, WLD-337, WLD-338, PRO-184
@@ -10615,7 +10615,7 @@ Crates: world-dungeon (`settle/mod.rs`), game seam (`dungeon/mod.rs` settle rout
   - [x] **In-game:** play that game to its end; the result page shows the score, and the gate trace's
     `DungeonSettleNotify` carries result 1. The quit button puts the player back in scene 20303 near
     (1669, 228, 9498), 602703 still runs and the talk 602724 is offered.
-  - [ ] **In-game:** press Escape in the middle of a game and pick "Retry"; a new game opens with a full clock and no
+  - [x] **In-game:** press Escape in the middle of a game and pick "Retry"; a new game opens with a full clock and no
     score.
   - [x] **In-game:** on the result page press "Again", then leave that second game halfway; the result page shows a
     failure, and its quit button leads back to the same spot. The first game of an account has no exit button: the page
