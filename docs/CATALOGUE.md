@@ -10548,7 +10548,7 @@ Crates: world-dungeon (`settle/mod.rs`), game seam (`dungeon/mod.rs` settle rout
 - [x] **DUN-120** An entrance inside a dungeon leads on into the next one (`PlayerEnterDungeonReq` from a dungeon scene, official `enterDungeon`): the player leaves the old run without its pass jump, lands at the quest's enter-dungeon point, and leaving the new run returns to the entrance asked at. When that one is in a dungeon, leaving goes back into that dungeon at the exit beside the entrance, or to the first entrance when there is no such exit. A request into the dungeon the player is in answers `SUCC` and moves nobody.
   - unit-tested: world-dungeon `a_dungeon_entered_onward_lands_at_the_arrival_and_quits_to_the_first_entrance`, `a_dungeon_entered_at_an_inner_entrance_quits_to_the_exit_beside_it`, `an_entrance_outside_becomes_the_way_out_of_a_dungeon_entered_onward`; game `a_request_into_the_dungeon_the_player_is_in_succeeds_and_moves_nobody`, `an_entry_from_inside_a_dungeon_looks_for_its_entrance_outside`, `only_a_quest_may_name_another_scene_s_entrance`
   - see also: QST-18
-  - [ ] **In-game:** in dungeon 1353 with 4025711 running, `quest finish @s 4025711`; the client asks for dungeon 1378 at point 2295 of scene 3 (`entry_scene_id` 3), gets retcode 0 and the player stands in scene 1165 near (0, 0, 42). Leave through the menu: the player stands at that entrance in scene 3.
+  - [x] **In-game:** in dungeon 1353 with 4025711 running, `quest finish @s 4025711`; the client asks for dungeon 1378 at point 2295 of scene 3 (`entry_scene_id` 3), gets retcode 0 and the player stands in scene 1165 near (0, 0, 42). Leave through the menu: the player stands at that entrance in scene 3.
   - [x] **In-game:** in the mirror 1177 (scene 20180) with 801103 running, press "Open Door" at (-861, 167, 2088); the
     screen turns black, the client asks for dungeon 1175 at point 2 (quest 801401, point 1), gets retcode 0, the player
     stands in scene 20178 and 801103 finishes. The same door leads into dungeon 1176 (scene 20181) with 801224 running.
@@ -10556,7 +10556,7 @@ Crates: world-dungeon (`settle/mod.rs`), game seam (`dungeon/mod.rs` settle rout
   - [x] **In-game:** finish 102305 after the Childe fight in dungeon 101; the client asks for
     dungeon 102 at point 185 of scene 3 by itself and the player lands in the sea battle, 102402.
     - 2026-12-24 DUN-120: passed on 696c3b26a, script `c3-dun120-childe-osial.lua`; retcode 0, 102402 running in scene 1051.
-  - [ ] **In-game:** 4025711 leads from its dungeon into dungeon 1378 the same way.
+  - [x] **In-game:** 4025711 leads from its dungeon into dungeon 1378 the same way.
   - [ ] **In-game:** in dungeon 1282 (scene 20303), enter dungeon 10811 at its entrance (point 5) and leave it through
     the menu; the player stands in scene 20303 again near (1669, 228, 9498). Leave once more: the player stands at the
     entrance 1282 was entered at.
