@@ -150,7 +150,7 @@ impl TokenKey {
         Some(key)
     }
 
-    /// The token a summon row's `tokenToShow` names, if any.
+    /// The shield, usages or counter token a card row names, if any.
     pub fn shown_named(name: &str) -> Option<Self> {
         let key = match name {
             "GCG_TOKEN_SHIELD" => Self::SHIELD,

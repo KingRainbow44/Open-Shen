@@ -219,11 +219,11 @@ fn seat(kind: SeatKind, deck: DeckList) -> SeatSetup {
     }
 }
 
-/// Gaming's Talent, the only starting card without a script.
+/// Linnea's Talent, the only starting card without a script.
 const UNWRITTEN_TALENT: u32 = 216_141;
 
 #[test]
-fn every_starting_card_runs_and_every_starting_talent_has_its_character() {
+fn every_starting_card_but_the_unwritten_talent_is_playable() {
     let Some((catalog, tables)) = catalog() else {
         return;
     };
@@ -232,12 +232,6 @@ fn every_starting_card_runs_and_every_starting_talent_has_its_character() {
     for game in tables.games.iter() {
         let supports = game.init_card_list.iter().chain(&game.init_enemy_card_list);
         let talents = game.init_enemy_talent_list.iter();
-        for talent in talents.clone() {
-            let deck = tables.decks.get(game.enemy_card_group_id).unwrap();
-            let slot = talent.character_index.checked_sub(1).unwrap() as usize;
-            assert!(slot < deck.character_list.len(), "game {}", game.id);
-        }
-
         let cards = supports
             .copied()
             .chain(talents.map(|talent| talent.card_id));
@@ -248,6 +242,23 @@ fn every_starting_card_runs_and_every_starting_talent_has_its_character() {
         unplayable.iter().all(|card| *card == UNWRITTEN_TALENT),
         "{unplayable:?}"
     );
+}
+
+#[test]
+fn every_starting_talent_names_a_slot_of_its_enemy_deck() {
+    let Some((_, tables)) = catalog() else {
+        eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
+        return;
+    };
+
+    for game in tables.games.iter() {
+        for talent in &game.init_enemy_talent_list {
+            let deck = tables.decks.get(game.enemy_card_group_id);
+            let size = deck.map_or(0, |deck| deck.character_list.len());
+            let index = talent.character_index as usize;
+            assert!((1..=size).contains(&index), "game {} slot {index}", game.id);
+        }
+    }
 }
 
 /// The starter deck against game `game`'s enemy deck, under the game's rule.

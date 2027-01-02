@@ -76,7 +76,7 @@ pub struct CardDef {
     pub targets_defeated: bool,
     /// Its row's Automatic Artistry tokens, read while the card holds no live value of its own.
     pub abc_tokens: BTreeMap<TokenKey, i32>,
-    /// Its row's usages, shield and counter, which a card in play from the start holds.
+    /// Its row's usages, shield and counter, for a card in play from the start.
     pub starting_tokens: BTreeMap<TokenKey, i32>,
     /// The AI's summon target sort `TOKEN_TO_SHOW` reads it.
     ///

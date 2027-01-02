@@ -54,7 +54,9 @@ pub struct SeatSetup {
     ///
     /// Later rounds are random.
     pub fixed_rolls: Vec<FixedRoll>,
-    /// Official `initGround`: in play before the first draw, without entry skills or triggers.
+    /// In play before the first draw.
+    ///
+    /// Their entry skills and `EnterPlay` triggers don't run.
     pub starting_cards: Vec<StartingCard>,
 }
 

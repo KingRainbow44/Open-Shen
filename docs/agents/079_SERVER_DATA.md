@@ -7207,8 +7207,8 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   each side starts with on its field, official `initGround`) and `initOnstageCharacterIndex` and
   `enemyInitOnstageCharacterIndex` (a side's active character set at the start, 1-based, which
   takes that side out of the opening character choice). Neither the 3.4 nor the 7.2 client rows
-  carry them; today every game starts with empty fields and both sides choose their character.
-  The guide games 30101 to 30105 are the likeliest users.
+  carry them; a game starts with empty fields and both sides choose their character unless the
+  pack infers otherwise (dated lines below). The guide games 30101 to 30105 are the likeliest users.
 - **Why server-side:** server-only columns of the game row; the client only sees their effect on
   the opening board.
 - **Packets:** `GCGAskDuelRsp` (down, 27205) and the first `GCGMessagePackNotify` packs of a
@@ -7224,11 +7224,11 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   the client's tutorial scripts (`BinOutput/GCG/Gcg_Guide`), whose steps skip the opening choice and
   start on one character's skill: 30102 is 2 (Kaeya), 30104 is 1 (Diluc). The pack carries both as
   `initOnstageCharacterIndex`. The enemy's index and the starting field cards are still missing.
-- `[12-28-2026]` `fix/gcg-starting-field`: starting Support Cards and Talents are inferred for 189
-  levels from the "Special Rule" text in each level row's `levelDecTextMapHash` (GCG-116). Still
-  missing: the rule cards behind weather, starting Energy, Mutation Stone, Withering Corrosion and
-  the like (ids 421001 to 423085), which no text links to a level by id and which have no skill
-  script, and the preset "Surprise Deck" lists.
+- `[12-28-2026]` `fix/gcg-starting-field`: starting Support Cards and Talents are inferred for 209
+  levels (208 in 7.2.0) from the text in each level row's `levelDecTextMapHash` (GCG-116). Still
+  missing: the skill scripts of the rule cards (ids 421001 to 423085), of which the texts name seven
+  by a unique name (421013, 422002, 422012, 422070, 422072, 423005, 423012); which card stands for
+  weather, starting Energy and Withering Corrosion; and the preset "Surprise Deck" lists.
 
 ### GCG tutorial dice
 
