@@ -10,6 +10,7 @@ use super::open_state::OpenStates;
 use super::profile::Profile;
 use super::profile::audit::{self, AuditKind};
 use super::props::{all_props, prop_value};
+use super::red_point;
 use super::time::LoginTimes;
 
 /// `[game] region_id`, which is 0 unless the world preset sets it.
@@ -55,9 +56,10 @@ pub fn notify_all(world: &mut World, player: Entity) {
         .unwrap_or_default();
     send(
         world,
-        recipient,
+        recipient.clone(),
         OpenStateUpdateNotify { open_state_map, ..Default::default() },
     );
+    red_point::notify(world, player, recipient);
     audit::send_audit_data(world, player, AuditKind::Signature);
 }
 
@@ -91,6 +93,7 @@ mod tests {
                 MessageKind::PlayerNicknameAuditDataNotify,
                 MessageKind::PlayerLevelRewardUpdateNotify,
                 MessageKind::OpenStateUpdateNotify,
+                MessageKind::SeenRedPointNotify,
                 MessageKind::PlayerSignatureAuditDataNotify,
             ]
         );

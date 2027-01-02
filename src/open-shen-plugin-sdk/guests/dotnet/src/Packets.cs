@@ -1453,6 +1453,8 @@ public static class Packets
     public static readonly Packet MarkMapReq = new("mark_map_req", 967);
     public static readonly Packet MarkMapRsp = new("mark_map_rsp", 968);
     public static readonly Packet MarkNewNotify = new("mark_new_notify", 969);
+    public static readonly Packet MarkSeenRedPointReq = new("mark_seen_red_point_req", 2553);
+    public static readonly Packet MarkSeenRedPointRsp = new("mark_seen_red_point_rsp", 2554);
     public static readonly Packet MarkTargetInvestigationMonsterNotify = new("mark_target_investigation_monster_notify", 970);
     public static readonly Packet MassiveEntityElementOpBatchNotify = new("massive_entity_element_op_batch_notify", 971);
     public static readonly Packet MaterialDeleteReturnNotify = new("material_delete_return_notify", 972);
@@ -2037,6 +2039,7 @@ public static class Packets
     public static readonly Packet SeekerDetectorDataNotify = new("seeker_detector_data_notify", 2300);
     public static readonly Packet SeekerDetectorRemoveReq = new("seeker_detector_remove_req", 2434);
     public static readonly Packet SeekerDetectorRemoveRsp = new("seeker_detector_remove_rsp", 2435);
+    public static readonly Packet SeenRedPointNotify = new("seen_red_point_notify", 2552);
     public static readonly Packet SelectAsterMidDifficultyReq = new("select_aster_mid_difficulty_req", 1332);
     public static readonly Packet SelectAsterMidDifficultyRsp = new("select_aster_mid_difficulty_rsp", 1333);
     public static readonly Packet SelectEffigyChallengeConditionReq = new("select_effigy_challenge_condition_req", 1334);

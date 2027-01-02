@@ -16,6 +16,7 @@ use super::profile::birthday::{BirthdayBenefit, LoginOnBirthday};
 use super::profile::frame::ProfileFrameId;
 use super::profile::{Birthday, HeadImage, Profile, ProfilePictureId};
 use super::props::{PlayerProp, PlayerProps, PropOwner, StaminaRules};
+use super::red_point::SeenRedPoints;
 use super::resin::ResinRecord;
 use super::time::{LoginTimes, Registration, TickPivot};
 use crate::proto::{BasicCompBin, ContentAuditBin, ProfileBin, ResinRecordBin};
@@ -56,6 +57,7 @@ fn changed(cx: &DirtyCx) -> bool {
         || changed_on_root::<BirthdayBenefit>(cx)
         || changed_on_root::<LoginOnBirthday>(cx)
         || changed_on_root::<ChatBlock>(cx)
+        || changed_on_root::<SeenRedPoints>(cx)
 }
 
 fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
@@ -119,6 +121,10 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
         },
         BirthdayBenefit { last_year: bin.birthday_benefit_year },
         ChatBlock { end_secs: bin.chat_block_end_time },
+        SeenRedPoints {
+            words: bin.seen_red_point_words,
+            version: bin.seen_red_point_version,
+        },
     ));
     // Saves from before the mark: the birthday mail only goes out on a birthday login.
     if bin.login_on_birthday || bin.birthday_benefit_year > 0 {
@@ -132,6 +138,7 @@ fn to_bin(root: EntityRef) -> BasicCompBin {
     let audits = root.get::<ContentAudits>().cloned().unwrap_or_default();
     let pivot = root.get::<TickPivot>().copied().unwrap_or_default();
     let logins = root.get::<LoginTimes>().copied().unwrap_or_default();
+    let seen = root.get::<SeenRedPoints>().cloned().unwrap_or_default();
 
     BasicCompBin {
         profile: root.get::<Profile>().map(profile_to_bin),
@@ -174,6 +181,8 @@ fn to_bin(root: EntityRef) -> BasicCompBin {
             .map_or(0, |benefit| benefit.last_year),
         login_on_birthday: root.get::<LoginOnBirthday>().is_some(),
         chat_block_end_time: root.get::<ChatBlock>().map_or(0, |block| block.end_secs),
+        seen_red_point_words: seen.words,
+        seen_red_point_version: seen.version,
         ..Default::default()
     }
 }

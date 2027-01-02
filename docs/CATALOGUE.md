@@ -407,6 +407,11 @@ Crates: player-core (`basic/props.rs`, `basic/open_state.rs`, `basic/cond.rs`, `
   - plan: 089
   - [ ] **In-game:** play a streamed video from the client; the gate trace shows 27510 answered on 1249 with `retcode` 142 and the id echoed, the client shows it cannot play, and nothing hangs.
     - waiting: client recovery (a runtime read of the 7.2 client: which page plays a video through `MonoCriwareNetworkStreamingVideoUIPlayer` and sends 27510, 089 12-09)
+- [x] **ACC-411** Seen red points: the login sends the red points the client marked as seen (`SeenRedPointNotify`, 7.2 26356, 7.3 7248), empty on a first login, and `MarkSeenRedPointReq` (7.2 8317, 7.3 2782) replaces the words it names and is answered on 7.3's 26972. The client marks nothing before the first notify, so without it a dot such as 5338's never clears. A word past 63 or a version over 64 bytes is dropped.
+  - crates: player-core (`basic/red_point.rs`)
+  - unit-tested: player-core `a_first_login_sends_an_empty_list`, `a_marked_red_point_is_still_seen_after_a_relog`, `a_word_is_replaced_and_the_others_are_kept`, `a_mark_without_a_version_keeps_the_last_one`, `a_forged_word_index_or_version_is_dropped`; proto `v72_seen_red_points_are_sent_and_marked`, `v73_seen_red_points_are_sent_marked_and_answered`
+  - partial: sent, kept and answered on 7.3 / the 7.2 command id of `MarkSeenRedPointRsp` is unrecovered, so the gate drops that reply
+  - [x] **In-game:** on a 7.3 client with activity 5338 ("The Hunt Begins!") on the calendar, open its page and leave the menu; its dot goes away. Relog; the dot stays away.
 
 ### 1.9 Adventure rank and world level
 Crates: player-core (`basic/level.rs`). Plans: 054. Milestones: M2, M4.
