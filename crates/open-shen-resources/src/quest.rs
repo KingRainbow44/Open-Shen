@@ -182,6 +182,7 @@ pub struct QuestTables {
     /// Main quests by res collection.
     res_collection_mains: BTreeMap<u32, Vec<MainQuestId>>,
     locked_points: BTreeSet<(SceneId, PointId)>,
+    quest_map_layers: BTreeSet<u32>,
     entered_dungeons: BTreeSet<DungeonId>,
     /// Step -> the `(open state, value)` pairs its finish execs write to a lasting state.
     lasting_open_states: BTreeMap<QuestId, Vec<(u32, u32)>>,
@@ -213,6 +214,7 @@ impl QuestTables {
         tables.index_chapters();
         tables.index_res_collections();
         tables.index_doors();
+        tables.index_map_layers();
         tables.index_occupancy();
         tables.index_lasting_open_states();
 
@@ -329,6 +331,11 @@ impl QuestTables {
     /// Some step's begin, finish or fail exec is a `QUEST_EXEC_LOCK_POINT` naming the point.
     pub fn locks_point(&self, scene: SceneId, point: PointId) -> bool {
         self.locked_points.contains(&(scene, point))
+    }
+
+    /// Some step's begin, finish or fail exec unlocks or relocks the map layer.
+    pub fn sets_map_layer(&self, layer: u32) -> bool {
+        self.quest_map_layers.contains(&layer)
     }
 
     /// By step, its finish execs' writes to the states every quest exec gives one non-zero value.
@@ -596,6 +603,24 @@ impl QuestTables {
                 .collect();
             if !writes.is_empty() {
                 self.lasting_open_states.insert(sub.id, writes);
+            }
+        }
+    }
+
+    /// `SET_MAP_LAYER_UNLOCK_STATE` params are a `;` list of layers and the state.
+    fn index_map_layers(&mut self) {
+        for sub in self.subs.iter() {
+            let begin = sub.accept.iter().flat_map(|accept| &accept.begin_exec);
+            for exec in sub.finish_exec.iter().chain(&sub.fail_exec).chain(begin) {
+                let sets = exec.kind.known() == Some(QuestExecType::SetMapLayerUnlockState);
+                let (true, Some(layers)) = (sets, exec.params.first()) else {
+                    continue;
+                };
+
+                let layers = layers
+                    .split(';')
+                    .filter_map(|layer| layer.parse::<u32>().ok());
+                self.quest_map_layers.extend(layers);
             }
         }
     }

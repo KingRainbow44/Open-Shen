@@ -327,8 +327,8 @@ and info hooks, and the moderation callout.
   `FieldAvatars`, player-core's resonance `rebuild`, then world-ability's `sync_field_grants`
   over the field, before every team change's scene team update is built (step 4, `grow_field`,
   `leave_world`, the init burst); the loaded avatars hear their `AbilityChangeNotify` after it.
-  `include_area_layers` projects revealed areas onto their map groups, floors and shared default
-  floors in `SceneUnlockFacts`, preserving explicit layer unlocks without saving extra state.
+  `include_area_layers` adds the map layers of revealed areas to `SceneUnlockFacts`, but for those a quest
+  sets, and saves nothing.
 - `gacha.rs`: With feature-gacha, the `AppendGachaRecords` executor (dbgate's `gacha.append`,
   fire and forget with `warn!`), the `IssueAuthkey` executor (sdk's `authkey.issue` for the
   player's account and this region, answered on the world through `on_authkey_issued`) and the

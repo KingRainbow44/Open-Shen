@@ -1677,13 +1677,10 @@ feature each proves:
   `a_resent_transmit_waits_behind_the_entry_its_client_answered`; passing from the start:
   `a_transmit_before_the_login_entry_joins_its_scene_is_cur_scene_null`,
   `a_held_transmit_keeps_waiting_behind_an_entry_its_client_answered`.
-- [01-01-2027] Underground-map submission design: read `MapLayerGroupRow.default_floor_id`
-  from `LMOGFEEGKLA` or `mapFloorId`. `include_area_layers(&SceneTables, SceneId,
-  &ScenePoints, &mut SceneUnlockFacts)` extends explicit unlocks with the revealed area's
-  groups, their floors and a shared default floor, without writing discovery or quest state.
-  Test that calculation and the resource field before restoring the implementation.
-  `world_map_layers(&World, SceneId) -> Option<MapLayerInfo>` reads the owner's cached facts
-  for the entry notify, initialization scene data and scene-tag updates. That wiring gets
-  an unticked WLD-95 client check. The server PR leaves the protocol URL and pin unchanged;
-  its description names the missing base entry field and the existing v73 field 601.
-  Limit this change to the map display, at most 16 files and about 400 added lines.
+- [01-01-2027] WLD-95: blank underground floors on 7.3. `include_area_layers` adds a revealed area's layers to
+  `SceneUnlockFacts`, a group's default floor (`MapLayerGroupRow.default_floor_id`) included, and writes no
+  saved state. `world_map_layers` hands the owner's facts to the entry notify, the scene data of the init burst
+  and the scene tag updates.
+- [01-02-2027] WLD-95: 216 of the 458 layers are set by a quest step, 31 of them locked again later, and floor
+  2901 has three variants that replace each other. `QuestTables::sets_map_layer` leaves all of those to the
+  quest. In-game checks not run.

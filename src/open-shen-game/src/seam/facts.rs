@@ -1,7 +1,5 @@
 //! Fact writers: `WorldFacts`, `FieldAvatars`, `SceneUnlockFacts` and `MatchFacts`.
 
-use std::collections::BTreeSet;
-
 use open_shen_ecs::prelude::*;
 use open_shen_feature_match::facts::MatchFacts;
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
@@ -10,7 +8,7 @@ use open_shen_player_core::scene_progress::{
 };
 use open_shen_player_core::team::facts::{FieldAvatars, WorldFacts};
 use open_shen_player_core::team::{resonance, talents};
-use open_shen_resources::SceneTables;
+use open_shen_resources::{MapLayerGroupRow, ResourcePack};
 use open_shen_types::{SceneId, Uid};
 use open_shen_world_ability::sync_field_grants;
 use open_shen_world_scene::area::SceneUnlockFacts;
@@ -93,9 +91,9 @@ fn write_scene_unlocks(world: &mut World, player: Entity) {
     facts.map_layer_groups = map_layer_group_scenes(world, player);
     facts.map_tags = unlocked_map_tags(world, player);
     if let Some(progress) = world.get::<SceneProgress>(player) {
-        let tables = world.resource::<GameData>().0.scene();
+        let pack = &world.resource::<GameData>().0;
         for (scene, points) in progress.iter() {
-            include_area_layers(tables, scene, points, &mut facts);
+            include_area_layers(pack, scene, points, &mut facts);
         }
     }
 
@@ -104,51 +102,46 @@ fn write_scene_unlocks(world: &mut World, player: Entity) {
     }
 }
 
+/// Adds the layers of the scene's revealed areas, but for those a quest sets.
 fn include_area_layers(
-    tables: &SceneTables,
+    pack: &ResourcePack,
     scene: SceneId,
     points: &ScenePoints,
     facts: &mut SceneUnlockFacts,
 ) {
-    let mut groups = BTreeSet::new();
-    let mut floors = BTreeSet::new();
-    for group in tables.map_layer_groups.iter() {
-        if group
-            .area_id_list
-            .iter()
-            .any(|area| points.areas.contains(area))
+    let (tables, quests) = (pack.scene(), pack.quest());
+    let revealed = |group: &&MapLayerGroupRow| {
+        let mut areas = group.area_id_list.iter();
+        areas.any(|area| points.areas.contains(area))
             && tables.map_layer_group_scene(group.id) == Some(scene)
-        {
-            groups.insert(group.id);
-            // A group's default floor may belong to another group.
-            if group.default_floor_id != 0 {
-                floors.insert(group.default_floor_id);
-            }
-        }
-    }
-    if groups.is_empty() {
-        return;
-    }
+    };
 
-    floors.extend(
-        tables
-            .map_layer_floors
-            .iter()
-            .filter(|floor| groups.contains(&floor.group_id))
-            .map(|floor| floor.id),
-    );
-    facts
-        .map_layer_groups
-        .entry(scene)
-        .or_default()
-        .extend(groups);
-    facts.map_layers.entry(scene).or_default().extend(
-        tables
+    for group in tables.map_layer_groups.iter().filter(revealed) {
+        // A group's default floor may belong to another group.
+        let shows = |floor: u32| {
+            floor == group.default_floor_id
+                || tables
+                    .map_layer_floors
+                    .get(floor)
+                    .is_some_and(|row| row.group_id == group.id)
+        };
+        let layers: Vec<u32> = tables
             .map_layers
             .iter()
-            .filter(|layer| floors.contains(&layer.floor_id))
-            .map(|layer| layer.id),
-    );
+            .filter(|layer| shows(layer.floor_id) && !quests.sets_map_layer(layer.id))
+            .map(|layer| layer.id)
+            .collect();
+        if layers.is_empty() {
+            continue;
+        }
+
+        facts
+            .map_layer_groups
+            .entry(scene)
+            .or_default()
+            .insert(group.id);
+        facts.map_layers.entry(scene).or_default().extend(layers);
+    }
 }
 
 /// Unlocked world scenes and each scene's forces.
@@ -294,9 +287,13 @@ pub(crate) mod tests {
     use open_shen_proto::game::{
         AbilityControlBlock, ActionReasonType, EnterSceneReadyReq, EnterType, SceneInitFinishReq,
     };
-    use open_shen_resources::{Area, PackDir, ResourcePack, ResourcesConfig};
+    use open_shen_resources::{
+        Area, PackDir, QuestExec, QuestExecType, QuestTables, ResourcesConfig, SceneTables,
+        SubQuestRow, Table, TypeName,
+    };
     use open_shen_types::{
-        AbilityHash, AvatarId, ClientSeq, EntityCategory, EntityId, Guid, SceneId,
+        AbilityHash, AvatarId, ClientSeq, EntityCategory, EntityId, Guid, MainQuestId, QuestId,
+        SceneId,
     };
     use open_shen_world_ability::{Abilities, InitState, key_hash};
     use open_shen_world_dungeon::def::DungeonKind;
@@ -328,9 +325,7 @@ pub(crate) mod tests {
     const FOREIGN_MAP_FLOOR: u32 = 3001;
 
     fn area_map_tables() -> SceneTables {
-        use open_shen_resources::{
-            MapLayerFloorRow, MapLayerGroupRow, MapLayerRow, Table, WorldAreaRow, WorldAreaType,
-        };
+        use open_shen_resources::{MapLayerFloorRow, MapLayerRow, WorldAreaRow, WorldAreaType};
 
         let group = |id, area, default_floor_id| MapLayerGroupRow {
             id,
@@ -390,6 +385,55 @@ pub(crate) mod tests {
         }
     }
 
+    fn area_map_pack() -> ResourcePack {
+        let mut pack = ResourcePack::for_tests("7.3.0");
+        pack.set_scene(area_map_tables());
+        pack.set_quest(QuestTables::default());
+
+        pack
+    }
+
+    #[test]
+    fn area_map_layers_leave_those_a_quest_sets_to_the_quest() {
+        let exec = QuestExec {
+            kind: TypeName::Known(QuestExecType::SetMapLayerUnlockState),
+            params: vec![
+                format!("{MAP_FLOOR};{FOREIGN_MAP_FLOOR}").into(),
+                "1".into(),
+            ],
+        };
+        let step = SubQuestRow {
+            id: QuestId(100),
+            main: MainQuestId(1),
+            finish_exec: vec![exec],
+            ..SubQuestRow::default()
+        };
+        let quests = QuestTables::new(
+            Table::default(),
+            Table::from_rows("subs", vec![step]).unwrap(),
+            Table::default(),
+            Table::default(),
+        );
+        let mut pack = area_map_pack();
+        pack.set_quest(quests);
+
+        let areas = [MAP_AREA, FOREIGN_MAP_AREA].into();
+        let points = ScenePoints { areas, ..Default::default() };
+        let mut facts = SceneUnlockFacts::default();
+
+        include_area_layers(&pack, MAP_SCENE, &points, &mut facts);
+        include_area_layers(&pack, FOREIGN_MAP_SCENE, &points, &mut facts);
+
+        assert_eq!(
+            facts.map_layers,
+            [(MAP_SCENE, [DEEP_MAP_FLOOR].into())].into()
+        );
+        assert_eq!(
+            facts.map_layer_groups,
+            [(MAP_SCENE, [MAP_GROUP].into())].into()
+        );
+    }
+
     #[test]
     fn area_map_layers_extend_explicit_unlocks_with_every_area_floor() {
         let points = ScenePoints { areas: [MAP_AREA].into(), ..Default::default() };
@@ -399,7 +443,7 @@ pub(crate) mod tests {
             ..Default::default()
         };
 
-        include_area_layers(&area_map_tables(), MAP_SCENE, &points, &mut facts);
+        include_area_layers(&area_map_pack(), MAP_SCENE, &points, &mut facts);
 
         assert_eq!(
             facts.map_layer_groups[&MAP_SCENE],
@@ -419,7 +463,7 @@ pub(crate) mod tests {
         };
         let mut facts = SceneUnlockFacts::default();
 
-        include_area_layers(&area_map_tables(), MAP_SCENE, &points, &mut facts);
+        include_area_layers(&area_map_pack(), MAP_SCENE, &points, &mut facts);
 
         assert_eq!(
             facts.map_layer_groups[&MAP_SCENE],
@@ -437,14 +481,14 @@ pub(crate) mod tests {
             areas: [FOREIGN_MAP_AREA].into(),
             ..Default::default()
         };
-        let tables = area_map_tables();
+        let pack = area_map_pack();
         let mut facts = SceneUnlockFacts::default();
 
-        include_area_layers(&tables, MAP_SCENE, &points, &mut facts);
+        include_area_layers(&pack, MAP_SCENE, &points, &mut facts);
         assert!(facts.map_layers.is_empty());
         assert!(facts.map_layer_groups.is_empty());
 
-        include_area_layers(&tables, FOREIGN_MAP_SCENE, &points, &mut facts);
+        include_area_layers(&pack, FOREIGN_MAP_SCENE, &points, &mut facts);
         assert_eq!(
             facts.map_layer_groups,
             [(FOREIGN_MAP_SCENE, [FOREIGN_MAP_GROUP].into())].into()
