@@ -3587,10 +3587,21 @@ Crates: world-scene (`world/time.rs`), game seam (`facts.rs`, `routes.rs`). Plan
 Crates: world-scene (`scene/tags.rs`). Plans: 039, 053, 059. Milestones: M1, M5.
 - [x] **WLD-95** A fresh account shows every map layer a fresh official account shows (default scene
   tags, those with a condition included).
+  A revealed area adds the layers of its floors, and of a default floor it shares with another group, to
+  the scene list, the scene entry and the scene data. A layer a quest sets waits for that quest.
+  - unit-tested: game `area_map_layers_extend_explicit_unlocks_with_every_area_floor`,
+    `area_map_layers_include_a_default_floor_owned_by_another_group`,
+    `area_map_layers_keep_unexplored_groups_and_other_scenes_out`,
+    `area_map_layers_leave_those_a_quest_sets_to_the_quest`;
+    resources `a_map_layer_group_reads_its_default_floor`
   - unit-tested: world-scene `apply_tag_ops_applies_ops_in_order_over_defaults`,
     `active_scene_tags_are_every_default_with_the_owner_ops`, `a_reload_op_restores_the_default`
   - [ ] **In-game:** log in with a fresh account and open the map; every map layer a fresh official
     account shows is there, those of default tags with a cond included.
+  - [x] **In-game:** on 7.3 with the area of the Spiraling Tower (group 23) revealed, pick its floor 2303 on the
+    map; the floor is drawn, and still is after a relog, a teleport and a scene tag change.
+  - [x] **In-game:** with area 60 revealed and no quest done there, open the map; Novokitezhgrad (floor 2901)
+    stays hidden until step 7713645 unlocks it.
 - [x] **WLD-96** Adding or removing a scene tag notifies the scene and the world
   (`SceneDataNotify`); a loading tag reloads the terrain by jumping each scene player in place, a
   skip-loading one reloads nothing. Each entry sends the scene's tags again with `SceneInitFinishReq`, one into the
@@ -5719,12 +5730,15 @@ Crates: world-gadget (`chest/mod.rs`, `loot/trifle.rs`), game seam (`interact.rs
   energy ball adds 100 Kresnik energy.
   - unit-tested: feature-exploration `material_stops_at_the_limit_and_says_so_once`,
     `each_material_ball_adds_its_param`, `material_is_saved_with_the_player`, world-gadget
-    `ice_listed_twice_refunds_its_material_once`, world-ability
+    `ice_listed_twice_refunds_its_material_once`,
+    `kresnik_generators_drop_their_configured_energy_as_balls`, world-ability
     `a_ball_s_energy_survives_a_higher_tick_of_the_same_window`, game
     `melted_ice_shows_its_material_on_the_owners_team_entity`
   - [ ] **In-game:** with the glasses, melt a small ice rock (73159005): the ice creature menu shows 15
     more material, and the same after a relog.
   - [ ] **In-game:** break a Kresnik crystal at 7607.1 235.1 8268.9; its ball fills the energy bar by 100.
+  - [x] **In-game:** approach a generator with Kresnik energy below its limit. Energy balls fly
+    to the avatar and refill the energy bar.
 - [ ] **WLD-456** Building ice creatures: `IceCreatureBuildReq` puts up a look the player knows for its
   material and Kresnik energy, within the area's or dungeon's limit; one that gives way, melts or
   breaks refunds its material. Those on firm ground are saved and stand again on return. The ones 0.1.11

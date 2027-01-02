@@ -249,6 +249,8 @@ pub struct MapLayerFloorRow {
 #[serde(default)]
 pub struct MapLayerGroupRow {
     pub id: u32,
+    #[serde(rename = "LMOGFEEGKLA", alias = "mapFloorId")]
+    pub default_floor_id: u32,
     #[serde(rename = "FGPPGFADOCH")]
     pub area_id_list: Vec<u32>,
 }
@@ -1131,6 +1133,19 @@ mod tests {
         assert_eq!(one.next_refresh(four - 1, zone), Some(four));
         assert_eq!(two.next_refresh(LAST, zone), Some(four + 2 * DAY_SECS));
         assert_eq!(two.refresh_interval(LAST, zone), Some(172_800));
+    }
+
+    #[test]
+    fn a_map_layer_group_reads_its_default_floor() {
+        const DEFAULT_FLOOR: u32 = 1001;
+
+        for json in [
+            r#"{"id": 10, "LMOGFEEGKLA": 1001, "FGPPGFADOCH": [55]}"#,
+            r#"{"id": 10, "mapFloorId": 1001, "FGPPGFADOCH": [55]}"#,
+        ] {
+            let row: MapLayerGroupRow = serde_json::from_str(json).unwrap();
+            assert_eq!(row.default_floor_id, DEFAULT_FLOOR);
+        }
     }
 
     #[test]

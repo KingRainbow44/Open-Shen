@@ -1099,7 +1099,7 @@ pub(crate) mod tests {
     }
 
     fn map_layer_groups() -> Vec<MapLayerGroupRow> {
-        let group = |id, area_id_list| MapLayerGroupRow { id, area_id_list };
+        let group = |id, area_id_list| MapLayerGroupRow { id, area_id_list, ..Default::default() };
         vec![group(TEYVAT_GROUP, vec![1]), group(CHASM_GROUP, vec![20])]
     }
 

@@ -435,6 +435,7 @@ fn apply_scene_tag_ops(
         retag_queued_entries(world, *scene_id, &tags);
 
         let notify = SceneDataNotify {
+            map_layer_info: crate::area::world_map_layers(world, *scene_id),
             scene_tag_id_list: tags,
             level_config_name_list: notified_level_configs(world, scene),
             ..SceneDataNotify::default()
