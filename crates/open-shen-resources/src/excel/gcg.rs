@@ -579,6 +579,20 @@ pub struct GcgGameRow {
     ///
     /// 0 lets the player choose.
     pub init_onstage_character_index: u32,
+    /// The player's Support Zone at the start.
+    pub init_card_list: Vec<u32>,
+    /// The enemy's Support Zone at the start.
+    pub init_enemy_card_list: Vec<u32>,
+    /// Not official: the pack's Talents the enemy's characters start with.
+    pub init_enemy_talent_list: Vec<GcgStartingTalentRow>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GcgStartingTalentRow {
+    /// Counted from 1.
+    pub character_index: u32,
+    pub card_id: u32,
 }
 
 impl Row for GcgGameRow {

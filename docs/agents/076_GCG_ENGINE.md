@@ -4494,3 +4494,12 @@ proves; 037 (duel play) and 074 (player side) have their own:
   `REFRESH_LIFE_TOKEN`. This replaces the C-44 entry's note that both stay as they are. Tests seen
   failing first. In-game checks under GCG-117 passed on a 7.3 client; the `SetHp` card was not
   run.
+- [12-28-2026] `fix/gcg-starting-field`: every duel opened on an empty field, so a level's special
+  rule never showed. `SeatSetup::starting_cards` (seat bin field 13) puts Support Cards in a side's
+  zone and Talents on its characters before the first draw, with their starting tokens and without
+  entry skills or `EnterPlay`. A count the card's row names wins over the script's, which includes
+  the one gained by playing it: Timmie starts at 0, the only starting card where the two differ.
+  Agent: the official opening's exact order is not recovered. The placement and count tests were
+  seen failing first. In-game: levels 17110 and 220101 passed on a 7.3 client, and so did Timmie's
+  level 11003 once the row's count was used, before which he was one too high; La Signora's hard
+  level 210202 not run.

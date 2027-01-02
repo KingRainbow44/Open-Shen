@@ -14,8 +14,10 @@ paths:
 # TypeScript and JavaScript code standards
 
 Comment rules live in `comments.md` and blank-line rules in `whitespace.md`; both apply in
-full. TypeScript is a scripting language in this repository: build helpers, data converters,
-one-off tools. There is no TypeScript service or UI, so this file covers only what a script needs.
+full. TypeScript has two uses in this repository: scripts under `tools/` (build helpers, data
+converters, one-off tools), and the plugin SDK's guest package and example under
+`src/open-shen-plugin-sdk/`. There is no TypeScript service or UI. The guest package is a public
+API for plugin authors, so a change to its exports can break their plugins.
 
 ## Formatting
 
@@ -42,10 +44,11 @@ this, and nothing overrides it per folder:
 - The editor soft margin is 80 for JS/TS. Prettier's `printWidth` decides the wrap; don't fight it.
 - Formatting-only changes go in their own `chore:` commit (see `commits.md`).
 
-### CI gate
+### Gate
 
-Every change must pass, locally, before it's committed or reported as done. Run from the folder
-holding the script's `package.json`, with whichever runner its lockfile names:
+Every change must pass, locally, before it's committed or reported as done. CI doesn't run this
+gate, so nothing catches a skipped one. Run it from the folder holding the package's
+`package.json`, with whichever runner its lockfile names:
 
 ```sh
 prettier --check .

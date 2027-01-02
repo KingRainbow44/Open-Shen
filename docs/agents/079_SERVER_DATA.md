@@ -7224,6 +7224,11 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   the client's tutorial scripts (`BinOutput/GCG/Gcg_Guide`), whose steps skip the opening choice and
   start on one character's skill: 30102 is 2 (Kaeya), 30104 is 1 (Diluc). The pack carries both as
   `initOnstageCharacterIndex`. The enemy's index and the starting field cards are still missing.
+- `[12-28-2026]` `fix/gcg-starting-field`: starting Support Cards and Talents are inferred for 189
+  levels from the "Special Rule" text in each level row's `levelDecTextMapHash` (GCG-116). Still
+  missing: the rule cards behind weather, starting Energy, Mutation Stone, Withering Corrosion and
+  the like (ids 421001 to 423085), which no text links to a level by id and which have no skill
+  script, and the preset "Surprise Deck" lists.
 
 ### GCG tutorial dice
 

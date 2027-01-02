@@ -54,6 +54,11 @@ pub(crate) fn view_of(world: &World, player: Entity, row: &ShopGoodsRow) -> Good
         cond::eval(world, player, done)
     };
 
+    let gcg_level_reached = |level| {
+        let reached = CondKey { kind: CondKind::GcgLevel, params: [level, 0] };
+        cond::eval(world, player, reached)
+    };
+
     let home = world.get_resource::<HomeReads>();
     let reads_rank =
         row.shop_type == SHOP_TYPE_HOME || row.precondition == ShopPrecondition::HomeLevel;
@@ -69,6 +74,7 @@ pub(crate) fn view_of(world: &World, player: Entity, row: &ShopGoodsRow) -> Good
         scoin_discount_rate: shop.map_or(0, |shop| scoin_discount_rate(world, player, shop)),
         rules: *world.resource::<DailyRules>(),
         quest_finished: &finished,
+        gcg_level_reached: &gcg_level_reached,
         treasure_hunt_region_done: &region_done,
         sheet_shown: sheet_gate(world, row).shows(),
         pre_goods_bought_out: pre_goods_bought_out(world, records, row, home_level),
@@ -409,6 +415,7 @@ pub fn apply_buy(world: &mut World, player: Entity, plan: BuyPlan) -> u32 {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_player_core::basic::cond::CondFn;
     use open_shen_player_watcher::{WatcherConfig, WatcherId, WatcherKind};
     use open_shen_proto::game::{self, ItemParam};
     use open_shen_resources::{TypeName, WatcherTriggerType};
@@ -721,6 +728,26 @@ mod tests {
 
         assert_eq!(none, Retcode::GOODS_BUY_NUM_ERROR);
         assert_eq!(over, Retcode::GOODS_BUY_NUM_NOT_ENOUGH);
+    }
+
+    #[test]
+    fn a_card_game_level_goods_reads_the_player_s_level() {
+        let mut harness = Harness::new();
+        let level_2: CondFn = |_, _, [needed, _]| needed <= 2;
+        cond::register_cond(&mut harness.world, CondKind::GcgLevel, level_2);
+        let shown = |level: &str| {
+            let row = ShopGoodsRow {
+                precondition: ShopPrecondition::GcgLevel,
+                precondition_param_list: vec![level.to_owned(), String::new()],
+                max_player_level: 99,
+                ..ShopGoodsRow::default()
+            };
+
+            view_of(&harness.world, harness.player, &row).visible
+        };
+
+        assert_eq!(shown("2"), Visibility::Buyable);
+        assert_eq!(shown("3"), Visibility::Shown);
     }
 
     #[test]

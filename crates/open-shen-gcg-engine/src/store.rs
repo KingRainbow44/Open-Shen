@@ -6,7 +6,7 @@ use crate::ops::gm::GmChange;
 use crate::proto::{self, operation_bin::Op};
 use crate::setup::{
     DeckList, DiceCurve, DuelMode, DuelSetup, FirstHand, FixedRoll, PhaseTimers, PveRule,
-    ReserveCard, SeatKind, SeatSetup,
+    ReserveCard, SeatKind, SeatSetup, StartingCard,
 };
 
 impl DuelSetup {
@@ -127,6 +127,17 @@ fn seat_bin(seat: &SeatSetup) -> proto::SeatSetupBin {
             u32::try_from(slot + 1).expect("a character slot fits u32")
         }),
         fixed_rolls: seat.fixed_rolls.iter().map(fixed_roll_bin).collect(),
+        starting_cards: seat.starting_cards.iter().map(starting_card_bin).collect(),
+        ..Default::default()
+    }
+}
+
+fn starting_card_bin(card: &StartingCard) -> proto::StartingCardBin {
+    proto::StartingCardBin {
+        card: card.id.0,
+        slot: card.slot.map_or(0, |slot| {
+            u32::try_from(slot + 1).expect("a character slot fits u32")
+        }),
         ..Default::default()
     }
 }
@@ -187,7 +198,15 @@ fn seat_setup(bin: proto::SeatSetupBin) -> Result<SeatSetup, StoreError> {
             .into_iter()
             .map(fixed_roll)
             .collect::<Result<_, _>>()?,
+        starting_cards: bin.starting_cards.into_iter().map(starting_card).collect(),
     })
+}
+
+fn starting_card(bin: proto::StartingCardBin) -> StartingCard {
+    StartingCard {
+        id: CardId(bin.card),
+        slot: bin.slot.checked_sub(1).map(|slot| slot as usize),
+    }
 }
 
 fn reserve_card(bin: proto::ReserveCardBin) -> ReserveCard {
@@ -361,6 +380,7 @@ mod tests {
             reserve: Vec::new(),
             opening: None,
             fixed_rolls: Vec::new(),
+            starting_cards: Vec::new(),
         };
         let fixed = SeatSetup {
             kind: SeatKind::Fixed,
@@ -373,6 +393,7 @@ mod tests {
             reserve: Vec::new(),
             opening: None,
             fixed_rolls: Vec::new(),
+            starting_cards: Vec::new(),
         };
 
         DuelSetup {
@@ -464,6 +485,20 @@ mod tests {
     fn a_preset_opening_slot_round_trips_through_the_setup_bin() {
         let mut setup = golden_setup();
         setup.seats[0].opening = Some(0);
+
+        let bytes = setup.to_bin().encode_to_vec();
+
+        let decoded = proto::DuelSetupBin::decode(bytes.as_slice()).unwrap();
+        assert_eq!(DuelSetup::from_bin(decoded), Ok(setup));
+    }
+
+    #[test]
+    fn starting_cards_round_trip_through_the_setup_bin() {
+        let mut setup = golden_setup();
+        setup.seats[1].starting_cards = vec![
+            StartingCard { id: CardId(322_007), slot: None },
+            StartingCard { id: CardId(211_021), slot: Some(0) },
+        ];
 
         let bytes = setup.to_bin().encode_to_vec();
 

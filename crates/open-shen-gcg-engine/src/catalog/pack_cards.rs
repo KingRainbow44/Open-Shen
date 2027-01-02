@@ -65,6 +65,7 @@ pub(super) fn seat(characters: [u32; 3]) -> SeatSetup {
         reserve: Vec::new(),
         opening: None,
         fixed_rolls: Vec::new(),
+        starting_cards: Vec::new(),
     }
 }
 
