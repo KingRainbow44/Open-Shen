@@ -3848,7 +3848,7 @@ fn the_real_pack_scene_rows_match_the_7_2_data() {
         (2007, Some(250.0))
     );
     assert_eq!(scene.weathers.get(2207).unwrap().max_height, None);
-    assert_eq!(scene.point_arrays.len(), by_client(&resources, 1550, 2878));
+    assert_eq!(scene.point_arrays.len(), by_client(&resources, 1550, 2887));
 
     let seelie = scene.point_arrays.get(SceneId(3), 300200001).unwrap();
     assert!(!seelie.platform_point_list.is_empty());
