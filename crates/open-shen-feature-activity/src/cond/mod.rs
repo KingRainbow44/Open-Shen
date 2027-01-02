@@ -31,6 +31,9 @@ use crate::world::group_bundle;
 use crate::world::region_search;
 use crate::world::transfer_point;
 
+/// 7.2, the oldest client served by default: the save keeps no registration version.
+const OLDEST_SERVED_VERSION: i64 = 702;
+
 const DAY: Duration = Duration::from_secs(86_400);
 
 /// Post-3.4 base types: no 3.4 code, so they arrive by excel name.
@@ -39,6 +42,8 @@ const NOT_TAKE_ALL_SCORE_REWARD: &str = "NEW_ACTIVITY_COND_NOT_TAKE_ALL_SCORE_RE
 const DAYS_GREAT_EQUAL_GLOBAL_UNITY: &str = "NEW_ACTIVITY_COND_DAYS_GREAT_EQUAL_GLOBAL_UNITY";
 const SCORE_REACH: &str = "NEW_ACTIVITY_COND_SCORE_REACH";
 const REGISTER_DAYS_LESS_EQUAL: &str = "NEW_ACTIVITY_COND_REGISTER_DAYS_LESS_EQUAL";
+const REGISTER_VERSION_GREAT_EQUAL: &str =
+    "NEW_ACTIVITY_COND_REGISTER_VERSION_CONFIG_ID_GREAT_EQUAL";
 
 /// What one player's conds read.
 ///
@@ -151,6 +156,11 @@ pub fn eval_item(item: &ActivityCondItem, ctx: &CondCtx) -> Option<bool> {
             REGISTER_DAYS_LESS_EQUAL => {
                 let since = ctx.day_index(ctx.register_time);
                 first.is_some_and(|days| since > 0 && since <= days)
+            }
+            REGISTER_VERSION_GREAT_EQUAL
+                if first.is_some_and(|version| version <= OLDEST_SERVED_VERSION) =>
+            {
+                true
             }
             _ => return None,
         },
@@ -657,6 +667,17 @@ mod tests {
         let day = |days: u64| UnixMillis(NOW.0 + days * DAY_MS);
         assert_eq!(eval_at(&cond, day(1), &record()), Some(true));
         assert_eq!(eval_at(&cond, day(2), &record()), Some(false));
+    }
+
+    #[test]
+    fn every_account_registered_on_the_oldest_served_version_or_later() {
+        let since = |version: &str| {
+            let name = TypeName::Unknown(REGISTER_VERSION_GREAT_EQUAL.into());
+            eval(&named(name, &[version]))
+        };
+
+        assert_eq!((since("601"), since("702")), (Some(true), Some(true)));
+        assert_eq!(since("703"), None);
     }
 
     #[test]
