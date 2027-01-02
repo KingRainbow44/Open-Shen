@@ -1621,6 +1621,10 @@ TpsMonsterSniperAimMixin TreasureHuntMarkShowMixin TryEnterVehicleMixin Tumblewe
 VehicleFlySpeedRatioMixin WallMagnetMixin ZipLineMixin
 ```
 
+A listed mixin has no server code of its own, but the actions inside it still run on the server when
+its client invokes them. `ChairPointWatcherMixin` lists one for sitting down and one for standing up:
+the moon ship, gadget 73112062, goes to state 901 and back to 201 that way.
+
 Used by 1 ability (235):
 
 ```text

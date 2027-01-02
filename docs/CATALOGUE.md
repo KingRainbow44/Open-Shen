@@ -5504,7 +5504,8 @@ Crates: world-gadget (`gadget/mod.rs`, `gadget/state.rs`, `gear.rs`, `interact/`
   - unit-tested: world-gadget `the_ability_action_sets_a_gadget_target_and_skips_anything_else`,
     `the_ability_action_changes_only_the_states_its_config_starts_from`, on the pack (`OPEN_SHEN_TEST_PACK`)
     `the_phlogiston_unit_widget_invoke_turns_it_to_201_and_raises_the_group_event_on_the_pack`,
-    `the_fairy_lamp_hook_widget_invoke_turns_it_to_201_and_raises_the_group_event_on_the_pack`
+    `the_fairy_lamp_hook_widget_invoke_turns_it_to_201_and_raises_the_group_event_on_the_pack`,
+    `the_moon_ship_chair_turns_it_to_901_on_sitting_and_201_on_standing_on_the_pack`
   - [ ] **In-game:** in co-op, trigger an ability whose config has `ChangeGadgetState` on a gadget;
     the gadget switches state for both players.
   - [ ] **In-game:** on main 5000 step 500013, with at least 50 phlogiston, touch the phlogiston
