@@ -22,13 +22,12 @@ jobs:
                   /opt/hostedtoolcache /usr/share/swift /usr/local/share/boost
             # v7.0.1
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-            # Each private submodule is read with its own deploy key, else with a token.
+            # Pull requests get no secrets, so they read the public mirrors, which sync hourly.
             - env:
                   PROTOCOL_DEPLOY_KEY: ${{ secrets.PROTOCOL_DEPLOY_KEY }}
                   CLIENT_DEPLOY_KEY: ${{ secrets.CLIENT_DEPLOY_KEY }}
-                  PROTOCOL_REPO_TOKEN: ${{ secrets.PROTOCOL_REPO_TOKEN || github.token }}
               run: |
-                  if [ -n "$CLIENT_DEPLOY_KEY" ]; then
+                  if [ "$GITHUB_EVENT_NAME" != pull_request ] && [ -n "$CLIENT_DEPLOY_KEY" ]; then
                       mkdir -p ~/.ssh
                       printf '%s\n' "$PROTOCOL_DEPLOY_KEY" > ~/.ssh/protocol
                       printf '%s\n' "$CLIENT_DEPLOY_KEY" > ~/.ssh/client
@@ -41,17 +40,8 @@ jobs:
                       git -c url."git@protocol.github:Open-Shen/protocol".insteadOf="https://github.com/Open-Shen/protocol" \
                           -c url."git@client.github:Open-Shen/client".insteadOf="https://github.com/Open-Shen/client" \
                           submodule update --init --recursive
-                  elif [ -n "$PROTOCOL_DEPLOY_KEY" ]; then
-                      mkdir -p ~/.ssh
-                      printf '%s\n' "$PROTOCOL_DEPLOY_KEY" > ~/.ssh/protocol
-                      chmod 600 ~/.ssh/protocol
-                      ssh-keyscan -t ed25519 github.com >> ~/.ssh/known_hosts
-                      git -c url."git@github.com:".insteadOf="https://github.com/" \
-                          -c core.sshCommand="ssh -i ~/.ssh/protocol -o IdentitiesOnly=yes" \
-                          submodule update --init --recursive
                   else
-                      auth=$(printf 'x-access-token:%s' "$PROTOCOL_REPO_TOKEN" | base64 -w0)
-                      git -c http.https://github.com/.extraheader="AUTHORIZATION: basic $auth" \
+                      git -c url."https://gitlab.com/ys4e/open-shen-".insteadOf="https://github.com/Open-Shen/" \
                           submodule update --init --recursive
                   fi
             # rustup's auto-install of the toolchain pin is deprecated; install it explicitly.
