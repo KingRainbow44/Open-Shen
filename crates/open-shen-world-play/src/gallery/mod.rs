@@ -13,9 +13,10 @@ use bevy_ecs::query::QueryState;
 use open_shen_ecs::prelude::*;
 use open_shen_lua::ScriptEvent;
 use open_shen_proto::game::{
-    BuoyantCombatGallerySettleInfo, GalleryPreStartNotify, GalleryStageType, GalleryStartNotify,
-    GalleryStopNotify, GalleryStopReason, LuminanceStoneChallengeGallerySettleInfo,
-    SceneGalleryInfo, SceneGalleryInfoNotify, SceneGalleryProgressInfo, gallery_start_notify,
+    BuoyantCombatGallerySettleInfo, GalleryInitNotify, GalleryPreStartNotify, GalleryStageType,
+    GalleryStartNotify, GalleryStopNotify, GalleryStopReason,
+    LuminanceStoneChallengeGallerySettleInfo, SceneGalleryInfo, SceneGalleryInfoNotify,
+    SceneGalleryProgressInfo, gallery_start_notify,
 };
 use open_shen_resources::GalleryRow;
 use open_shen_types::{ConfigId, GroupId, Retcode, Uid};
@@ -895,7 +896,24 @@ pub fn scene_s(world: &World, scene: Entity) -> u32 {
     u32::try_from(ms / 1000).unwrap_or(u32::MAX)
 }
 
+/// The client ignores the start of a first gallery it was not told to create.
+fn send_init(world: &mut World, gallery: Entity) {
+    let held = world.get::<Gallery>(gallery).expect("start spawned it");
+    let notify = GalleryInitNotify {
+        gallery_id: held.id.0,
+        ..GalleryInitNotify::default()
+    };
+
+    send(
+        world,
+        Recipient::Players(recipients(world, gallery)),
+        notify,
+    );
+}
+
 fn pre_start(world: &mut World, gallery: Entity, secs: u32) {
+    send_init(world, gallery);
+
     let held = world.get::<Gallery>(gallery).expect("start spawned it");
     let (id, scene) = (held.id, held.scene);
     let ends_s = scene_s(world, scene).saturating_add(secs);
@@ -957,6 +975,11 @@ fn mark_started(world: &mut World, gallery: Entity, scene: Entity, duration_s: u
 
 /// Starts the gallery now: marks the stage, runs the start hooks and sends the start notify.
 fn start_now(world: &mut World, gallery: Entity) {
+    let held = world.get::<Gallery>(gallery).expect("start spawned it");
+    if held.stage == GalleryStage::Init {
+        send_init(world, gallery);
+    }
+
     let held = world.get::<Gallery>(gallery).expect("start spawned it");
     let (id, scene, kind, owner) = (held.id, held.scene, held.kind, held.owner);
     let (players, player_count, duration_s) =
@@ -1367,8 +1390,10 @@ mod tests {
     use std::time::Duration;
 
     use open_shen_proto::game::{
-        GalleryPreStartNotify, GalleryStartNotify, GalleryStopNotify, SceneGalleryInfoNotify,
+        GalleryInitNotify, GalleryPreStartNotify, GalleryStartNotify, GalleryStopNotify,
+        SceneGalleryInfoNotify,
     };
+    use open_shen_proto::{Command, MessageKind};
     use open_shen_world_group::group::dynamic::DynamicGroups;
     use open_shen_world_scene::enter::ReviveOverride;
 
@@ -1648,6 +1673,41 @@ mod tests {
 
         assert_eq!(refused.retcode(), Retcode::FAIL);
         assert!(find(&harness.world, scene, ELSEWHERE).is_none());
+    }
+
+    /// The kinds of the gallery's stage notifies, in the order they were sent.
+    fn stage_notifies(harness: &mut Harness) -> Vec<MessageKind> {
+        let stages = [
+            GalleryInitNotify::KIND,
+            GalleryPreStartNotify::KIND,
+            GalleryStartNotify::KIND,
+        ];
+
+        let sent = harness.world.resource_mut::<Outbox>().take();
+        sent.iter()
+            .map(|entry| entry.packet.kind())
+            .filter(|kind| stages.contains(kind))
+            .collect()
+    }
+
+    #[test]
+    fn the_client_is_told_to_create_a_gallery_before_it_starts() {
+        let mut harness = Harness::new();
+        started(&mut harness, TIMED);
+
+        let sent = stage_notifies(&mut harness);
+        assert_eq!(sent, [GalleryInitNotify::KIND, GalleryStartNotify::KIND]);
+    }
+
+    #[test]
+    fn a_prepared_gallery_is_created_once_before_its_countdown() {
+        let mut harness = Harness::new();
+        started(&mut harness, PREPARED);
+        let sent = stage_notifies(&mut harness);
+        assert_eq!(sent, [GalleryInitNotify::KIND, GalleryPreStartNotify::KIND]);
+
+        harness.advance(Duration::from_secs(10));
+        assert_eq!(stage_notifies(&mut harness), [GalleryStartNotify::KIND]);
     }
 
     #[test]

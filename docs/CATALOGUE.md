@@ -8073,12 +8073,16 @@ Crates: world-play (`gallery/mod.rs`, `gallery/progress.rs`, `gallery/revive.rs`
 - [x] **WLD-325** A script starts a gallery for every scene player of its scene, or for a uid set of
   at most four (`StartGallery`, `SetPlayerStartGallery`); a second gallery in the scene, a player
   already in one, or the wrong scene is refused; single-player galleries prepare first
-  (`GalleryPreStartNotify`), then start (`GalleryStartNotify`).
+  (`GalleryPreStartNotify`), then start (`GalleryStartNotify`). The client is told to create the
+  gallery before either (`GalleryInitNotify`, 21636 on 7.3, 21625 on 7.2): without it, the first
+  gallery of a fresh client has no page.
   - unit-tested: world-play `a_gallery_starts_for_every_scene_player_and_tells_its_control_group`,
     `a_gallery_cannot_start_twice_in_one_scene`, `a_player_in_one_gallery_cannot_join_another`,
     `a_gallery_started_for_a_uid_set_holds_only_those_players`,
     `a_uid_set_start_is_refused_when_one_uid_plays_another_gallery`,
     `a_gallery_in_the_wrong_scene_is_refused`, `prestart_moves_to_started_when_its_timer_fires`,
+    `the_client_is_told_to_create_a_gallery_before_it_starts`,
+    `a_prepared_gallery_is_created_once_before_its_countdown`,
     `a_co_op_start_does_not_prepare`, `a_missing_gallery_row_is_refused_with_fail`,
     `a_kind_that_cannot_start_refuses_the_start`; script-world-play
     `start_gallery_starts_a_row_of_the_frames_scene_once`,
@@ -8387,8 +8391,9 @@ Crates: world-play (`gallery/*.rs`, `gallery/kinds/*.rs`), script-world-play (`g
     `the_gallery_s_info_brings_the_state_back_to_a_client_that_lost_it`,
     `an_ended_phase_goes_out_under_its_own_title_without_the_state`; proto
     `v73_gallery_info_with_its_contexts_round_trips_on_9735`
-  - [ ] **In-game:** play 601303 on a pack whose group 220293001 starts gallery 85803 and sends its state; in each of the
-    four acts the gun shoots, the health bar shows and falls with a hit, and after the act the talk goes on.
+  - [ ] **In-game:** start the client afresh and play 601303 as its first gallery, on a pack whose group 220293001 starts
+    gallery 85803 and sends its state; in each of the four acts the gun
+    shoots, the health bar shows and falls with a hit, and after the act the talk goes on.
   - [ ] **In-game:** the same, but reconnect in the second act; the fight starts over and the gun shoots again.
 - [x] **WLD-344** The Stage A score notifies (balloon, fall, flower, bullet, broken floor): the
   server sends them on the base schema; the 7.2 client has no command for them.
@@ -10578,15 +10583,16 @@ Crates: world-dungeon (`settle/mod.rs`), game seam (`dungeon/mod.rs` settle rout
   - [ ] **In-game:** in dungeon 1282 (scene 20303), enter dungeon 10811 at its entrance (point 5), play its game to the end
     and press the result page's quit button; the player stands in scene 20303 again near (1669, 228, 9498). Leave once
     more: the player stands at the entrance 1282 was entered at.
-  - [ ] **In-game:** in dungeon 1282, enter Alice's booth (dungeon 1294, point 2 of scene 20303) and leave its game by the
+  - [x] **In-game:** in dungeon 1282, enter Alice's booth (dungeon 1294, point 2 of scene 20303) and leave its game by the
     page's own exit; the player stands beside the booth near (1672, 228, 9496), not at the start of the scene near
     (1650, 228, 9466).
 - [x] **DUN-128** The bird pinball of a quest (dungeon 10811, scene 51171, during step 602703), which the client plays on a page
   of its own: the server opens the page with the dungeon's level at the end of each arrival
   (`BirdPinballStartNotify`), and the client's result (`BirdPinballSettleReq`) settles the run by `is_succ`, a game left
   early as a failure. The answer opens the result page, whose two buttons enter the same dungeon again as a new run or go
-  back into the dungeon around it (DUN-120). "Retry" in the pause menu of a running game enters a new run as well. A relogin after the result starts the run over with a new game, as the client
-  has lost the result page. 7.3 only.
+  back into the dungeon around it (DUN-120). "Retry" in the pause menu of a running game enters a new run as well. A
+  reconnect that keeps the run after the result starts it over with a new game, as the client has lost the result page.
+  7.3 only.
   - crates: resources (`excel/dungeon/pinball.rs`), world-dungeon (`pinball.rs`, `enter/fresh.rs`), game seam
     (`dungeon/mod.rs`)
   - partial: the activity's dungeon 10810, where the player picks a level / the new record mark on the result page
@@ -10611,11 +10617,11 @@ Crates: world-dungeon (`settle/mod.rs`), game seam (`dungeon/mod.rs` settle rout
     (1669, 228, 9498), 602703 still runs and the talk 602724 is offered.
   - [ ] **In-game:** press Escape in the middle of a game and pick "Retry"; a new game opens with a full clock and no
     score.
-  - [ ] **In-game:** on the result page press "Again", then leave that second game halfway; the result page shows a
+  - [x] **In-game:** on the result page press "Again", then leave that second game halfway; the result page shows a
     failure, and its quit button leads back to the same spot. The first game of an account has no exit button: the page
     shows it only once open state 6211 is set, which the client asks for at that first game.
-  - [ ] **In-game:** relogin on the result page; the pinball page opens again, and its result page comes at the end with
-    both buttons working.
+  - [x] **In-game:** relogin on the result page, and once in the middle of a game; the player stands at the fair's entrance
+    near (1657, 228, 9462) in scene 3 with 602701 running, and 602703 runs again inside the fair.
 - [x] **DUN-40** A timed dungeon challenge that runs out shows the challenge-failed banner without settling the dungeon; the group's Lua resets the start device.
   - unit-tested: world-dungeon `a_challenge_left_time_is_the_least_over_its_groups_and_untimed_ones_are_left_out`
   - [x] **In-game:** start Valley of Remembrance I's (5008) challenge and let its 300 s clock run out; the challenge-failed banner shows, the domain does not settle, and the start device offers the challenge again (official leaves this to the group's Lua, which resets it). Unticked: the failed challenge finish now also carries the strengthen advice (DUN-41).
