@@ -13,7 +13,7 @@ activity records, open and per-activity conds, activity watchers and score rewar
 - `build.rs`: `InternalBuild` over `proto/` into package `open_shen.feature_activity`.
 - `proto/save.proto`: Save messages `ActivitiesCompBin`, `ActivityRecordBin` (its push tips at
   16, its quest contents at 17, its activated sales at 18, its notify mail flag at 19, its score
-  limit at 20, its finished watchers at 21, its content closed flag at 22), `CondStateBin`, `CondOverrideBin`, `ExhibitionsCompBin`,
+  limit at 20, its finished watchers at 21, its content closed flag at 22, its view marks at 24), `CondStateBin`, `CondOverrideBin`, `ExhibitionsCompBin`,
   `ExhibitionBin`, the slab's `ChannellerSlabDetailBin` (rounds, loop bests, buffs, tokens, first
   passes, last picks in `SlabLoopPicksBin`, last difficulty), the fleur fair's `FleurFairDetailBin` (unlock, open sections and minigames,
   best scores, music records in `FleurFairMusicBin` and `FleurFairMusicRecordBin`), the Graven Innocence's `GravenInnocenceDetailBin`, `GravenCampStageBin` and `GravenPhotoObjectBin` (each kept photo's param and finish time), the summer time's `SummerTimeDetailBin` and `SprintBoatBin` (each race's
@@ -138,7 +138,8 @@ activity records, open and per-activity conds, activity watchers and score rewar
   the requested opening records' sales, answered from `on_notify` so 5027 can follow the reply),
   `GetActivityScheduleReq` (the notify's list), `ActivityTakeWatcherRewardReq`, `ActivityTakeWatcherRewardBatchReq`,
   `ActivityTakeScoreRewardReq`, `ActivityBannerClearReq`, `ActivitySelectAvatarCardReq` (the
-  pick is `avatar/selection.rs`'s) and the client's `ActivityPlayOpenAnimNotify`;
+  pick is `avatar/selection.rs`'s), the client's `ActivityPlayOpenAnimNotify` and its
+  `SetActivityViewMarkReq`, which gets no reply;
   `BeyondActivityTakeWatcherRewardReq` and its batch answer `ACTIVITY_CLOSE` (no Beyond activity).
 - `src/handlers/stubs.rs`: Every `cmd_activity.proto` request pair with command ids and no handler,
   answered `RET_ACTIVITY_CLOSE`, and the test that keeps the list complete; the lantern card
@@ -215,7 +216,7 @@ activity records, open and per-activity conds, activity watchers and score rewar
   pages and their plot talks are a static list.
 - `src/record.rs`: `Activities`, `ActivityRecord` with `is_opening` (the claim paths' window
   check), `is_watcher_finished` (official `isWatcherFinished`, finished or taken), and its phase, cond, anim, banner and override states, recorded push tips and quest
-  contents, activated sales, the notify mail flag and the content closed flag;
+  contents, activated sales, the notify mail flag, the content closed flag and the page view marks;
   `read_detail` and `write_detail` for a kind's detail message.
 - `src/sale.rs`: Activity sales (official `activated_activity_sale_set_`): `change` with its
   `ActivitySaleChangeNotify`, `activated_in` for the cond notify and `GetActivityInfoRsp`, and

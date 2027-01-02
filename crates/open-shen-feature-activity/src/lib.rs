@@ -193,6 +193,7 @@ fn build(r: &mut Registrar) {
     activities::h5_activity::register(r);
     activities::h5_activity::red_point::register(r);
     activities::op::bonus::register(r);
+    r.on_notify(handlers::on_set_view_mark);
     activities::op::register(r);
     activities::op::sign_in::register(r);
     handlers::stubs::register_stubs(r);

@@ -10838,3 +10838,11 @@ most need an operator calendar entry, set through admin:
   apart as fallbacks answering `ACTIVITY_CLOSE`, the enter request's level, skills and restart flag
   echoed, the operation's op echoed. One in-game check each (PRO). `TakeTowerSkipRewardReq` has
   no 7.2 cmd id and is left.
+- [01-01-2027] `feat/feature-activity-view-marks`, view marks (FEA-439, design): the 7.3 client
+  copies `ActivityInfo`'s repeated uint64 at 483 once into a list per activity (0x14ED46420), sets
+  bits below 63 in the entry of a mark's index and sends the whole entry in
+  `SetActivityViewMarkReq` (0x14ED46180). Callers use index 0 and 1. The record ors the bits by
+  index, at most 16 entries, and the info lists them. No reply and no info resend, as the client
+  keeps its own copy until the next login. Event 5338's dot does not use them: the client keeps it
+  as a seen red point. Tests: the marks across a relog and refused, the two wire tags. In-game:
+  FEA-439.
