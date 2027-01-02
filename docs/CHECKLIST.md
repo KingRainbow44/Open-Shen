@@ -789,9 +789,6 @@ queued: builds, client recovery by method, hosts, then server data.
 - [ ] client recovery (a runtime read of the 7.2 client: the 7.2 tank config of 373604: its born map, water height, fish scale and pose, `Fishtank.json` unreadable in the dump; asked of lane D 12-06): HOM-56 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: when it sends a vehicle move in `MOTION_DESTROY_VEHICLE`, 048 12-03; asked of lane B 12-06): WLD-421 (test)
 - [ ] client recovery (statically still unread: which overall column of the Snezhnaya train table is the called train, 045 "Snezhnaya trains"): CMB-173 (test)
-- [ ] client recovery (IDA: the name and reply of 7.2 cmd 4804, which the gate drops as
-  undecodable; the event page sends it on opening the banner tabs of 5353, 5354, 5356 and 5099,
-  a schedule id at 4, a `uint32` at 10 and a `uint64` at 15, 081 "Activities" 30, 12-06): PRO-131
 - [ ] host (a Windows machine or VM): ACC-363 (test)
 - [ ] pack (a group that sets `_Ability_FistTarget_HitResult`): CMB-119 (test)
 - [ ] prerequisite (no 3.4 or 7.2 schedule row sets a commemorative reward): DUN-115 (test)

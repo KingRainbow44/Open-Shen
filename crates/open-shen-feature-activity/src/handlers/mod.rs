@@ -14,6 +14,7 @@ use open_shen_proto::game::{
     BeyondActivityTakeWatcherRewardBatchReq, BeyondActivityTakeWatcherRewardBatchRsp,
     BeyondActivityTakeWatcherRewardReq, BeyondActivityTakeWatcherRewardRsp, GetActivityInfoReq,
     GetActivityInfoRsp, GetActivityScheduleReq, GetActivityScheduleRsp, ItemParam,
+    SetActivityViewMarkReq,
 };
 use open_shen_resources::ResourcePack;
 use open_shen_types::{ItemCount, Retcode};
@@ -23,7 +24,7 @@ use crate::activities::ley_line;
 use crate::avatar::selection::select_avatar_card;
 use crate::calendar::ActivityCalendar;
 use crate::calendar::lifecycle::FinishedAtLogin;
-use crate::ids::ActivityId;
+use crate::ids::{ActivityId, ActivityScheduleId};
 use crate::info::{activity_info, schedule_list};
 use crate::progress::score::{take_all_score_rewards, take_score_reward};
 use crate::progress::watcher::take_watcher_reward;
@@ -317,6 +318,27 @@ pub(crate) fn on_play_open_anim(
 ) {
     if let Some(record) = open_record(world, ctx.player, ActivityId(notify.activity_id)) {
         record.open_anim = OpenAnim::Played;
+    }
+}
+
+/// The client opened an activity page, or a part of it.
+///
+/// Sends nothing back: the client marks its own copy and only reads ours at the next login.
+pub(crate) fn on_set_view_mark(world: &mut World, ctx: &HandlerCtx, req: SetActivityViewMarkReq) {
+    let now = world.resource::<WallClock>().now();
+    let Some(mut activities) = world.get_mut::<Activities>(ctx.player) else {
+        return;
+    };
+
+    let schedule = ActivityScheduleId(req.schedule_id);
+    let mut records = activities.records.values_mut();
+    let record = records.find(|record| record.schedule_id == schedule && record.is_opening(now));
+    let Some(record) = record else {
+        return debug!("view mark of schedule {schedule:?}, which is not open");
+    };
+
+    if !record.add_view_mark(req.index, req.view_mark) {
+        debug!("view mark index {} of {schedule:?} refused", req.index);
     }
 }
 
@@ -618,6 +640,43 @@ mod tests {
 
         assert_eq!(flags(&before), (false, false));
         assert_eq!(flags(&after), (true, true));
+    }
+
+    fn view_mark(schedule_id: u32, index: u32, view_mark: u64) -> SetActivityViewMarkReq {
+        SetActivityViewMarkReq {
+            schedule_id,
+            index,
+            view_mark,
+            ..SetActivityViewMarkReq::default()
+        }
+    }
+
+    #[test]
+    fn viewed_pages_ride_the_activity_info_after_a_relog() {
+        let mut harness = Harness::open(BANNER);
+        harness.deliver(view_mark(1, 1, 4).into());
+        harness.deliver(view_mark(1, 1, 1).into());
+
+        let mut harness = Harness::restored(&harness.extract());
+        harness.apply_next(vec![month(1, BANNER)]);
+        let req = GetActivityInfoReq {
+            activity_id_list: vec![BANNER],
+            ..GetActivityInfoReq::default()
+        };
+
+        let rsp: GetActivityInfoRsp = harness.request(req.into());
+
+        assert_eq!(rsp.activity_info_list[0].view_mark_list, [0, 5]);
+    }
+
+    #[test]
+    fn a_view_mark_of_a_schedule_not_open_or_a_forged_index_is_dropped() {
+        let mut harness = Harness::open(BANNER);
+
+        harness.deliver(view_mark(9, 0, 1).into());
+        harness.deliver(view_mark(1, u32::MAX, 1).into());
+
+        assert!(harness.record(BANNER).view_marks.is_empty());
     }
 
     #[test]

@@ -40,6 +40,8 @@ message ActivityRecordBin {
   bool content_closed = 22;
   // Ascending.
   repeated ScenePointBin disabled_transfer_points = 23;
+  // The client's view mark bits, by the mark's index.
+  repeated uint64 view_marks = 24;
 }
 
 message ScenePointBin {
