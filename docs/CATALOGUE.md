@@ -10585,7 +10585,7 @@ Crates: world-dungeon (`settle/mod.rs`), game seam (`dungeon/mod.rs` settle rout
   of its own: the server opens the page with the dungeon's level at the end of each arrival
   (`BirdPinballStartNotify`), and the client's result (`BirdPinballSettleReq`) settles the run by `is_succ`, a game left
   early as a failure. The answer opens the result page, whose two buttons enter the same dungeon again as a new run or go
-  back into the dungeon around it (DUN-120). A relogin after the result starts the run over with a new game, as the client
+  back into the dungeon around it (DUN-120). "Retry" in the pause menu of a running game enters a new run as well. A relogin after the result starts the run over with a new game, as the client
   has lost the result page. 7.3 only.
   - crates: resources (`excel/dungeon/pinball.rs`), world-dungeon (`pinball.rs`, `enter/fresh.rs`), game seam
     (`dungeon/mod.rs`)
@@ -10595,7 +10595,8 @@ Crates: world-dungeon (`settle/mod.rs`), game seam (`dungeon/mod.rs` settle rout
     `a_game_left_early_fails_the_dungeon_and_is_answered_too`,
     `a_result_from_another_dungeon_is_refused_and_settles_nothing`,
     `playing_again_enters_a_new_run_that_keeps_the_way_back`,
-    `a_game_still_running_is_not_started_over_by_a_second_entry`,
+    `a_retry_in_the_middle_of_a_game_enters_a_new_run`,
+    `a_second_press_before_the_new_run_is_reached_changes_nothing`,
     `a_result_the_run_did_not_wait_for_is_answered_by_how_the_run_ended`,
     `a_relogin_after_the_result_opens_the_page_for_a_game_that_counts_anew`; game
     `a_game_of_pinball_entered_again_after_its_result_is_a_new_run`,
@@ -10603,11 +10604,13 @@ Crates: world-dungeon (`settle/mod.rs`), game seam (`dungeon/mod.rs` settle rout
     `the_real_pack_plays_pinball_level_1001_in_the_quest_s_dungeon_alone`; proto
     `v73_bird_pinball_start_and_settle_round_trip`
   - see also: DUN-120
-  - [ ] **In-game:** with 602703 running, enter dungeon 10811 from scene 20303, on a pack whose group 251171001 no
+  - [x] **In-game:** with 602703 running, enter dungeon 10811 from scene 20303, on a pack whose group 251171001 no
     longer wins it by a timer; the pinball page opens by itself and the flippers answer.
-  - [ ] **In-game:** play that game to its end; the result page shows the score, and the gate trace's
+  - [x] **In-game:** play that game to its end; the result page shows the score, and the gate trace's
     `DungeonSettleNotify` carries result 1. The quit button puts the player back in scene 20303 near
     (1669, 228, 9498), 602703 still runs and the talk 602724 is offered.
+  - [ ] **In-game:** press Escape in the middle of a game and pick "Retry"; a new game opens with a full clock and no
+    score.
   - [ ] **In-game:** on the result page press "Again", then leave that second game halfway; the result page shows a
     failure, and its quit button leads back to the same spot. The first game of an account has no exit button: the page
     shows it only once open state 6211 is set, which the client asks for at that first game.

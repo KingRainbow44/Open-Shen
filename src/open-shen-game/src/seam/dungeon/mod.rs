@@ -217,7 +217,7 @@ fn entry_scenes(
 
 /// An entry from inside a dungeon leads on into the next one, or back into the one around it.
 ///
-/// One into the same only starts a settled game of pinball over.
+/// One into the same only starts a game of pinball over.
 ///
 /// Returns the scene of the dungeon entered.
 fn enter_requested(

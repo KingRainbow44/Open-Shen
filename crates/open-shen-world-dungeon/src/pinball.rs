@@ -63,13 +63,11 @@ pub(crate) fn on_settle(
     }
 }
 
-/// Starts a settled game over in a new run, as the result page's button asks by an entry.
-///
-/// Any other run stays as it is.
+/// Enters the game anew, as its page asks by an entry: after the result or from the pause menu.
 pub fn play_again(world: &mut World, player: Entity) -> Result<(), DungeonError> {
-    let is_over =
-        game_of(world, player).is_some_and(|game| matches!(game.phase, DungeonPhase::Settled(_)));
-    if is_over {
+    let can_restart =
+        game_of(world, player).is_some_and(|game| !matches!(game.phase, DungeonPhase::Closing(_)));
+    if can_restart {
         enter_again(world, player)?;
     }
 
@@ -213,15 +211,32 @@ mod tests {
     }
 
     #[test]
-    fn a_game_still_running_is_not_started_over_by_a_second_entry() {
+    fn a_retry_in_the_middle_of_a_game_enters_a_new_run() {
         let mut harness = Harness::new();
-        let scene = harness.enter(OWNER, PINBALL);
+        let old = harness.enter(OWNER, PINBALL);
         let player = harness.player(OWNER);
 
         play_again(&mut harness.world, player).unwrap();
 
-        assert_eq!(dungeon_of(&harness.world, player), Some(scene));
-        assert!(harness.entering(OWNER).is_none());
+        harness.settle();
+        harness.arrive(OWNER);
+        let scene = dungeon_of(&harness.world, player).unwrap();
+        assert_ne!(scene, old);
+        assert_eq!(phase(&harness, scene), DungeonPhase::Running);
+    }
+
+    #[test]
+    fn a_second_press_before_the_new_run_is_reached_changes_nothing() {
+        let mut harness = Harness::new();
+        harness.enter(OWNER, PINBALL);
+        let player = harness.player(OWNER);
+        play_again(&mut harness.world, player).unwrap();
+        let entering = harness.entering(OWNER);
+
+        play_again(&mut harness.world, player).unwrap();
+
+        assert!(entering.is_some());
+        assert_eq!(harness.entering(OWNER), entering);
     }
 
     #[test]
