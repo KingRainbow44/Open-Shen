@@ -7488,3 +7488,17 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   wingdrop to its place; `is_unlocked` turning true right after an event names the event.
 - **Recoverable:** full.
 - **Recorded:** `[12-25-2026]` plan 102 (FEA-436).
+
+### Weather area shapes
+
+- **Plans:** `039_WORLD_SCENE_CORE.md` (`open-shen-world-scene` `weather/mod.rs`, `weather_area_at`).
+- **Missing:** `Scripts/Scene/<N>/scene<N>_weather_areas.json`, the outline of each weather area on the ground,
+  for most scenes newer than 3.4. The quests open and close areas of scenes 20238, 20321, 20343, 20348, 20374 and 20385,
+  none of which has the file, so a player there stands in no weather area and the sky never changes.
+- **Why server-side:** the server alone looks up which area a player is in and tells the client.
+- **Packets:** `SceneAreaWeatherNotify` (down), sent each time the player's area changes: the weather area, its
+  gadget and its climate. `EntityMoveInfo` and `PlayerEnterSceneNotify` give where the player was then.
+- **Derivation:** the places a player stood in between two notifies lie in the first one's area. The outline of
+  those places over many players is the area's shape, and an area a quest opens counts only from there on.
+- **Recoverable:** partial: an edge nobody crossed stays a guess.
+- **Recorded:** `[01-02-2027]` plan 059 (QST-73).

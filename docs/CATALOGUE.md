@@ -11619,9 +11619,12 @@ Crates: player-quest (`exec/mod.rs`, `exec/`, `intent.rs`), game (seam `quest/ex
   - [ ] **In-game:** finish step 601011 (`quest accept @s 601011 force`, then its talk); level tag 144 is set and the scene reloads with it.
   - [ ] **In-game:** once main 3021 runs, finish step 302115 (`CHANGE_SCENE_LEVEL_TAG` 69, scene 3, removing scene tag 1168); the area's terrain switches to the new layout without a reload.
     - waiting: server data (079 "Quest accept data")
-- [x] **QST-73** Weather execs: `SET_WEATHER_GADGET` and `MODIFY_WEATHER_AREA` (any non-zero state opens) open and close weather areas on their row's world or room scene.
-  - unit-tested: player-quest `set_weather_gadget_opens_on_any_non_zero_state`, `modify_weather_area_pairs_areas_with_their_states`
-  - [x] **In-game:** finish sub quest 200931 while standing in scene 3 near x -3579, z -2712; its finish exec opens weather area 3137 and rain starts there without a reload.
+- [x] **QST-73** Weather execs: `SET_WEATHER_GADGET` and `MODIFY_WEATHER_AREA` (any non-zero state opens) open and close weather areas on their row's scene, in the player's own world only: a world or room scene, or the dungeon the player is in.
+  - unit-tested: player-quest `set_weather_gadget_opens_on_any_non_zero_state`, `modify_weather_area_pairs_areas_with_their_states`; game `a_group_exec_reaches_its_own_world_or_the_dungeon_the_player_is_in`, `a_dungeon_weather_area_opens_only_for_the_host_standing_in_its_scene`, `a_world_weather_area_opens_from_anywhere_but_not_by_the_dungeon_exec`
+  - [ ] **In-game:** finish sub quest 200931 while standing in scene 3 near x -3579, z -2712; its finish exec opens weather area 3137 and rain starts there without a reload.
+  - [ ] **In-game:** in dungeon scene 20321, `quest accept @s 601514 force` and `quest finish @s 601514`; its finish exec opens weather area 10472 and the log has no `SetWeatherArea` refusal. The sky stays as it is.
+  - [ ] **In-game:** the same on a pack with the weather area shapes of scene 20321; the sky changes to that area's at once.
+    - waiting: server data (079 "Weather area shapes")
 - [x] **QST-74** `SET_GAME_TIME` (shared with the talk exec) moves the clock forward only; a bad hour reads as midnight.
   - unit-tested: player-quest `set_game_time_takes_fractional_hours`, `set_game_time_reads_a_bad_hour_as_midnight_and_fails_only_a_missing_one`
   - [ ] **In-game:** on a quest step that sets the time of day, reach it; the sky changes to the set hour and the clock in the time menu shows it.
