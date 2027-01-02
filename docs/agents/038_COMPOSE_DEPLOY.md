@@ -756,7 +756,8 @@ Runs on every branch push and every pull request (human, the recommended option)
 - The submodule URL in `.gitmodules` is relative (`../Open-Shen-Protocol.git`), so on GitHub it
   resolves to `Open-Shen-Protocol` under the same owner. That repository must exist there, and
   while it is private the `PROTOCOL_REPO_TOKEN` secret must be able to read it. Pull requests
-  from forks get no secrets, so their `rust` job cannot fetch a private submodule.
+  from forks get no secrets, so the `rust` job of a pull request reads the submodules from the public
+  mirrors under `gitlab.com/ys4e`, which sync hourly. Pushes read the private repositories.
 - The GitHub protocol repository must also hold every commit a pushed open-shen commit pins:
   push its `main` there, and mirror each protocol push there before pushing the pointer bump.
   Otherwise the `rust` checkout fails on an unknown ref even with a working token.
