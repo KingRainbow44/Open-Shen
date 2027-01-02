@@ -215,6 +215,49 @@ fn seat(kind: SeatKind, deck: DeckList) -> SeatSetup {
         reserve: Vec::new(),
         opening: None,
         fixed_rolls: Vec::new(),
+        starting_cards: Vec::new(),
+    }
+}
+
+/// Linnea's Talent, the only starting card without a script.
+const UNWRITTEN_TALENT: u32 = 216_141;
+
+#[test]
+fn every_starting_card_but_the_unwritten_talent_is_playable() {
+    let Some((catalog, tables)) = catalog() else {
+        return;
+    };
+
+    let mut unplayable = Vec::new();
+    for game in tables.games.iter() {
+        let supports = game.init_card_list.iter().chain(&game.init_enemy_card_list);
+        let talents = game.init_enemy_talent_list.iter();
+        let cards = supports
+            .copied()
+            .chain(talents.map(|talent| talent.card_id));
+        unplayable.extend(cards.filter(|card| !catalog.is_playable(CardId(*card))));
+    }
+
+    assert!(
+        unplayable.iter().all(|card| *card == UNWRITTEN_TALENT),
+        "{unplayable:?}"
+    );
+}
+
+#[test]
+fn every_starting_talent_names_a_slot_of_its_enemy_deck() {
+    let Some((_, tables)) = catalog() else {
+        eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
+        return;
+    };
+
+    for game in tables.games.iter() {
+        for talent in &game.init_enemy_talent_list {
+            let deck = tables.decks.get(game.enemy_card_group_id);
+            let size = deck.map_or(0, |deck| deck.character_list.len());
+            let index = talent.character_index as usize;
+            assert!((1..=size).contains(&index), "game {} slot {index}", game.id);
+        }
     }
 }
 

@@ -76,6 +76,8 @@ pub struct CardDef {
     pub targets_defeated: bool,
     /// Its row's Automatic Artistry tokens, read while the card holds no live value of its own.
     pub abc_tokens: BTreeMap<TokenKey, i32>,
+    /// Its row's usages, shield and counter, for a card in play from the start.
+    pub starting_tokens: BTreeMap<TokenKey, i32>,
     /// The AI's summon target sort `TOKEN_TO_SHOW` reads it.
     ///
     /// `None` reads 0.
@@ -572,6 +574,7 @@ impl CardCatalog {
 
             put(out, u32::from(def.targets_defeated));
             put_tokens(out, &def.abc_tokens);
+            put_tokens(out, &def.starting_tokens);
         }
     }
 
@@ -791,6 +794,7 @@ fn card_def(row: &GcgCardRow) -> (CardId, CardDef) {
         tags: row.tag_list.iter().cloned().map(CardTag).collect(),
         targets_defeated: row.choose_target_list.contains(&CHOOSE_DEFEATED),
         abc_tokens: row_tokens(&row.tokens, TokenKey::abc_named),
+        starting_tokens: row_tokens(&row.tokens, TokenKey::shown_named),
         token_to_show: TokenKey::shown_named(&row.token_to_show),
     };
 
@@ -1588,7 +1592,7 @@ mod tests {
         assert!(support.is_playable(TestCatalog::UNWRITTEN));
     }
 
-    const GOLDEN_FINGERPRINT: u64 = 0x173e_48f0_06bc_a8ec;
+    const GOLDEN_FINGERPRINT: u64 = 0xad18_e6d3_6ea8_16c4;
 
     #[test]
     fn the_fingerprint_is_stable_across_two_loads_of_the_same_tables() {

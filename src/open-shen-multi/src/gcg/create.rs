@@ -4,7 +4,7 @@ use std::time::Duration;
 use open_shen_gcg_engine::{
     CardCatalog, CardId, Controller, DeckId, DeckList, DiceCurve, DieFace, DuelMode, DuelSetup,
     Element, FirstHand, FixedRoll, PhaseTimers, PveRule, ReserveCard, RuleId, SeatKind, SeatSetup,
-    SetupError,
+    SetupError, StartingCard,
 };
 use open_shen_resources::{GcgDiceCurve, GcgFestivalMode, GcgGameRow, GcgInitHand, GcgTables};
 use open_shen_transport::ServerId;
@@ -87,6 +87,7 @@ pub(crate) fn plan(
             let (seat, show, mut setup) = player_seat(one, sender)?;
             setup.opening = preset_opening(game);
             setup.fixed_rolls = guide_rolls(game.id);
+            setup.starting_cards = starting_supports(&game.init_card_list, data.catalog);
 
             [(seat, show, setup), ai]
         }
@@ -167,6 +168,10 @@ fn ai_seat(
     let mut setup = fixed(list);
     setup.pve_rule = (game.game_type == MONSTER_GAME).then(|| pve_rule(data.tables, deck));
     setup.reserve = reserve(data.tables, deck);
+    setup.starting_cards = starting_supports(&game.init_enemy_card_list, data.catalog);
+    setup
+        .starting_cards
+        .extend(starting_talents(game, data.catalog));
     if request.ai_hp_bonus > 0 {
         setup.hp_override = bonus_hp(&setup.deck, data.catalog, request.ai_hp_bonus);
     }
@@ -216,6 +221,7 @@ pub(crate) fn setup_retcode(error: &SetupError, seats: &[Seat; 2]) -> Retcode {
         | SetupError::TooManyCopies(seat, ..)
         | SetupError::UnknownCard(seat, ..)
         | SetupError::OpeningSlot(seat, ..)
+        | SetupError::StartingCardSlot(seat, ..)
         | SetupError::Unplayable(seat, ..) => Some(*seat),
         SetupError::UnknownRule(_)
         | SetupError::UnrunnableReactions(..)
@@ -352,6 +358,28 @@ fn preset_opening(game: &GcgGameRow) -> Option<usize> {
     Some(slot as usize)
 }
 
+/// Skips a card the engine can't run yet, so it alone never refuses the game.
+fn starting_supports(ids: &[u32], catalog: &CardCatalog) -> Vec<StartingCard> {
+    ids.iter()
+        .map(|id| StartingCard { id: CardId(*id), slot: None })
+        .filter(|card| catalog.is_playable(card.id))
+        .collect()
+}
+
+fn starting_talents(game: &GcgGameRow, catalog: &CardCatalog) -> Vec<StartingCard> {
+    game.init_enemy_talent_list
+        .iter()
+        .filter_map(|talent| {
+            let slot = talent.character_index.checked_sub(1)?;
+            Some(StartingCard {
+                id: CardId(talent.card_id),
+                slot: Some(slot as usize),
+            })
+        })
+        .filter(|card| catalog.is_playable(card.id))
+        .collect()
+}
+
 fn deck_list(player: &GcgPlayerData) -> DeckList {
     DeckList {
         characters: player.characters.iter().copied().map(CardId).collect(),
@@ -382,6 +410,7 @@ fn player_setup(player: &GcgPlayerData) -> SeatSetup {
         reserve: Vec::new(),
         opening: None,
         fixed_rolls: Vec::new(),
+        starting_cards: Vec::new(),
     }
 }
 
@@ -397,6 +426,7 @@ fn fixed(deck: DeckList) -> SeatSetup {
         reserve: Vec::new(),
         opening: None,
         fixed_rolls: Vec::new(),
+        starting_cards: Vec::new(),
     }
 }
 
@@ -473,7 +503,7 @@ mod tests {
     use open_shen_proto::game::GCGGameBusinessType;
     use open_shen_resources::{
         GcgDeckReserveRow, GcgDeckRow, GcgMatchRow, GcgPickGroupRow, GcgPveRuleRow, GcgPveStageRow,
-        GcgRuleAiRow, Table,
+        GcgRuleAiRow, GcgStartingTalentRow, Table,
     };
 
     use super::*;
@@ -488,6 +518,8 @@ mod tests {
     const PRESET_OPENING_GAME: u32 = 30_102;
     const MONSTER_DECK_GAME: u32 = 25;
     const DEFAULT_RULE_GAME: u32 = 26;
+    const STARTING_CARDS_GAME: u32 = 31;
+    const UNKNOWN_CARD: u32 = 999_999;
     const AI_GAME_MATCH: u32 = 1;
     const PLAIN_MATCH: u32 = 2;
 
@@ -547,7 +579,20 @@ mod tests {
             enemy_card_group_id: ENEMY_WITHOUT_RESERVE,
             ..game(DEFAULT_RULE_GAME)
         };
+        let starting_cards = GcgGameRow {
+            init_card_list: vec![TestCatalog::SUPPORT.0, UNKNOWN_CARD],
+            init_enemy_card_list: vec![TestCatalog::SUPPORT.0],
+            init_enemy_talent_list: vec![
+                GcgStartingTalentRow {
+                    character_index: 2,
+                    card_id: TestCatalog::SUPPORT.0,
+                },
+                GcgStartingTalentRow { character_index: 1, card_id: UNKNOWN_CARD },
+            ],
+            ..game(STARTING_CARDS_GAME)
+        };
         let games = vec![
+            starting_cards,
             game(1101),
             game(10),
             guide,
@@ -971,6 +1016,18 @@ mod tests {
 
         assert_eq!(openings(&preset), [Some(1), None]);
         assert_eq!(openings(&plain), [None, None]);
+    }
+
+    #[test]
+    fn a_game_s_starting_cards_go_to_their_sides_without_the_ones_that_cannot_run() {
+        let starting = request(STARTING_CARDS_GAME, vec![player(1)]);
+        let support = StartingCard { id: TestCatalog::SUPPORT, slot: None };
+        let equipped = StartingCard { slot: Some(1), ..support };
+
+        let setup = planned(&starting, &GcgConfig::default()).unwrap().setup;
+
+        let cards = setup.seats.map(|seat| seat.starting_cards);
+        assert_eq!(cards, [vec![support], vec![support, equipped]]);
     }
 
     #[test]

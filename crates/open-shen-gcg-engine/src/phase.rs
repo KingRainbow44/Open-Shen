@@ -1008,7 +1008,7 @@ mod tests {
     use crate::error::SetupError;
     use crate::ids::CardId;
     use crate::script::{Effect, Place, Side, Target};
-    use crate::setup::{DuelMode, DuelSetup, FixedRoll, SeatKind};
+    use crate::setup::{DuelMode, DuelSetup, FixedRoll, SeatKind, StartingCard};
     use crate::testing::{
         T0, TestCatalog, create, give_omni, in_main, msgs, pass_round, run, setup, started, timed,
         to_main, with_card,
@@ -1090,6 +1090,89 @@ mod tests {
                 .collect();
             assert_eq!(ids, [CardId(GUIDE)], "{controller:?}");
         }
+    }
+
+    const STARTING_SUPPORT: u32 = 322_901;
+    const STARTING_TALENT: u32 = 211_901;
+
+    fn starting_catalog() -> CardCatalog {
+        let supports = with_card(
+            CardCatalog::for_tests(),
+            STARTING_SUPPORT,
+            GcgCardType::Assist,
+            r#""usage": {"count": 2}"#,
+        );
+
+        with_card(supports, STARTING_TALENT, GcgCardType::Modify, "").build()
+    }
+
+    #[test]
+    fn a_starting_support_is_in_its_side_s_zone_with_its_usages() {
+        let catalog = starting_catalog();
+        let mut setup = setup();
+        let support = StartingCard { id: CardId(STARTING_SUPPORT), slot: None };
+        setup.seats[0].starting_cards = vec![support];
+
+        let duel = Duel::new(&catalog, setup, 1).unwrap();
+
+        let supports = &duel.field(Controller::A).supports;
+        assert_eq!(supports.len(), 1);
+        let card = duel.card(supports[0]).unwrap();
+        assert_eq!((card.id, card.zone), (support.id, Zone::Assist));
+        assert_eq!(card.tokens.get(&TokenKey::LIFE), Some(&2));
+        assert!(duel.field(Controller::B).supports.is_empty());
+    }
+
+    #[test]
+    fn a_starting_card_counts_from_its_row_and_not_from_being_played() {
+        let counting = with_card(
+            CardCatalog::for_tests(),
+            STARTING_SUPPORT,
+            GcgCardType::Assist,
+            r#""usage": {"count": 1, "token": 16}"#,
+        );
+        let catalog = counting
+            .row_tokens(STARTING_SUPPORT, &[("GCG_TOKEN_COUNTER", 0)])
+            .build();
+        let mut setup = setup();
+        let support = StartingCard { id: CardId(STARTING_SUPPORT), slot: None };
+        setup.seats[0].starting_cards = vec![support];
+
+        let duel = Duel::new(&catalog, setup, 1).unwrap();
+
+        let card = duel.field(Controller::A).supports[0];
+        let counter = duel.card(card).unwrap().tokens.get(&TokenKey::COUNTER);
+        assert_eq!(counter, Some(&0));
+    }
+
+    #[test]
+    fn a_starting_talent_is_on_its_slot_s_character_only() {
+        let catalog = starting_catalog();
+        let mut setup = setup();
+        let talent = StartingCard { id: CardId(STARTING_TALENT), slot: Some(1) };
+        setup.seats[1].starting_cards = vec![talent];
+
+        let duel = Duel::new(&catalog, setup, 1).unwrap();
+
+        let characters = &duel.field(Controller::B).characters;
+        let held = |slot: usize| &duel.character(characters[slot]).unwrap().attachments;
+        assert_eq!(held(1).len(), 1);
+        let card = duel.card(held(1)[0]).unwrap();
+        assert_eq!((card.id, card.zone), (talent.id, Zone::Modify));
+        assert_eq!(card.attached_to, Some(characters[1]));
+        assert!(held(0).is_empty() && held(2).is_empty());
+    }
+
+    #[test]
+    fn a_starting_card_for_a_missing_character_is_refused() {
+        let catalog = starting_catalog();
+        let mut setup = setup();
+        let talent = StartingCard { id: CardId(STARTING_TALENT), slot: Some(3) };
+        setup.seats[1].starting_cards = vec![talent];
+
+        let refused = Duel::new(&catalog, setup, 1).unwrap_err();
+
+        assert_eq!(refused, SetupError::StartingCardSlot(Controller::B, 3));
     }
 
     /// A character status with no script, standing in for Practice's 510202.

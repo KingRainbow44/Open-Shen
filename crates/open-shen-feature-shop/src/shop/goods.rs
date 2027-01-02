@@ -24,6 +24,7 @@ pub struct GoodsCtx<'a> {
     pub scoin_discount_rate: u32,
     pub rules: DailyRules,
     pub quest_finished: &'a dyn Fn(QuestId) -> bool,
+    pub gcg_level_reached: &'a dyn Fn(u32) -> bool,
     pub treasure_hunt_region_done: &'a dyn Fn(u32) -> bool,
     /// Whether the activity goods are displayed, true outside activity shops.
     pub sheet_shown: bool,
@@ -246,7 +247,7 @@ pub(crate) fn bought_out(
     }
 }
 
-/// The quest, trust rank and region preconditions of a goods.
+/// The quest, trust rank, card game level and region preconditions of a goods.
 fn precondition_holds(row: &ShopGoodsRow, cx: &GoodsCtx) -> Option<bool> {
     let list = row
         .precondition_param_list
@@ -254,6 +255,7 @@ fn precondition_holds(row: &ShopGoodsRow, cx: &GoodsCtx) -> Option<bool> {
         .map_or("", String::as_str);
     let quests = || list.split(',').map(|id| id.trim().parse().map(QuestId));
     let finished = |quest: Result<QuestId, _>| quest.is_ok_and(cx.quest_finished);
+    let level_reached = || list.trim().parse().is_ok_and(cx.gcg_level_reached);
     let region_done = || list.trim().parse().is_ok_and(cx.treasure_hunt_region_done);
     match row.precondition {
         ShopPrecondition::None => Some(true),
@@ -261,6 +263,7 @@ fn precondition_holds(row: &ShopGoodsRow, cx: &GoodsCtx) -> Option<bool> {
         ShopPrecondition::QuestFinishAll => Some(quests().all(finished)),
         ShopPrecondition::QuestFinishAny => Some(quests().any(finished)),
         ShopPrecondition::HomeLevel => Some(cx.home_level >= row.precondition_param),
+        ShopPrecondition::GcgLevel => Some(level_reached()),
         ShopPrecondition::DoneTreasureHuntV4Region => Some(region_done()),
         ShopPrecondition::Specify | ShopPrecondition::Rest | ShopPrecondition::SheetRest => {
             Some(cx.pre_goods_bought_out)
@@ -318,6 +321,7 @@ mod tests {
             scoin_discount_rate: 0,
             rules: DailyRules::default(),
             quest_finished: &finished,
+            gcg_level_reached: &|level| level <= 3,
             treasure_hunt_region_done: &|region| region == DONE_REGION,
             sheet_shown: true,
             pre_goods_bought_out: false,
@@ -567,6 +571,20 @@ mod tests {
     }
 
     #[test]
+    fn a_card_game_level_precondition_needs_its_level_reached() {
+        let needs = |level: &str| ShopGoodsRow {
+            precondition: ShopPrecondition::GcgLevel,
+            precondition_param_list: vec![level.to_owned(), String::new()],
+            ..row()
+        };
+        let shown = |row| view(&row, None, 30, "2026-11-21 12:00:00").visible;
+
+        assert_eq!(shown(needs("3")), Visibility::Buyable);
+        assert_eq!(shown(needs("4")), Visibility::Shown);
+        assert_eq!(shown(needs("")), Visibility::Shown);
+    }
+
+    #[test]
     fn a_treasure_hunt_region_precondition_needs_its_named_region_done() {
         let done = view(&region_row("6"), None, 30, "2026-11-21 12:00:00");
         let open = view(&region_row("5"), None, 30, "2026-11-21 12:00:00");
@@ -645,6 +663,7 @@ mod tests {
             scoin_discount_rate: 0,
             rules: DailyRules::default(),
             quest_finished: &finished,
+            gcg_level_reached: &|_| false,
             treasure_hunt_region_done: &|_| false,
             sheet_shown: true,
             pre_goods_bought_out: false,

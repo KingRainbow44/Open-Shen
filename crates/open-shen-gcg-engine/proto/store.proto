@@ -48,6 +48,13 @@ message SeatSetupBin {
   repeated FixedRollBin fixed_rolls = 11;
   // A monster side's intention rule; absent for every other seat.
   PveRuleBin pve_rule = 12;
+  repeated StartingCardBin starting_cards = 13;
+}
+
+message StartingCardBin {
+  uint32 card = 1;
+  // The equipped character's slot plus 1; 0 is the Support Zone.
+  uint32 slot = 2;
 }
 
 message ReserveCardBin {

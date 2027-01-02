@@ -14,7 +14,7 @@ use crate::script::trigger::ScriptCtx;
 use crate::script::{CardMark, Place};
 use crate::setup::{
     DeckList, DuelMode, DuelSetup, FirstHand, FixedRoll, PhaseTimers, PveRule, ReserveCard,
-    SeatKind, SeatSetup,
+    SeatKind, SeatSetup, StartingCard,
 };
 use crate::view::output::{ActionKind, CardSnapshot, Msg, Pack, Reason};
 use crate::view::preview::Attach;
@@ -346,6 +346,7 @@ impl Duel {
 
         duel.seat_and_deal(catalog, &setup);
         duel.add_mode_cards(&setup.mode);
+        duel.add_starting_cards(catalog, &setup.seats);
 
         Ok(duel)
     }
@@ -457,12 +458,59 @@ impl Duel {
     }
 
     fn attach_mode_card(&mut self, card: CardGuid, character: CardGuid) {
+        self.attach_at_start(card, character);
+        self.mode_cards.push(card);
+    }
+
+    fn attach_at_start(&mut self, card: CardGuid, character: CardGuid) {
         self.cards.get_mut(&card).expect("just added").attached_to = Some(character);
         self.character_mut(character)
-            .expect("placed before the mode cards")
+            .expect("placed before the cards on it")
             .attachments
             .push(card);
-        self.mode_cards.push(card);
+    }
+
+    fn add_starting_cards(&mut self, catalog: &CardCatalog, seats: &[SeatSetup; 2]) {
+        for controller in Controller::ALL {
+            for card in &seats[controller.index()].starting_cards {
+                self.add_starting_card(catalog, controller, *card);
+            }
+        }
+    }
+
+    fn add_starting_card(
+        &mut self,
+        catalog: &CardCatalog,
+        controller: Controller,
+        card: StartingCard,
+    ) {
+        let guid = match card.slot {
+            Some(slot) => {
+                let character = self.fields[controller.index()].characters[slot];
+                let guid = self.add_card(card.id, controller, Zone::Modify);
+                self.attach_at_start(guid, character);
+
+                guid
+            }
+            None => {
+                let guid = self.add_card(card.id, controller, Zone::Assist);
+                self.fields[controller.index()].supports.push(guid);
+
+                guid
+            }
+        };
+
+        let row_tokens = catalog.card(card.id).map(|def| &def.starting_tokens);
+        let mut tokens = self.starting_tokens(catalog, guid);
+        for (token, count) in &mut tokens {
+            // The row's count wins, a script's includes the one gained by playing the card.
+            *count = row_tokens
+                .and_then(|row_tokens| row_tokens.get(token).copied())
+                .unwrap_or(*count);
+        }
+
+        let state = self.cards.get_mut(&guid).expect("just added");
+        state.tokens.extend(tokens);
     }
 
     pub fn awaiting(&self) -> &Awaiting {
@@ -849,11 +897,37 @@ fn check_seat(
         return Err(SetupError::OpeningSlot(controller, slot));
     }
 
+    check_starting_cards(catalog, controller, seat)?;
+
     if seat.kind == SeatKind::Built {
         check_copies(limits, controller, &seat.deck)?;
     }
 
     let unplayable = catalog.unplayable(&seat.deck);
+    if !unplayable.is_empty() {
+        return Err(SetupError::Unplayable(controller, unplayable));
+    }
+
+    Ok(())
+}
+
+fn check_starting_cards(
+    catalog: &CardCatalog,
+    controller: Controller,
+    seat: &SeatSetup,
+) -> Result<(), SetupError> {
+    let characters = seat.deck.characters.len();
+    let mut slots = seat.starting_cards.iter().filter_map(|card| card.slot);
+    if let Some(slot) = slots.find(|slot| *slot >= characters) {
+        return Err(SetupError::StartingCardSlot(controller, slot));
+    }
+
+    let unplayable: Vec<CardId> = seat
+        .starting_cards
+        .iter()
+        .map(|card| card.id)
+        .filter(|id| !catalog.is_playable(*id))
+        .collect();
     if !unplayable.is_empty() {
         return Err(SetupError::Unplayable(controller, unplayable));
     }

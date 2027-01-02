@@ -164,8 +164,10 @@ Rules, from `ShopGoodsExcelConfigData` fields:
   other goods of the sheet for `_SHEET_REST`, whatever its shop; none never holds.
   `ShopGoods.pre_goods_id_list` carries them ascending, but a `_SPECIFY` goods sends its scalar
   `preconditionParam` (official `fillPreGoodsIdList`, `shown_pre_goods_ids`).
-  Every other precondition (card game level 988 rows, the rest under 40 each) reads another
-  leaf and hides the goods until a read for it exists.
+  `SHOP_PRECONDITION_GCG_LEVEL` (the card shop) holds once the Invokation level reaches slot 0 of
+  `preconditionParamList`, read through `CondKind::GcgLevel`; a blank or garbled slot never holds.
+  Every other precondition (under 40 goods each) reads another leaf and hides the goods until a
+  read for it exists.
 - `bought` counts only if `period_start(cycle, last_buy) == period_start(cycle, now)`, so a cycle
   boundary resets it without a timer. `RefreshCycle::None` never resets. A purchase in a later
   cycle than now's, which only a clock rewind leaves, also counts: it holds through its own cycle
@@ -1617,3 +1619,10 @@ recharge) under the feature each proves:
   grant and the Hymn order share `unlock_paid`, which sends PAID and flag 2, so no server change;
   PLT-295's and ACC-219's checks now expect the Hymn badge's lock gone and a paid claim, as
   FEA-56's ticked console check does.
+- [12-28-2026] `fix/feature-shop-gcg-level`: `SHOP_PRECONDITION_GCG_LEVEL` was an unknown
+  precondition, so the card shop (2001, 2002) hid 996 goods: every golden card face, five backs or
+  fields and all five Match Invitation Letter goods. It now holds from the Invokation level in slot
+  0 of `preconditionParamList`, read through `CondKind::GcgLevel`; below it the goods show unsold,
+  as for the trust rank. Tests seen failing first. In-game under FEA-438: buying a letter and a
+  golden face passed on a 7.3 client at level 10, and the lock below a goods' level
+  passed on 12-31-2026.
