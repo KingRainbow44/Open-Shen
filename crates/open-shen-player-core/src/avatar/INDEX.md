@@ -212,7 +212,7 @@ the avatar save part and the avatar login notifies.
 - `training.rs`: `TrainingPlans`, the Training Guide's level-up plan: the add, set and remove
   handlers, each sending the whole plan, which the burst sends too.
 - `trial.rs`: Official trial avatars: `TrialId`, `TrialGrant` (main and granting sub quest, or
-  `Activity`, reason 13, `MistTrial`, reason 4, `TrialAvatarActivity`, reason 2, `RoleCombat`, reason 0, `CrystalLink`, reason 7, `VintageHunting`, reason 12, `IrodoriMaster`, reason 8, or `InstableSpray`, reason 10, all never saved), `TrialAvatar`, `GrantMode`, `DelNotify`, `trial_avatars`,
+  `Activity`, reason 13, `MistTrial`, reason 4, `TrialAvatarActivity`, reason 2, `ElementTrial`, reason 3, `RoleCombat`, reason 0, `CrystalLink`, reason 7, `VintageHunting`, reason 12, `IrodoriMaster`, reason 8, or `InstableSpray`, reason 10, all never saved), `TrialAvatar`, `GrantMode`, `DelNotify`, `trial_avatars`,
   `grant` (official `setUpTrialAvatarInTeam` without the lock team: a fielded formal avatar of the
   id that the trial does not outweigh stays and nothing is sent, else `AvatarAddNotify`, the temp
   team's `AvatarTeamUpdateNotify`, then it leads), `taken_by_another` (official `addTrialAvatar`'s

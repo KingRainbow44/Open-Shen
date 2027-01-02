@@ -249,7 +249,9 @@ beside it, each behind the extra features it needs.
   fails all are taken back and the scene loses its trial context, so a win marks nothing),
   recalled on leaving any scene; `settle_detail` puts `first_pass` of a won trial dungeon's
   creator into `DungeonSettleNotify`; a login standing in a `TrialAvatar` scene (a relogin)
-  gets `TrialAvatarInDungeonIndexNotify` with its index in the login burst.
+  gets `TrialAvatarInDungeonIndexNotify` with its index in the login burst. An element trial
+  dungeon (DUN-127) lends its `element_trials` row's avatars the same way, under reason 3
+  `TrialGrant::ElementTrial`.
 - `vintage.rs`: With world-play and feature-activity, the Vintage requests no client sends, run
   by the `vintage` command: `decorate`, for `VintageDecorateBoothReq` (official's scene, entity and tree checks
   in order around 062's booth checks, then world-gadget's `update_tree`) and

@@ -1,4 +1,4 @@
-//! The trial avatar activity: its reward, and the lent team and settle in its dungeon.
+//! Trial dungeons' lent teams, and the trial avatar activity's reward and settle.
 
 use open_shen_ecs::prelude::*;
 use open_shen_feature_activity::ActivityDungeon;
@@ -25,6 +25,7 @@ use tracing::{debug, warn};
 use crate::login::burst::RANK_TRIAL_AVATAR;
 
 const GRANT: TrialGrant = TrialGrant::TrialAvatarActivity;
+const ELEMENT_GRANT: TrialGrant = TrialGrant::ElementTrial;
 
 /// The reward needs no dungeon, and its stub is gone.
 pub(in crate::seam) fn register_reward(r: &mut Registrar) {
@@ -100,18 +101,32 @@ fn on_joining(world: &mut World, player: Entity, scene_id: SceneId) {
     }
 }
 
-/// Lends the team on entry.
+/// Lends the team on entry, the activity's or the element trial's.
 ///
 /// A failed lending marks no first pass.
 fn lend_on_entry(world: &mut World, player: Entity, scene: Entity) {
     let context = world.get::<ActivityDungeon>(scene).cloned();
     let Some(ActivityDungeon::TrialAvatar { index }) = context else {
+        lend_element_trial(world, player, scene);
         return;
     };
 
     if !lend(world, player, index) {
         world.entity_mut(scene).remove::<ActivityDungeon>();
     }
+}
+
+fn lend_element_trial(world: &mut World, player: Entity, scene: Entity) {
+    let Some(dungeon) = world.get::<DungeonScene>(scene).map(|held| held.def.id) else {
+        return;
+    };
+    let data = world.resource::<GameData>().0.clone();
+    let Some(row) = data.dungeon().element_trials.get(dungeon) else {
+        return;
+    };
+
+    let trials = row.trial_avatar_id.iter().copied().map(TrialId).collect();
+    lend_team(world, player, trials, ELEMENT_GRANT);
 }
 
 /// A dungeon that is no trial dungeon keeps no trial context after the entry.
@@ -131,8 +146,6 @@ pub(super) fn keep_trial_context(world: &mut World, scene: Entity) -> Result<(),
 }
 
 /// Lends each trial of the index.
-///
-/// One that cannot be lent takes the others back.
 fn lend(world: &mut World, player: Entity, index: u32) -> bool {
     let data = world.resource::<GameData>().0.clone();
     let Some(trials) = lent_trials(&data, index) else {
@@ -140,9 +153,16 @@ fn lend(world: &mut World, player: Entity, index: u32) -> bool {
         return false;
     };
 
+    lend_team(world, player, trials, GRANT)
+}
+
+/// Fields the trials as the team.
+///
+/// One that cannot be lent takes the others back.
+fn lend_team(world: &mut World, player: Entity, trials: Vec<TrialId>, grant: TrialGrant) -> bool {
     let mut guids = Vec::with_capacity(trials.len());
     for trial_id in trials {
-        let Some(guid) = lend_one(world, player, trial_id) else {
+        let Some(guid) = lend_one(world, player, trial_id, grant) else {
             warn!(
                 "the trial dungeon keeps the player's team: trial {} was not lent",
                 trial_id.0
@@ -159,9 +179,14 @@ fn lend(world: &mut World, player: Entity, index: u32) -> bool {
     true
 }
 
-/// Reuses this activity's own lent trial of the id, else grants one.
-fn lend_one(world: &mut World, player: Entity, trial_id: TrialId) -> Option<Guid> {
-    let lent = TrialAvatar { trial_id, grant: GRANT };
+/// Reuses the grant's own lent trial of the id, else grants one.
+fn lend_one(
+    world: &mut World,
+    player: Entity,
+    trial_id: TrialId,
+    grant: TrialGrant,
+) -> Option<Guid> {
+    let lent = TrialAvatar { trial_id, grant };
     let held = trial::trial_avatars(world, player)
         .into_iter()
         .find(|(_, avatar)| world.get::<TrialAvatar>(*avatar) == Some(&lent));
@@ -169,7 +194,7 @@ fn lend_one(world: &mut World, player: Entity, trial_id: TrialId) -> Option<Guid
         return Some(guid);
     }
 
-    trial::grant(world, player, trial_id, GRANT, GrantMode::Force).ok()?
+    trial::grant(world, player, trial_id, grant, GrantMode::Force).ok()?
 }
 
 /// Brings the player's own team back once the player leaves the scene.
@@ -180,7 +205,11 @@ fn on_left_scene(world: &mut World, event: &LeftScene) {
 }
 
 fn recall(world: &mut World, player: Entity) {
-    if trial::remove_by_grant(world, player, GRANT, DelNotify::Send) > 0 {
+    let removed: u32 = [GRANT, ELEMENT_GRANT]
+        .map(|grant| trial::remove_by_grant(world, player, grant, DelNotify::Send))
+        .into_iter()
+        .sum();
+    if removed > 0 {
         set_scene_team(world, player, &[]);
     }
 }
@@ -219,9 +248,9 @@ mod tests {
     use open_shen_player_core::team::specified::is_specified;
     use open_shen_proto::game::TrialAvatarFirstPassDungeonNotify;
     use open_shen_resources::{
-        ActivityTables, DungeonRow, DungeonTables, NewActivityRow, NewActivityType, ResourcePack,
-        Table, TrialAvatarActivityDataRow, TrialAvatarActivityRow, TrialAvatarActivityTables,
-        TypeName,
+        ActivityTables, DungeonElementChallengeRow, DungeonRow, DungeonTables, NewActivityRow,
+        NewActivityType, ResourcePack, Table, TrialAvatarActivityDataRow, TrialAvatarActivityRow,
+        TrialAvatarActivityTables, TypeName,
     };
     use open_shen_types::{DungeonId, MainQuestId, QuestId, Retcode, RewardId, Uid, UnixMillis};
     use open_shen_world_dungeon::{DungeonDef, DungeonScene, FailReason, SettleResult};
@@ -235,6 +264,7 @@ mod tests {
     const SCHEDULE: u32 = 5_002_001;
     const INDEX: u32 = 7;
     const DUNGEON: DungeonId = DungeonId(6131);
+    const ELEMENT_DUNGEON: DungeonId = DungeonId(4028);
     const OTHER_DUNGEON: DungeonId = DungeonId(6132);
     /// The minimal pack's only trial row, lending the fixture avatar `first_team` fields.
     const TRIAL: TrialId = TrialId(1);
@@ -286,8 +316,15 @@ mod tests {
         };
 
         let other = DungeonRow { id: OTHER_DUNGEON, ..DungeonRow::default() };
+        let element = DungeonRow { id: ELEMENT_DUNGEON, ..DungeonRow::default() };
+        let element_trial = DungeonElementChallengeRow {
+            dungeon_id: ELEMENT_DUNGEON,
+            trial_avatar_id: vec![TRIAL.0],
+        };
+
         pack.set_dungeon(DungeonTables {
-            dungeons: Table::from_rows("dungeons", vec![dungeon, other]).unwrap(),
+            dungeons: Table::from_rows("dungeons", vec![dungeon, other, element]).unwrap(),
+            element_trials: Table::from_rows("element trials", vec![element_trial]).unwrap(),
             ..DungeonTables::default()
         });
 
@@ -356,11 +393,23 @@ mod tests {
         granted.unwrap().unwrap();
     }
 
+    /// A plain instance of `dungeon`, no activity's.
+    fn plain_scene(world: &mut World, dungeon: DungeonId) -> Entity {
+        let scene = trial_scene(world, dungeon);
+        world.entity_mut(scene).remove::<ActivityDungeon>();
+
+        scene
+    }
+
     fn lent(fixture: &Fixture) -> Vec<Guid> {
+        lent_by(fixture, GRANT)
+    }
+
+    fn lent_by(fixture: &Fixture, grant: TrialGrant) -> Vec<Guid> {
         let world = &fixture.world;
         let lent = |(guid, avatar): (Guid, Entity)| {
             let held = world.get::<TrialAvatar>(avatar)?;
-            (held.grant == GRANT).then_some(guid)
+            (held.grant == grant).then_some(guid)
         };
 
         trial::trial_avatars(world, fixture.player)
@@ -400,6 +449,36 @@ mod tests {
         assert!(lent(&fixture).is_empty());
         assert!(!is_specified(&fixture.world, player));
         assert_eq!(fixture.world.get::<ActiveTeam>(player), Some(&own));
+    }
+
+    #[test]
+    fn an_element_trial_lends_its_row_s_team_until_the_player_leaves() {
+        let mut fixture = fixture();
+        let player = fixture.player;
+        let own = fixture.world.get::<ActiveTeam>(player).unwrap().clone();
+        let element = plain_scene(&mut fixture.world, ELEMENT_DUNGEON);
+
+        lend_on_entry(&mut fixture.world, player, element);
+        let lent_team = lent_by(&fixture, TrialGrant::ElementTrial);
+        let team = fixture.world.get::<ActiveTeam>(player).unwrap().clone();
+        recall(&mut fixture.world, player);
+
+        assert_eq!(lent_team.len(), 1);
+        assert_eq!(team.avatars.len(), 1);
+        assert_ne!(team, own);
+        assert!(lent_by(&fixture, TrialGrant::ElementTrial).is_empty());
+        assert!(!is_specified(&fixture.world, player));
+        assert_eq!(fixture.world.get::<ActiveTeam>(player), Some(&own));
+    }
+
+    #[test]
+    fn a_dungeon_that_lends_nobody_keeps_the_player_s_team() {
+        let mut fixture = fixture();
+        let plain = plain_scene(&mut fixture.world, OTHER_DUNGEON);
+
+        lend_on_entry(&mut fixture.world, fixture.player, plain);
+
+        assert!(!is_specified(&fixture.world, fixture.player));
     }
 
     #[test]
@@ -459,8 +538,7 @@ mod tests {
     #[test]
     fn a_login_inside_the_trial_dungeon_names_its_index_and_elsewhere_nothing() {
         let mut fixture = fixture();
-        let plain = trial_scene(&mut fixture.world, OTHER_DUNGEON);
-        fixture.world.entity_mut(plain).remove::<ActivityDungeon>();
+        let plain = plain_scene(&mut fixture.world, OTHER_DUNGEON);
         let stand_in = |world: &mut World, player: Entity, scene: Entity| {
             let scene_id = world.get::<DungeonScene>(scene).unwrap().def.scene_id;
             let kind = SceneKind::Dungeon;
